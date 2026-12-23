@@ -129,9 +129,16 @@ public static class ProjectWorkflowTests
         {
             try
             {
+                Save(path, original with { Compiler = original.Compiler with { AssemblyName = "Synthetic.FriendCapture" } });
+                CoreTests.Equal(0, TestCli.Run(["doctor", "--project", path]).Code);
+                CoreTests.Equal("Synthetic.FriendCapture", ProjectComposition.Read(path).Compiler.AssemblyName!);
                 Save(path, original with { SchemaVersion = 1 });
                 CoreTests.Equal(2, TestCli.Run(["doctor", "--project", path]).Code);
                 Save(path, original with { Compiler = original.Compiler with { Checked = true } });
+                CoreTests.Equal(2, TestCli.Run(["doctor", "--project", path]).Code);
+                Save(path, original with { Compiler = original.Compiler with { AssemblyName = "invalid/name" } });
+                CoreTests.Equal(2, TestCli.Run(["doctor", "--project", path]).Code);
+                Save(path, original with { Compiler = original.Compiler with { PublicKey = "00112233" } });
                 CoreTests.Equal(2, TestCli.Run(["doctor", "--project", path]).Code);
                 AnalysisScenario cycle = new("credits", [
                     new("a", "oracle", ["b"], 60, @"..\Integrated\bindings.json"),

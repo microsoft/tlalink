@@ -150,7 +150,9 @@ public static class CommandSummary
             result.Reviews.Select(r => new ReviewSummary(r.Obligation, r.Status, r.Decision?.Disposition,
                 r.Decision?.Reviewer, r.Decision?.Rationale, r.Decision?.RecordedAt, r.Decision?.Origin)).ToList(),
             result.NextActions, result.Boundary) { Run = result.Run, ChangedReviewInputs = result.ChangedReviewInputs,
-                PolicyReassessment = result.PolicyReassessment, NextSteps = result.NextSteps, Assumptions = result.Assumptions };
+                PolicyReassessment = result.PolicyReassessment,
+                PolicyReassessmentStatus = result.PolicyReassessment?.Status,
+                NextSteps = result.NextSteps, Assumptions = result.Assumptions };
         return worklist == null ? summary : worklist.Apply(summary);
     }
 

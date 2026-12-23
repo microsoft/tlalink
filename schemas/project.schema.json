@@ -158,6 +158,18 @@
             "allow_unsafe": {
               "type": "boolean"
             },
+            "assembly_name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "public_key": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "defines": {
               "type": [
                 "array",

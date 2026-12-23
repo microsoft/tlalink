@@ -126,6 +126,9 @@ public static partial class ProjectWorkflow
                 string evidence = Path.Combine(directory, "result.json");
                 Files.WriteNew(evidence, result);
                 string outcome = Outcome(stage.Kind, result);
+                if (outcome == "incomplete")
+                    run.Diagnostics.AddRange(result.Diagnostics.Select(d =>
+                        d with { Message = stage.Id + ": " + d.Message }));
                 List<string> diagnostics = result.Diagnostics.Select(d => d.Code).ToList();
                 run.Stages.Add(new(stage.Id, stage.Kind, outcome == "incomplete" ? "incomplete" : "completed",
                     outcome, Path.GetRelativePath(output, evidence), Files.Hash(evidence), diagnostics, clock.Elapsed.TotalSeconds,
@@ -478,6 +481,10 @@ public static partial class ProjectWorkflow
         foreach (string reference in project.Compiler.References) args.AddRange(["--reference", ProjectInputs.Resolve(path, reference)]);
         foreach (string define in project.Compiler.Defines ?? []) args.AddRange(["--define", define]);
         args.AddRange(["--language-version", project.Compiler.LanguageVersion]);
+        if (project.Compiler.AssemblyName != null)
+            args.AddRange(["--assembly-name", project.Compiler.AssemblyName]);
+        if (project.Compiler.PublicKey != null)
+            args.AddRange(["--public-key", project.Compiler.PublicKey]);
         JsonElement instrumentJson = InvokeCli(args, Path.Combine(output, "instrument"), stage.TimeoutSeconds * 4);
         if (instrumentJson.GetProperty("kind").GetString() == "command-error")
             return AnalysisDocuments.Deserialize<CommandFailure>(instrumentJson);
@@ -491,6 +498,16 @@ public static partial class ProjectWorkflow
         {
             properties.Add(new XElement("DisableImplicitFrameworkDefines", "true"));
             properties.Add(new XElement("DefineConstants", string.Join(";", project.Compiler.Defines)));
+        }
+        if (project.Compiler.AssemblyName != null)
+            properties.Add(new XElement("AssemblyName", project.Compiler.AssemblyName));
+        if (project.Compiler.PublicKey != null)
+        {
+            string key = Path.Combine(generated, "TlaLink.PublicKey.snk");
+            File.WriteAllBytes(key, Convert.FromHexString(project.Compiler.PublicKey));
+            properties.Add(new XElement("AssemblyOriginatorKeyFile", key));
+            properties.Add(new XElement("SignAssembly", "true"));
+            properties.Add(new XElement("DelaySign", "true"));
         }
 
         XElement items = new("ItemGroup", instrument.GeneratedFiles.Keys.Where(p => Path.GetExtension(p) == ".cs")
@@ -544,6 +561,10 @@ public static partial class ProjectWorkflow
                 command.AddRange(["--reference", ProjectInputs.Resolve(path, reference)]);
             foreach (string define in project.Compiler.Defines ?? []) command.AddRange(["--define", define]);
             command.AddRange(["--language-version", project.Compiler.LanguageVersion]);
+            if (project.Compiler.AssemblyName != null)
+                command.AddRange(["--assembly-name", project.Compiler.AssemblyName]);
+            if (project.Compiler.PublicKey != null)
+                command.AddRange(["--public-key", project.Compiler.PublicKey]);
         }
         Compiler(args);
         JsonElement instrumentJson = InvokeCli(args, Path.Combine(output, "instrument"), stage.TimeoutSeconds * 4);
@@ -560,6 +581,16 @@ public static partial class ProjectWorkflow
         {
             properties.Add(new XElement("DisableImplicitFrameworkDefines", "true"));
             properties.Add(new XElement("DefineConstants", string.Join(";", project.Compiler.Defines)));
+        }
+        if (project.Compiler.AssemblyName != null)
+            properties.Add(new XElement("AssemblyName", project.Compiler.AssemblyName));
+        if (project.Compiler.PublicKey != null)
+        {
+            string key = Path.Combine(generated, "TlaLink.PublicKey.snk");
+            File.WriteAllBytes(key, Convert.FromHexString(project.Compiler.PublicKey));
+            properties.Add(new XElement("AssemblyOriginatorKeyFile", key));
+            properties.Add(new XElement("SignAssembly", "true"));
+            properties.Add(new XElement("DelaySign", "true"));
         }
         XElement items = new("ItemGroup", instrument.GeneratedFiles.Keys.Where(p => Path.GetExtension(p) == ".cs")
             .Select(p => new XElement("Compile", new XAttribute("Include", p))));

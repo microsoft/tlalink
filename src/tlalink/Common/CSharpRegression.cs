@@ -139,6 +139,7 @@ public static class CSharpRegression
             context.GetValueOrDefault("TargetFramework") != profile.TargetFramework ||
             !CSharpLanguages.Matches(context.GetValueOrDefault("LangVersion"), profile.LanguageVersion) ||
             context.GetValueOrDefault("Nullable") != profile.Nullable ||
+            profile.AssemblyName != null && context.GetValueOrDefault("AssemblyName") != profile.AssemblyName ||
             !bool.TryParse(context.GetValueOrDefault("AllowUnsafeBlocks"), out bool unsafeEnabled) || unsafeEnabled != profile.AllowUnsafe ||
             !bool.TryParse(context.GetValueOrDefault("CheckForOverflowUnderflow"), out bool checkedEnabled) || checkedEnabled != profile.Checked ||
             Defines(context.GetValueOrDefault("Defines", "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) != Defines(profile.Defines!))

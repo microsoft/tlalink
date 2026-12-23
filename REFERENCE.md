@@ -313,6 +313,10 @@ The installed tool requires neither the TlaLink checkout nor its PowerShell
 launcher; existing reference examples using `.\TlaLink.ps1` can instead invoke
 `dotnet tlalink` with the same arguments. CLI paths still resolve against the
 caller's directory, authored references against their declaring document.
+The checkout `TlaLink.ps1` launcher defaults to bounded `summary` output for
+interactive and agent workflows. Pass `--format json` when a caller needs the
+complete machine-readable document; full archived results and native logs remain
+under the selected output directory.
 
 The package contains the tool, SDK-selected Roslyn runtime assemblies, flat
 Java/Dafny/P bridge sources, trace runtime source, embedded toolchain pins and the
@@ -3313,7 +3317,13 @@ selects the first occurrence. Generic explicit interface members use their
 actual declared IDs rather than a handwritten symbol-name approximation.
 
 The compiler profile is standalone net10.0 with C# 8 or 14, nullable-enable,
-unchecked, unsafe context, not an MSBuild workspace. References and replacement
+unchecked, unsafe context, not an MSBuild workspace. Optional `assembly_name`
+sets and pins the generated capture assembly identity, including the identity
+used for an explicitly authorized `InternalsVisibleTo` test seam; execution
+rejects a build whose observed assembly name differs. Optional hexadecimal
+`public_key` delay-signs that capture and pins/verifies its strong-name public
+key; it requires `assembly_name` and never supplies or requests a private key.
+References and replacement
 defines are explicit profile inputs; omitted defines use the standalone
 frontend defaults. Optional `context_sources` is an array of `{ "path": "...",
 "sha256": "..." }` C# inputs needed only for resolution, not copied output.
