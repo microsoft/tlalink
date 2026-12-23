@@ -1,0 +1,16 @@
+{
+  "schema_version": 4, "kind": "acceptance-policy", "project": "veil-examples",
+  "requirements": [
+    {"id":"lamp-finite","scenario":"lamp","stage":"finite","expected":"passed","claim":"veil-finite-safety-deadlock",
+     "config_sha256":"95262A350332061C32AE691D8C99056E8F21BDA312F73BF65BD7BEF96172BDF3"},
+    {"id":"lamp-fills","scenario":"lamp","stage":"fills","expected":"passed","claim":"veil-finite-temporal",
+     "config_sha256":"30B83C3ABF6D99691B4A41EBE2FE4FD8DD1E9AA2324CF098951782A8AF40CF1C"},
+    {"id":"lamp-advances","scenario":"lamp","stage":"advances","expected":"passed","claim":"veil-temporal-theorem",
+     "config_sha256":"EA798BDF7E04D63751B75A1564610FBA5FE5000532E9802709BBDE003B145BA8"},
+    {"id":"lamp-limit","scenario":"lamp","stage":"limit","expected":"passed","claim":"veil-inductive-safety",
+     "config_sha256":"26711EFAA767001F54E97835D7160F252D77C21FC4B593929802D85CCCAA67D0"},
+    {"id":"gate-empty","scenario":"gate","stage":"shutdown","expected":"passed","claim":"veil-inductive-safety",
+     "config_sha256":"B1FA1E0CC73EC88366C6B0D41A4C97F84C82868C0BAA802CA403A64D633CEE28",
+     "reviews":["gate-correspondence"]}
+  ]
+}

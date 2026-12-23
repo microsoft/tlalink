@@ -1,0 +1,1 @@
+{"schema_version":4,"kind":"veil-analysis","scope":"gate-scope.json","target":"gate","sources":["Gate.cs"],"module":"Gate","properties":["closed_is_empty"]}

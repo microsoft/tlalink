@@ -42,7 +42,7 @@ against TLA+, and C# adapter comparisons with verified Dafny oracles.
 You can run it directly or have a coding agent operate it; it is not a bundled
 agent or hosted AI service. Its implementation-facing integrations target the C#/.NET toolchain:
 Roslyn source resolution, explicit compiler context, compiled adapters and
-build/execution provenance. TLA+, Dafny and P are complementary formal backends,
+build/execution provenance. TLA+, Veil, Dafny and P are complementary formal backends,
 not support for arbitrary implementation languages.
 All maintained public JSON documents use **schema 4** and a document
 `kind`; older formats are explicitly rejected, not silently upgraded.
@@ -775,6 +775,83 @@ specific evidence benefit. See upstream
 [Dafny induction guidance](https://dafny.org/latest/OnlineTutorial/Lemmas),
 [TLA+ tools](https://lamport.azurewebsites.net/tla/tools.html) and
 [Apalache modes](https://apalache-mc.org/docs/apalache/running.html).
+
+### Lean 4 with Veil
+
+See the [two examples](examples/Veil/README.md) for setup, source selection and
+project commands. This optional x86-64 Linux backend uses Ubuntu under WSL on
+Windows. It does not need TLC, a JDK or a TLA+ input. Analysis never runs Lake
+setup. Only elaborate trusted models: Lean commands can execute code, including
+during link inspection. Neither the model nor its toolchain is sandboxed.
+
+Use one self-contained `.lean` file per `veil` scope target, with a nonempty
+`required_bindings` list. Start with `module` and `public import Veil` on the
+first two lines, declare one `veil module`, set `veil.smt.trust false`, and
+finish with `#gen_spec`, any interactive proofs, and `end Name` on its own
+last line. Use ordinary `/- @link ... -/` comments immediately before native
+declarations. Use `links set` with the unqualified endpoint name. No `capture`,
+hidden actions, imported user modules or TLC primitives are supported.
+
+`check-veil --annotation-version 4 --config <file> --output <new-directory>`
+accepts `--timeout`, `--language-version`, repeated `--reference` and `--define`.
+The schema-4 `veil-analysis` config names a `scope`, `target`, explicit C#
+`sources`, a native `module` and the exact nonempty list of named `safety`
+`properties` for safety modes, or exactly one named temporal property for
+temporal modes. Paths are config-relative. The stage uses the project compiler
+settings and must match `mode`. Each requirement pins `config_sha256`.
+
+| Mode | Stage | Passing claim | Coverage |
+|---|---|---|---|
+| `inductive` (default) | `veil-inductive` | `veil-inductive-safety` | safety |
+| `model-check` | `veil-model-check` | `veil-finite-safety-deadlock` | safety, deadlock |
+| `temporal-check` | `veil-temporal-check` | `veil-finite-temporal` | progress |
+| `temporal-proof` | `veil-temporal-proof` | `veil-temporal-theorem` | progress |
+
+Finite checks accept `execution` as `interpreted` (default) or `compiled`.
+The choice is pinned by the analysis config. Compiled execution requires a
+working native C toolchain in the selected WSL distribution. It builds in a
+per-run Lake workspace, with generated native checker inputs and binaries
+retained in that run's artifacts. The selected Veil dependencies still use
+the pinned tool installation under WSL home. A compiled check is not a
+different claim or a substitute for independent source review. Veil's
+temporal search is single-threaded; run independent scenario instances
+concurrently only when their resource budgets and native tool closure allow.
+Finite checks accept `parameters` mapping identifiers to strings such as
+`"true"`, `"3"` or `"Fin 3"`. Use a single explicit `termination` clause
+for `model-check` (`termination false` to report every stuck state). Do
+not include execution commands in the model. TlaLink invokes the native
+selected checker without a depth bound. `search.json` retains native
+state traces and repeating loops. For a concrete state trace, `steps` lists
+each native transition, its ordered native `arguments` and model-owned
+binding IDs. The reader compares the arguments with the archived native
+trace, including structured values. These are model inputs, not observations
+of C# argument values. Inspect bindings with
+`links inspect --binding ...`. Empty lists are unmapped steps, not C# execution
+observations. Summaries show 32 steps and an omission count. Temporal loops
+contain states, not necessarily action labels, so no labels are inferred.
+`unlinked_actions` lists native Veil actions without a source-owned binding;
+it is an inventory for source/environment review, not an automatic coverage
+failure or proof that the omitted actions are harmless.
+Only completed finite counterexamples
+can satisfy `rejected` requirements with claim `not-established` and
+`VL100` (deadlock), `VL101` (temporal), or `VL102` (named safety).
+For a passing finite-state claim, the independent reader also requires
+Veil's `termination_reason.kind` to be `explored_all_reachable_states`; a
+depth bound or other early termination remains incomplete even if the native
+message says no violation was found.
+
+Both temporal modes require a nonempty `fairness` description. This documents
+the assumptions; express any actual fairness premise in the formula. The
+finite temporal checker repeats a stopped state. `prove_temporal_by` considers
+infinite action runs, so make continuation at termination explicit when relevant.
+Never infer progress from a stability theorem, a vacuous implication or a model
+with no infinite executions. Inspect a saved result with `read-veil --result <result.json>
+--current true`. A missing obligation, unexpected axiom, timeout or failed
+elaboration is incomplete, not evidence of a reachable violation.
+
+The separate native test selection is `dotnet run --project
+.\tests\TlaLink.Tests\TlaLink.Tests.csproj -- . --veil`. It requires the
+explicit setup in the example's README, not just the core .NET SDK.
 
 ### Using Apalache with TLA+
 

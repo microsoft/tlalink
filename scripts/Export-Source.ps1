@@ -29,7 +29,7 @@ $files = @(
     ([IO.Path]::Combine([string[]]@('tests', 'TlaLink.Tests', 'Fixtures', 'PTranslation', 'wrong-state.log'))),
     ([IO.Path]::Combine([string[]]@('tests', 'TlaLink.Tests', 'Fixtures', 'PTranslation', 'parser-error.log')))
 )
-$extensions = @('.cs', '.csproj', '.java', '.json', '.tla', '.cfg', '.dfy', '.p', '.ps1', '.md', '.yml', '.yaml')
+$extensions = @('.cs', '.csproj', '.java', '.json', '.tla', '.cfg', '.dfy', '.p', '.lean', '.sh', '.ps1', '.md', '.yml', '.yaml')
 foreach ($directory in 'src', 'tests', 'examples', 'schemas', 'scripts', '.github') {
     $base = Join-Path $root $directory
     $files += @(Get-ChildItem -LiteralPath $base -Recurse -File | Where-Object {

@@ -8,6 +8,7 @@ internal static class AnalysisDocuments
         "tlc" => result is TlcResult, "trace" => result is TraceValidationResult,
         "csharp-regression" => result is CSharpRegressionResult, "dafny-verify" => result is DafnyResult,
         "inputs" => result is ModelInputsResult, "synchronization" => result is SynchronizationResult,
+        _ when VeilChecks.IsStage(stage) => result is VeilResult v && v.Stage == stage,
         _ when PInputs.IsStage(stage) => result is PPacket,
         _ when ApalacheInputs.IsStage(stage) => result is ApalachePacket,
         _ => result is IntegratedResult
@@ -28,6 +29,7 @@ internal static class AnalysisDocuments
             "trace-validation" => Deserialize<TraceValidationResult>(root),
             "csharp-regression-result" => Deserialize<CSharpRegressionResult>(root),
             "dafny-result" => Deserialize<DafnyResult>(root),
+            "veil-result" => Deserialize<VeilResult>(root),
             "p-result" => Deserialize<PPacket>(root),
             "apalache-result" => Deserialize<ApalachePacket>(root),
             "model-inputs" => Deserialize<ModelInputsResult>(root),

@@ -59,8 +59,40 @@ replaced merely to match a version number.
 The implementation-facing design targets the C#/.NET toolchain, not a
 language-neutral source abstraction. Roslyn supplies C# resolution and capture
 validation; compiler context, compiled adapters and loaded .NET binaries tie
-execution evidence to that implementation. TLA+, Dafny and P remain distinct
+execution evidence to that implementation. TLA+, Veil, Dafny and P remain distinct
 formal backends supporting the C# workflow.
+
+The Veil adapter elaborates a working copy with a Lean bridge inside the
+authored module. Native syntax ranges identify state, initializer, procedure,
+action and assertion endpoints. The proof route asks Veil to generate theorems,
+rebuilds each expected weakest-precondition goal from the module, checks its
+type against the theorem and collects transitive axioms. Only `propext`,
+`Classical.choice` and `Quot.sound` are allowed. Initialization and each action
+must establish every safety/invariant clause and discharge `doesNotThrow`.
+Background assumptions and action guards still constrain the theorem. Neither
+their feasibility nor the adequacy of the abstraction follows from that audit.
+
+Temporal proofs additionally check the requested theorem against Veil's
+`temporal_theorem_body_of%` and audit its axioms. Finite checks instead
+retrieve the one native search result from the progress registry. They require
+a completed, nonempty search or a concrete violation trace. Temporal product
+states are not model states. Check state equality and hashing when authoring
+finite instances; these runs do not prove an arbitrary parameterization.
+Compiled searches use a per-run Lake workspace and retain the generated
+checker build artifacts alongside the native result. The transient link to
+the pinned Veil dependency cache is removed before archiving. Independent
+readers validate those archived artifacts, the invoked mode, and the tool
+fingerprint; they do not rebuild the checker or infer C# refinement.
+
+The reader compares the native inventory, theorem statements, proof dependencies,
+driver, invocation and selected links with archived inputs, resolving archived
+C# selectors through Roslyn. It does not rerun Lean or authenticate the host.
+It also reconstructs the list of native actions without source bindings for
+review; an unlinked environment action is not inherently an error or a code
+coverage claim.
+Tool bytes in Linux are fingerprinted rather than copied into each archive.
+The combined stage tracks whole source files, even for narrow links; a change
+outside a selector can leave the link intact but invalidate current evidence.
 
 ## Installed tool distribution
 

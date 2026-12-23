@@ -1,0 +1,30 @@
+{
+  "$schema": "../../schemas/project.schema.json",
+  "schema_version": 4, "annotation_version": 4, "kind": "analysis-project", "id": "veil-examples",
+  "tools": {},
+  "compiler": {
+    "target_framework": "net10.0", "language_version": "14", "nullable": "enable",
+    "checked": false, "allow_unsafe": true, "references": []
+  },
+  "requirements": "requirements.json", "review_directory": "reviews",
+  "scenarios": [
+    {"id": "lamp", "stages": [
+      {"id": "limit", "kind": "veil-inductive", "config": "lamp.json", "timeout_seconds": 120},
+      {"id": "finite", "kind": "veil-model-check", "config": "lamp-check.json", "timeout_seconds": 120},
+      {"id": "fills", "kind": "veil-temporal-check", "config": "lamp-temporal.json", "timeout_seconds": 120},
+      {"id": "advances", "kind": "veil-temporal-proof", "config": "lamp-proof.json", "timeout_seconds": 120}
+    ]},
+    {"id": "gate", "stages": [{"id": "shutdown", "kind": "veil-inductive", "config": "gate.json", "timeout_seconds": 120}]}
+  ],
+  "check_obligations": [
+    {"id": "no-deadlock", "scenario": "lamp", "kind": "deadlock", "requirements": ["lamp-finite"]},
+    {"id": "progress", "scenario": "lamp", "kind": "progress", "requirements": ["lamp-fills", "lamp-advances"]},
+    {"id": "limit", "scenario": "lamp", "kind": "safety", "requirements": ["lamp-limit"]},
+    {"id": "shutdown", "scenario": "gate", "kind": "safety", "requirements": ["gate-empty"]}
+  ],
+  "obligations": [
+    {"id": "gate-correspondence", "claim": "The three critical sections implement the selected gate transitions.",
+     "inputs": ["Gate.cs", "Gate.lean", "gate.json", "gate-scope.json"],
+     "assumptions": ["All gate state changes take the same lock. Failed calls stutter. Attempts does not affect admission."]}
+  ]
+}

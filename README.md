@@ -4,7 +4,7 @@
 
 ## Overview
 
-Formal methods such as TLA+, Dafny and P can catch concurrency bugs, lost
+Formal methods such as TLA+, Lean 4 with Veil, Dafny and P can catch concurrency bugs, lost
 updates and cleanup mistakes that testing misses. Until recently, writing
 those models took specialist skills and a lot of time. Coding agents have
 changed that. Mechanically translating a whole program rarely works, because
@@ -63,6 +63,10 @@ or write TLA+, Dafny or P yourself.
 
 TlaLink does not include an agent or hosted AI service, and it does not upload
 your code. It is designed for the **C#/.NET toolchain**.
+
+For inductive safety proofs without a TLA+ model, try the
+[Lean 4 + Veil examples](examples/Veil/README.md). They link a single guarded
+increment and three lock-protected operations to authored Veil actions.
 
 ## How it works
 

@@ -25,7 +25,7 @@ owns syntax/options; [agent safeguards](../../../AGENTS.md) own repository polic
    change. Surface changed assumptions for an explicit decision; do not
    silently strengthen a model to fit code or weaken a requirement to pass.
 
-Maintain one convention: formal TLA+/PlusCal, Dafny or P comments own typed
+Maintain one convention: formal TLA+/PlusCal, Veil, Dafny or P comments own typed
 `bind.source` and associated metadata; maintained C# stays unmodified. Use
 stable unique `scope::name` IDs and the shared source-preparation selector
 contract, not line numbers, external JSON binding stores or another parser.
@@ -92,7 +92,10 @@ use the focused link suite for a real source-owned migration control.
 - Preserve existing captures unless deliberately changing them. Repeated
   `--capture '<typed JSON>'` replaces that binding's capture entries;
   `--clear-capture true` clears them. Capture objects must name this binding.
-  Only the TLA+/TLC adapter supports captures, not Dafny/P.
+  Only the TLA+/TLC adapter supports captures, not Veil/Dafny/P.
+- For Veil use `/- @link ... -/` before the authored action. Select the
+  smallest statement that includes its guard and effect. Reinspect competing
+  writers and justify atomicity; never turn an await into one atomic action.
 - Preserve binding reasons and exclusions. Exclusions scope correspondence,
   not runtime code, input pins or relevant argument/callee effects.
 - Moving a binding to another native endpoint requires explicit remove then

@@ -73,7 +73,8 @@ public static class ProjectInputs
 {
     internal static readonly string[] StageKinds = [
         "inspect", "verify", "oracle", "inputs", "tlc", "trace", "synchronization", "csharp-regression", "dafny-verify",
-        "apalache-typecheck", "apalache-check", "apalache-inductive",
+        "apalache-typecheck", "apalache-check", "apalache-inductive", "veil-inductive",
+        "veil-model-check", "veil-temporal-check", "veil-temporal-proof",
         "p-inspect", "p-pchecker", "p-pex", "p-psym", "p-pverifier", "p-pobserve"
     ];
     public static readonly JsonSerializerOptions Json = new(Files.Json)
@@ -137,7 +138,15 @@ public static class ProjectInputs
                     Unique(stage.DependsOn, "dependencies");
                     if (stage.DependsOn.Any(d => !scenario.Stages.Any(s => s.Id == d) || d == stage.Id))
                         throw new InputException(ErrorCode.InvalidWorkflowInput, "Missing/self stage dependency: " + stage.Id);
-                    if (stage.Kind is "csharp-regression" or "dafny-verify")
+                    if (VeilChecks.IsStage(stage.Kind))
+                    {
+                        if (stage.Config == null || stage.Bindings != null || stage.Models != null ||
+                            stage.Sources != null || stage.Arguments != null || stage.Primitives != null)
+                            throw new InputException(ErrorCode.InvalidWorkflowInput, "Veil stages select one veil-analysis config.");
+                        if (VeilBackend.Load(Resolve(path, stage.Config), new(FilePaths.Comparer)).Stage != stage.Kind)
+                            throw new InputException(ErrorCode.InvalidWorkflowInput, "Veil stage kind and analysis mode differ.");
+                    }
+                    else if (stage.Kind is "csharp-regression" or "dafny-verify")
                     {
                         if (stage.Config == null || stage.Bindings != null || stage.Models != null ||
                             stage.Sources != null || stage.Arguments != null)
@@ -271,7 +280,18 @@ public static class ProjectInputs
                     throw new InputException(ErrorCode.InvalidWorkflowInput, "Unknown required review: " + review);
             AnalysisStage selected = scenario.Stages.Single(s => s.Id == requirement.Stage);
             bool nativeClaim = PInputs.IsStage(selected.Kind) || ApalacheInputs.IsStage(selected.Kind) ||
-                selected.Kind is "csharp-regression" or "dafny-verify";
+                VeilChecks.IsStage(selected.Kind) || selected.Kind is "csharp-regression" or "dafny-verify";
+            if (VeilChecks.IsStage(selected.Kind))
+            {
+                bool valid = requirement.Expected == "passed" ? requirement.Claim == VeilChecks.Claim(selected.Kind) :
+                    requirement.Claim == "not-established" && (selected.Kind switch {
+                        "veil-model-check" => requirement.Diagnostic == ErrorCode.VeilDeadlock.Id() ||
+                            requirement.Diagnostic == ErrorCode.VeilSafetyViolation.Id(),
+                        "veil-temporal-check" => requirement.Diagnostic == ErrorCode.VeilTemporalViolation.Id(),
+                        _ => false
+                    });
+                if (!valid) throw new InputException(ErrorCode.InvalidWorkflowInput, "Veil requires the mode-specific claim or a matching finite counterexample.");
+            }
             if (nativeClaim && string.IsNullOrWhiteSpace(requirement.Claim) ||
                 !nativeClaim && requirement.Claim != null)
                 throw new InputException(ErrorCode.InvalidWorkflowInput, "Native analysis requirements must select an explicit backend claim.");
@@ -340,9 +360,11 @@ public static class ProjectInputs
                 if (requirement.Expected != "passed")
                     gaps.Add(id + ": a rejection control cannot discharge a positive obligation.");
                 else if (stage.Kind != "tlc" && !(obligation.Kind == "safety" &&
-                    stage.Kind is "apalache-check" or "apalache-inductive"))
+                    stage.Kind is "apalache-check" or "apalache-inductive" or "veil-inductive" or "veil-model-check") &&
+                    !(obligation.Kind == "deadlock" && stage.Kind == "veil-model-check") &&
+                    !(obligation.Kind == "progress" && stage.Kind is "veil-temporal-check" or "veil-temporal-proof"))
                     gaps.Add(id + ": " + stage.Kind + " does not supply the selected " + obligation.Kind +
-                        " check in this TLC/Apalache coverage profile.");
+                        " check in this coverage profile.");
             }
             return new CheckCoverage(obligation.Id, obligation.Kind, obligation.Scenario,
                 gaps.Count == 0 ? "mapped" : "missing", obligation.Requirements, gaps);

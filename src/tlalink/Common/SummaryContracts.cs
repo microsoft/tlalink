@@ -116,6 +116,10 @@ public sealed record PAnalysisSummary(string Command, string Status, string Clai
     public PProofDiagnostics? ProofDiagnostics { get; init; }
     public PNativeMetrics? NativeMetrics { get; init; }
 }
+public sealed record VeilSummary(string Status, string Claim, string Directory, List<string> Properties,
+    int ProofCount, List<string> Bindings, List<Issue> Diagnostics, string Boundary, string Stage,
+    VeilSearch? Search, string? Fairness, List<VeilTraceStep> Steps, int OmittedSteps,
+    List<string> UnlinkedActions) : CommandSummaryResult("veil-result");
 public sealed record DafnySummary(string Status, string Claim, string Directory, string ProofStatus,
     string AuditStatus, Dictionary<string, StageResult> Stages, List<Issue> Diagnostics, string Boundary)
     : CommandSummaryResult("dafny-result")

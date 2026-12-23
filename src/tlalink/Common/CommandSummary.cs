@@ -54,6 +54,9 @@ public static class CommandSummary
                 packet.ProvenanceStatus, packet.Processes.Select(p => new ProcessSummary(p.Label, p.ExitCode,
                     p.TimedOut, null)).ToList(), packet.Diagnostics, packet.Boundaries)
                 { ProofDiagnostics = packet.ProofDiagnostics, NativeMetrics = packet.NativeMetrics },
+            VeilResult v => new VeilSummary(v.Status, v.Claim, v.Directory, v.Properties, v.Proofs.Count, v.Bindings, v.Diagnostics, v.Boundary,
+                v.Stage, v.Search, v.Fairness, v.Steps.Take(32).ToList(), Math.Max(0, v.Steps.Count - 32),
+                v.UnlinkedActions),
             DafnyResult native => new DafnySummary(native.Status, native.Claim, native.Directory, native.ProofStatus,
                 native.AuditStatus, native.Stages, native.Diagnostics, native.Boundary)
                 { ProofDiagnostics = native.ProofDiagnostics, ProofTimings = native.ProofTimings },

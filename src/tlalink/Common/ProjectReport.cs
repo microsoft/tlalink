@@ -136,7 +136,7 @@ public static class ProjectReport
                     recorded.ExecutionStatus != "completed" || recorded.Outcome == "incomplete"
                         ? [recorded.ExecutionStatus + " / " + recorded.Outcome, .. recorded.Diagnostics] : [];
                 nodes.Add(new(stageIds[stage.Id], stage.Kind == "csharp-regression" ? "test" :
-                    stage.Kind == "dafny-verify" ? "proof" : stage.Kind == "trace" ? "trace" : "check",
+                    stage.Kind is "dafny-verify" or "veil-inductive" or "veil-temporal-proof" ? "proof" : stage.Kind == "trace" ? "trace" : "check",
                     scenario.Id + ": " + stage.Id, "Recorded " + stage.Kind + " result; scope remains backend-specific.",
                     recorded?.Outcome ?? "incomplete", outcomes.Count == 1 ? outcomes[0] : null,
                     stage.DependsOn.Select(id => stageIds[id]).Concat(Primitives.Select(path, project, [stage])
@@ -295,6 +295,20 @@ public static class ProjectReport
                 Count("out_of_order_errors", native.OutOfOrderErrors);
                 Count("unknown_errors", native.UnknownErrors);
             }
+        }
+        else if (result is VeilResult veil)
+        {
+            Count("unlinked_model_actions", veil.UnlinkedActions.Count);
+            if (veil.Search is { } search)
+            {
+                Count(veil.Stage == "veil-temporal-check" ? "product_states" : "explored_states", search.ExploredStates);
+                Count("properties_checked", search.PropertiesChecked);
+                Count("counterexample_states", search.TraceStates);
+                Count("stem_states", search.StemStates);
+                Count("loop_states", search.LoopStates);
+            }
+            else Count("proof_obligations", veil.Proofs.Count);
+            Count("linked_bindings", veil.Bindings.Count);
         }
         else if (result is DafnyResult dafny)
         {

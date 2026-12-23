@@ -60,6 +60,7 @@ public static partial class ProjectWorkflow
                         stage.Kind == "oracle" ? "synchronous-int-bool-adapter; native signature resolution required" :
                             stage.Kind == "synchronization" ? SynchronizationWorkflow.StageCapability :
                             stage.Kind == "csharp-regression" ? "selected console-harness assertions; observed compiler inputs and loaded entry binary; no model conformance" :
+                            VeilChecks.IsStage(stage.Kind) ? VeilChecks.Boundary(stage.Kind) :
                             stage.Kind == "dafny-verify" ? "native Dafny contracts and assumption audit; no C# correspondence or oracle execution" :
                             ApalacheInputs.IsStage(stage.Kind) ? "native Apalache " + stage.Kind + "; explicit typed safety scope; no TLC exhaustion, liveness or trace-matching claim" :
                             PInputs.IsStage(stage.Kind) ? "native P " + stage.Kind[2..] + "; explicit claim and approved configuration; no automatic C# refinement" :
@@ -166,6 +167,11 @@ public static partial class ProjectWorkflow
         foreach (var entry in scenarios.SelectMany(s => s.Stages.Select(stage => (Scenario: s.Id, Stage: stage))))
         {
             AnalysisStage stage = entry.Stage;
+            if (VeilChecks.IsStage(stage.Kind))
+            {
+                VeilBackend.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
+                VeilBackend.PinTools(pins, stage.TimeoutSeconds);
+            }
             if (stage.Kind == "csharp-regression")
                 _ = CSharpRegression.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
             if (stage.Kind == "dafny-verify")
@@ -330,7 +336,13 @@ public static partial class ProjectWorkflow
             foreach (string define in project.Compiler.Defines ?? []) arguments.AddRange(["--define", define]);
         }
         void Jar() => arguments.AddRange(["--jar", ProjectInputs.Resolve(path, project.Tools.Jar!.Path)]);
-        if (stage.Kind is "csharp-regression" or "dafny-verify")
+        if (VeilChecks.IsStage(stage.Kind))
+        {
+            arguments.AddRange(["check-veil", "--config", ProjectInputs.Resolve(path, stage.Config!),
+                "--output", Path.Combine(output, "engine")]);
+            Compiler();
+        }
+        else if (stage.Kind is "csharp-regression" or "dafny-verify")
         {
             arguments.Add(stage.Kind == "csharp-regression" ? "check-regression" : "check-dafny");
             arguments.AddRange(["--config", ProjectInputs.Resolve(path, stage.Config!), "--output", Path.Combine(output, "engine")]);
@@ -457,6 +469,7 @@ public static partial class ProjectWorkflow
             "csharp-regression" => "csharp-regression-result", "dafny-verify" => "dafny-result",
             "tlc" => "tlc-result", "trace" => "trace-validation", "synchronization" => "synchronization-result", _ => null };
         if (expectedKind != null && result.Kind != expectedKind) return "incomplete";
+        if (VeilChecks.IsStage(kind) && !AnalysisDocuments.MatchesStage(kind, result)) return "incomplete";
         if (ApalacheInputs.IsStage(kind) && result.Kind != "apalache-result") return "incomplete";
         if (PInputs.IsStage(kind) && result.Kind != "p-result") return "incomplete";
         return result.Status switch { "passed" or "ready" or "conforms" => "passed", "rejected" => "rejected", _ => "incomplete" };
@@ -497,7 +510,7 @@ public static partial class ProjectWorkflow
         return File.Exists(muxer) ? muxer : Executable("dotnet");
     }
 
-    private static (int ExitCode, string Text) Invoke(string executable, List<string> arguments, string output,
+    internal static (int ExitCode, string Text) Invoke(string executable, List<string> arguments, string output,
         int timeout, string label, bool allowFailure = false)
     {
         Directory.CreateDirectory(output);

@@ -103,12 +103,12 @@ public static class FormalCorrespondence
         return result;
     }
 
-    public static List<(int Start, int End, string Content)> Comments(string text, bool nested)
+    public static List<(int Start, int End, string Content)> Comments(string text, bool nested, bool lean = false)
     {
         List<(int, int, string)> result = [];
         for (int i = 0; i < text.Length;)
         {
-            bool verbatim = text[i] == '@' && i + 1 < text.Length && text[i + 1] == '"';
+            bool verbatim = !lean && text[i] == '@' && i + 1 < text.Length && text[i + 1] == '"';
             if (text[i] == '"' || verbatim)
             {
                 i += verbatim ? 2 : 1;
@@ -120,21 +120,21 @@ public static class FormalCorrespondence
                     break;
                 }
             }
-            else if (text.AsSpan(i).StartsWith("//"))
+            else if (text.AsSpan(i).StartsWith(lean ? "--" : "//"))
             {
                 int start = i, end = text.IndexOf('\n', i);
                 if (end < 0) end = text.Length;
                 result.Add((start, end, text[(start + 2)..end]));
                 i = end;
             }
-            else if (text.AsSpan(i).StartsWith("/*"))
+            else if (text.AsSpan(i).StartsWith(lean ? "/-" : "/*"))
             {
                 int start = i, depth = 1;
                 i += 2;
                 while (i < text.Length && depth != 0)
                 {
-                    if (nested && text.AsSpan(i).StartsWith("/*")) { depth++; i += 2; }
-                    else if (text.AsSpan(i).StartsWith("*/")) { depth--; i += 2; }
+                    if (nested && text.AsSpan(i).StartsWith(lean ? "/-" : "/*")) { depth++; i += 2; }
+                    else if (text.AsSpan(i).StartsWith(lean ? "-/" : "*/")) { depth--; i += 2; }
                     else i++;
                 }
                 if (depth != 0) throw new InputException(ErrorCode.InvalidAnnotation, "Unterminated formal block comment.");

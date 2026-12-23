@@ -330,7 +330,16 @@ its prerequisites; see [testing](REFERENCE.md#tests-and-evidence).
   including copied, adapted, renamed or sanitized versions. Public samples and
   documentation examples must be independently authored synthetic material,
   not derived from private consumer work. Use the allowlisted source export script.
-- Tool distributions belong in the ignored root `.tools` cache. Public tests
+- WSL-native Lean and Veil use `~/.local/share/tlalink/tools/veil` in the
+  Linux filesystem, not a mounted checkout. Use one self-contained Veil module
+  per target and model-owned `/- @link ... -/` comments. Select finite
+  deadlock checks, temporal searches, induction and temporal proofs separately.
+  Check reachability, termination, fairness, stuttering and correspondence
+  independently. Inspect native counterexamples in `search.json`.
+  Compiled Veil search uses an isolated Lake workspace per run and retains
+  its generated C/binary build closure. Do not place private model sources in
+  the shared WSL tool distribution or treat a timed-out search as exhaustion.
+  Other tool distributions belong in the ignored root `.tools` cache. Public tests
   accept `TLALINK_TLA_JAR`, `TLALINK_DAFNY`, `TLALINK_P_COMPILER` and
   `TLALINK_APALACHE_JAR` overrides;
   `--core` runs without external backend tools. Analysis commands must not

@@ -25,6 +25,16 @@ internal sealed record NativeLinkIndex(List<NativeDeclarationSpan> Spans,
                         new(e.Name, e.Scope, e.Kind, new(document.Path, e.Line, e.EndLine, e.Column),
                             document.Text[e.Start..e.End]), e.Start, e.End, e.Arity)));
             }
+            else if (group.Key == "veil")
+            {
+                VeilBackend.PinTools(pins, options.Timeout);
+                foreach (string input in inputs)
+                {
+                    NativeLinkIndex index = VeilBackend.Index(input, Path.Combine(work, "veil-" + spans.Count), options.Timeout, pins);
+                    spans.AddRange(index.Spans);
+                    declarations.AddRange(index.Declarations);
+                }
+            }
             else if (group.Key == "dafny")
             {
                 string directory = Path.Combine(work, "dafny");
