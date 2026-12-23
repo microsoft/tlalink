@@ -871,7 +871,8 @@ explicit setup in the example's README, not just the core .NET SDK.
 
 The schema-4 `veil-trace-analysis` config selects a `scope`, `target`, explicit
 C# `sources`, one native `module`, optional finite `parameters`, and a
-`state_limit` (1..100000). Its commands reuse the C# compiler context and
+`state_limit` (1..100000) plus an independently bounded
+`product_state_limit` (1..1000000, default 100000). Its commands reuse the C# compiler context and
 execution receipts of the TLA+ trace workflow:
 
 ```powershell
@@ -888,14 +889,33 @@ and [native test](tests/TlaLink.Tests/VeilTraceTests.cs) exercise a complete
 execution. Model-owned `capture` records select typed
 scalar arguments and observations at a validated C# statement. Hidden model
 actions need explicit scope reasons. Native Veil exports one complete finite
-state graph; the matcher searches one persistent trajectory respecting recorded
-causal predecessors, pre/post observations and enabled hidden actions. An
+state graph with equality-based interning; the matcher searches one persistent
+trajectory with witness-directed backtracking, respecting recorded causal
+predecessors, pre/post observations and enabled hidden actions. The result's
+`matching` records explored/queued product states and the budget, the complete
+ordered event/graph-edge witness on success, or one labeled diagnostic frontier
+with a causally ready binding/action and compared values on rejection. The
+summary shows at most 32 witness steps and reports omitted steps; the archived
+result retains the complete path, which the reader rechecks against its archived
+graph and trace. A selected rejection frontier is not a unique first bad event.
+Budget or deadline exhaustion remains incomplete, including during archive
+replay; it is not a completed trace rejection or archive inconsistency. An
 incomplete graph, unsupported capture, changed binary/compiler inputs or
 unmatched execution is never a successful witness. A matching run proves
 existence of one finite causal witness, not general C# refinement or liveness.
 `read-veil-trace` checks archived inputs and native graph consistency without
 rerunning Lean or granting review. See the
 [trace semantics](DESIGN.md#causal-trace-matching) for the shared limits.
+To investigate a Veil counterexample in C#, first inspect its native trace
+and model-owned links with the selected Roslyn compiler context. Reproduce
+its proposed schedule in a copied C# control using explicit ordering outside
+source locks; observe the actual outcome, not just the intended interleaving.
+Then, if useful, instrument and execute that control and compare its complete
+recorded trace with `validate-veil-trace`. That comparison runs from observed
+C# execution to finite model, **not** from a model counterexample to an
+automatically replayed C# schedule. Retain missing causal handoffs, distinct
+scheduling hooks and capture points, changed review inputs and pending human
+approval in the subsequent `accept` assessment.
 
 #### Veil synchronization primitives
 
@@ -927,6 +947,13 @@ C# operation refines it. Keep a multi-step wait, callback or cleanup in
 distinct visible phases; citing every helper in one action does not make
 those phases atomic. Verification scenarios and a current human
 inspection remain separate support requirements.
+The `cancellation-source` helper records only requested/disposed state.
+It does not track ownership, registration, settlement or joining of
+in-flight cancellation callbacks. Its `cancel`/`dispose` references cannot
+establish callback quiescence at owner disposal. If disposal must wait for
+callbacks, model those phases and provide an independent registration/join
+contract and delayed-callback-versus-disposal control; until then this is
+an outstanding source/model and progress obligation, not a helper guarantee.
 
 When `state_mapping` is declared, Veil trace capture snapshots the mapped
 C# primitive under its declared `state_lock` after a bound site. Lean

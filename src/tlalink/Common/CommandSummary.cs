@@ -58,7 +58,12 @@ public static class CommandSummary
                 v.Stage, v.Search, v.Fairness, v.Steps.Take(32).ToList(), Math.Max(0, v.Steps.Count - 32),
                 v.UnlinkedActions),
             VeilTraceResult trace => new VeilTraceSummary(trace.Status, trace.Claim, trace.Directory,
-                trace.EventCount, trace.StateCount, trace.HiddenActions, trace.Diagnostics, trace.Boundary),
+                trace.EventCount, trace.StateCount, trace.HiddenActions, trace.Diagnostics, trace.Boundary)
+                { Matching = trace.Matching is { } match
+                    ? new(match.Status, match.ExploredStates, match.QueuedStates, match.ProductStateLimit,
+                        match.Witness.Take(32).ToList(), Math.Max(0, match.Witness.Count - 32),
+                        match.Frontier, match.IncompleteReason)
+                    : null },
             DafnyResult native => new DafnySummary(native.Status, native.Claim, native.Directory, native.ProofStatus,
                 native.AuditStatus, native.Stages, native.Diagnostics, native.Boundary)
                 { ProofDiagnostics = native.ProofDiagnostics, ProofTimings = native.ProofTimings },

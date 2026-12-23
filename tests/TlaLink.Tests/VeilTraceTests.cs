@@ -197,6 +197,24 @@ internal static class VeilTraceTests
             string result = Path.Combine(run, "record", "engine", "result.json");
             CoreTests.Equal(0, TestCli.Run(["read-veil-trace", "--result", result]).Code);
             CoreTests.Equal(0, TestCli.Run(["accept", "--project", project, "--run", run]).Code);
+            VeilTraceResult recorded = ProjectInputs.Read<VeilTraceResult>(result);
+            string budgetOutput = Path.Combine(directory, "budget");
+            var exhausted = TestCli.Run(["validate-veil-trace", "--annotation-version", "4",
+                "--config", Path.Combine(directory, "counter-budget.json"),
+                "--manifest", recorded.Manifest, "--trace", recorded.Trace,
+                "--execution", recorded.Execution, "--output", budgetOutput, "--timeout", "120"]);
+            CoreTests.Equal(2, exhausted.Code);
+            VeilTraceResult limited = ProjectInputs.Read<VeilTraceResult>(
+                Path.Combine(budgetOutput, "result.json"));
+            CoreTests.Equal("incomplete", limited.Status);
+            var archivedBudget = TestCli.Run(["read-veil-trace", "--result",
+                Path.Combine(budgetOutput, "result.json"), "--current", "true"]);
+            CoreTests.Equal(2, archivedBudget.Code);
+            using (JsonDocument inspected = JsonDocument.Parse(archivedBudget.Json))
+            {
+                CoreTests.Equal("consistent", inspected.RootElement.GetProperty("archive_status").GetString()!);
+                CoreTests.Equal("incomplete", inspected.RootElement.GetProperty("semantic_status").GetString()!);
+            }
             JsonObject altered = JsonNode.Parse(File.ReadAllText(result))!.AsObject();
             altered["observed_bindings"] = new JsonArray();
             string forged = Path.Combine(run, "record", "engine", "forged.json");
@@ -250,8 +268,124 @@ internal static class VeilTraceTests
             RunAdmission(root, work, "gate-trace-execution", "conforms"));
         test("Veil native primitive views reject a wrong model state transition", () =>
             RunAdmission(root, work, "gate-trace-wrong", "rejected"));
+        test("Veil two-worker overlap records causal gate execution and rejects a named wrong model", () =>
+            RunGateOverlap(root, work));
+        test("Veil fault-before-disposal and clean abort retain distinct recorded paths", () =>
+            RunLifetimeControls(root, work));
         test("Veil causal trace pins an explicit imported Lean helper and detects helper drift", () =>
             RunImported(root, work));
+    }
+
+    private static void RunGateOverlap(string root, string work)
+    {
+        string directory = Path.Combine(work, "veil-gate-overlap");
+        Directory.CreateDirectory(directory);
+        string owned = Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilTrace");
+        foreach (string file in new[] { "GateOverlapHost.cs", "GateOverlap.lean", "GateOverlapWrong.lean",
+            "gate-overlap-scope.json", "gate-overlap-wrong-scope.json", "gate-overlap.json",
+            "gate-overlap-wrong.json", "gate-overlap.project.json", "gate-overlap-requirements.json",
+            "gate-overlap-wrong.project.json", "gate-overlap-wrong-requirements.json",
+            "overlap-primitive.json", "wrong-overlap-primitive.json", "gate-overlap-check.json",
+            "gate-overlap-wrong-check.json" })
+            File.Copy(Path.Combine(owned, file), Path.Combine(directory, file));
+        string primitives = Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilPrimitives");
+        foreach (string file in new[] { "PermitGate.cs", "GateClient.cs", "primitive.json" })
+            File.Copy(Path.Combine(primitives, file), Path.Combine(directory, file));
+        foreach (string scenario in new[] { "overlap", "wrong-model" })
+        {
+            string project = Path.Combine(directory, scenario == "overlap"
+                ? "gate-overlap.project.json" : "gate-overlap-wrong.project.json");
+            var preflight = TestCli.Run(["doctor", "--project", project, "--scenario", scenario]);
+            if (preflight.Code != 0) throw new InvalidOperationException(preflight.Json);
+            string run = Path.Combine(directory, "run-" + scenario);
+            var execution = TestCli.Run(["run", "--project", project, "--scenario", scenario,
+                "--output", run]);
+            if (execution.Code != 0) throw new InvalidOperationException(execution.Json);
+            string resultPath = Path.Combine(run, "record", "engine", "result.json");
+            VeilTraceResult result = ProjectInputs.Read<VeilTraceResult>(resultPath);
+            CoreTests.Equal(scenario == "overlap" ? "conforms" : "rejected", result.Status);
+            CoreTests.Equal(0, TestCli.Run(["read-veil-trace", "--result", resultPath]).Code);
+            var acceptance = TestCli.Run(["accept", "--project", project, "--run", run]);
+            CoreTests.Equal(1, acceptance.Code);
+            using (JsonDocument assessment = JsonDocument.Parse(acceptance.Json))
+                CoreTests.Equal("not-accepted",
+                    assessment.RootElement.GetProperty("acceptance_status").GetString()!);
+            if (scenario == "wrong-model") continue;
+            TraceEnvelope trace = TraceDocuments.Read(result.Trace);
+            CoreTests.Equal(5, trace.Events.Length);
+            CoreTests.Equal(2, trace.Events.Count(e => e.Step == "gate::enter"));
+            CoreTests.Equal(2, trace.Events.Count(e => e.Step == "gate::exit"));
+            CoreTests.Equal(1, trace.Events.Count(e => e.Step == "gate::close"));
+            CoreTests.Equal(2, trace.Events.Where(e => e.Step == "gate::enter")
+                .Select(e => e.Operation).Distinct().Count());
+            CoreTests.Equal(true, trace.Events.Where(e => e.Step == "gate::enter")
+                .Select(e => e.Thread).Distinct().Count() == 2);
+            CoreTests.Equal(true, trace.Events.Where(e => e.Step == "gate::exit")
+                .All(e => e.Predecessors.Length > 0));
+            VeilTraceMatch match = result.Matching
+                ?? throw new InvalidOperationException("No typed witness was archived.");
+            CoreTests.Equal("conforms", match.Status);
+            long[] order = match.Witness.Where(step => step.EventSequence.HasValue)
+                .Select(step => step.EventSequence!.Value).ToArray();
+            CoreTests.Equal(trace.Events.Length, order.Length);
+            CoreTests.Equal(trace.Events.Length, order.Distinct().Count());
+            foreach (TraceEvent e in trace.Events)
+                foreach (long predecessor in e.Predecessors)
+                    CoreTests.Equal(true, Array.IndexOf(order, predecessor) >= 0 &&
+                        Array.IndexOf(order, predecessor) < Array.IndexOf(order, e.Sequence));
+        }
+    }
+
+    private static void RunLifetimeControls(string root, string work)
+    {
+        string directory = Path.Combine(work, "veil-lifetime-controls");
+        Directory.CreateDirectory(directory);
+        string owned = Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilTrace");
+        foreach (string file in new[] { "LifetimeSubject.cs", "FaultLifetimeHost.cs",
+            "CleanLifetimeHost.cs", "FaultLifetime.lean", "CleanLifetime.lean",
+            "fault-lifetime-scope.json", "clean-lifetime-scope.json", "fault-lifetime.json",
+            "clean-lifetime.json", "lifetime.project.json", "lifetime-requirements.json" })
+            File.Copy(Path.Combine(owned, file), Path.Combine(directory, file));
+        string project = Path.Combine(directory, "lifetime.project.json");
+        foreach (string scenario in new[] { "fault-before-disposal", "clean-disposal" })
+        {
+            var preflight = TestCli.Run(["doctor", "--project", project, "--scenario", scenario]);
+            if (preflight.Code != 0) throw new InvalidOperationException(preflight.Json);
+            string run = Path.Combine(directory, "run-" + scenario);
+            var execution = TestCli.Run(["run", "--project", project, "--scenario", scenario,
+                "--output", run]);
+            if (execution.Code != 0) throw new InvalidOperationException(execution.Json);
+            string receipt = Path.Combine(run, "record", "engine", "result.json");
+            VeilTraceResult result = ProjectInputs.Read<VeilTraceResult>(receipt);
+            CoreTests.Equal("conforms", result.Status);
+            CoreTests.Equal(0, TestCli.Run(["read-veil-trace", "--result", receipt]).Code);
+            var acceptance = TestCli.Run(["accept", "--project", project, "--run", run]);
+            if (acceptance.Code != 0) throw new InvalidOperationException(acceptance.Json);
+            TraceEnvelope trace = TraceDocuments.Read(result.Trace);
+            string[] steps = trace.Events.Select(e => e.Step).ToArray();
+            CoreTests.Equal(true, steps.SequenceEqual(scenario == "fault-before-disposal"
+                ? ["fault::throw", "fault::dispose", "fault::late"]
+                : ["clean::dispose", "clean::abort"]));
+            CoreTests.Equal(true, trace.Events.All(e =>
+                e.Operation.Kind == JsonValueKind.Number && e.Operation.Integer == 1));
+            if (scenario == "fault-before-disposal")
+            {
+                TraceEvent fault = trace.Events[0], cleanup = trace.Events[1], late = trace.Events[2];
+                CoreTests.Equal(true, fault.Sequence < cleanup.Sequence);
+                CoreTests.Equal(true, cleanup.Thread != late.Thread);
+                CoreTests.Equal(true, late.Causes.Contains(cleanup.Sequence));
+                CoreTests.Equal(true, late.Predecessors.Contains(cleanup.Sequence));
+                VeilTraceMatch match = result.Matching
+                    ?? throw new InvalidOperationException("The late consumer lacks a recorded witness.");
+                long[] order = match.Witness.Where(step => step.EventSequence.HasValue)
+                    .Select(step => step.EventSequence!.Value).ToArray();
+                CoreTests.Equal(true, Array.IndexOf(order, cleanup.Sequence) >= 0 &&
+                    Array.IndexOf(order, cleanup.Sequence) < Array.IndexOf(order, late.Sequence));
+            }
+            else
+                CoreTests.Equal(true, trace.Events[^1].Arguments is [var aborted] &&
+                    aborted.Kind == JsonValueKind.True && aborted.Boolean);
+        }
     }
 
     private static void RunAdmission(string root, string work, string name, string expected)

@@ -159,6 +159,36 @@ These options never introduce fault injection, scheduling hooks or execution.
   Keep publication, action dispatch, settlement, cleanup and completion
   distinct; a resolved whole-member attachment does not make the method atomic.
 
+## From a native counterexample to a C# control
+
+1. Inspect the completed native counterexample and its archived reader result
+   (`read-veil --result <result.json> --current true` for Veil). Record the
+   selected bounds, action arguments, state trace and any unlabeled or hidden
+   steps. Native model inputs are not measured C# values.
+2. Use `links inspect` with the same target and explicit compiler context to
+   review each relevant binding, guards, capture points, calls and cleanup.
+   Follow competing accesses and causal handoffs beyond the narrow selected
+   statements; unresolved effects and missing compiler context block a replay
+   claim.
+3. Reproduce the proposed schedule in a separate, copied C# control with
+   explicit ordering points. Keep scheduling hooks separate from capture and
+   outside source locks. Observe the actual execution and whether the defect
+   occurs; a schedule proposed by the model is not automatically executable
+   by the implementation.
+4. Optionally instrument that control with `instrument-veil`, build and
+   `execute` against the declared compiler context, then use
+   `validate-veil-trace` and `read-veil-trace --current true` to test whether
+   the complete recorded C# execution has a finite causal model witness.
+   Follow the exact commands and receipt paths in
+   [Veil C# execution matching](../../../REFERENCE.md#veil-c-execution-matching).
+   Revisit `accept` with the independent requirements; a changed review input
+   requires renewed human review, not carried-forward approval.
+
+The optional matcher checks **C# run to finite model**, not model
+counterexample to C# replay. State uncaptured causality, hidden actions,
+snapshot interference, rejected/incomplete outcomes and pending human
+correspondence separately.
+
 ## Return a focused review
 
 State the selected binding/member, structural result, relevant source/model

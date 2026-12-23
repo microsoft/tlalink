@@ -1,0 +1,38 @@
+{
+  "schema_version": 4,
+  "annotation_version": 4,
+  "kind": "analysis-project",
+  "id": "synthetic-lifetime-traces",
+  "tools": {},
+  "compiler": {
+    "target_framework": "net10.0",
+    "language_version": "14",
+    "nullable": "enable",
+    "checked": false,
+    "allow_unsafe": true,
+    "references": []
+  },
+  "requirements": "lifetime-requirements.json",
+  "review_directory": "reviews",
+  "scenarios": [
+    {
+      "id": "fault-before-disposal",
+      "stages": [{
+        "id": "record",
+        "kind": "veil-trace",
+        "config": "fault-lifetime.json",
+        "timeout_seconds": 120
+      }]
+    },
+    {
+      "id": "clean-disposal",
+      "stages": [{
+        "id": "record",
+        "kind": "veil-trace",
+        "config": "clean-lifetime.json",
+        "timeout_seconds": 120
+      }]
+    }
+  ],
+  "obligations": []
+}

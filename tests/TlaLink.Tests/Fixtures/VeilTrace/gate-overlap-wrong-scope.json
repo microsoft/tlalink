@@ -1,0 +1,15 @@
+{
+  "schema_version": 4,
+  "annotation_version": 4,
+  "kind": "correspondence-scope",
+  "targets": [{
+    "id": "gate",
+    "language": "veil",
+    "inputs": ["GateOverlapWrong.lean"],
+    "required_bindings": ["gate::enter", "gate::exit", "gate::close"]
+  }],
+  "synchronization": {
+    "primitives": ["wrong-overlap-primitive.json"],
+    "region": ["GateClient.cs"]
+  }
+}

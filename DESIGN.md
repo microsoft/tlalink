@@ -99,14 +99,21 @@ receipts, typed scalar events and causal predecessor checks. A pinned Lean
 working copy enumerates the complete reachable graph for a selected finite
 instantiation, retaining native state/action labels and a declared state
 limit. The completeness claim depends on native equality for model states;
-review custom state equality before relying on exhaustion. The matcher
-searches one trajectory through that graph across all
-recorded events, allowing only declared hidden actions and causally permitted
-event orders. No independent per-event reachability or reconstructed action
-labels suffice. Assertion failures, oversized/incomplete graphs and missing
-capture semantics are incomplete, not a witness. An archived reader checks
-the graph and inputs without re-executing Lean. A matching finite run is not
-general implementation refinement or temporal progress.
+the graph interns with native `BEq`/`Hashable` and checks each hit against
+the stored state. Equal states must have equal hashes; review custom equality
+and hashing before relying on exhaustion. The matcher
+searches one trajectory through that graph across all recorded events, using
+depth-first backtracking and an independent product-state budget. It allows
+only declared hidden actions and causally permitted event orders. Its result
+retains a complete selected path of recorded events and native edges or one
+bounded diagnostic frontier; summary output reports witness omissions. Product
+budget/deadline exhaustion stays incomplete on first check and archive read,
+not rejection or inconsistent history. No independent per-event reachability
+or reconstructed action labels suffice. Assertion failures, oversized/incomplete
+graphs and missing capture semantics are incomplete, not a witness. An archived
+reader rechecks the selected path against the graph and trace without
+re-executing Lean. A matching finite run is not general implementation
+refinement or temporal progress.
 
 Veil primitive kinds are distinct Lean helpers with one state value per
 instance and atomic pure transition functions. They are shipped and pinned
@@ -130,6 +137,9 @@ unambiguous. Indexed owner fields may map to native Veil function state with
 checked arity/result type, but owner identity remains a human correspondence
 obligation; indexed instances are excluded from trace snapshots because no
 capture identity for the index is available.
+The cancellation-source helper models requested/disposed flags, not callback
+registration, ownership, completion or a join with disposal. A client claim
+about callback quiescence needs a separate phase/contract and source review.
 
 ## Installed tool distribution
 

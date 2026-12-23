@@ -1,0 +1,11 @@
+{
+  "schema_version": 4,
+  "annotation_version": 4,
+  "kind": "correspondence-scope",
+  "targets": [{
+    "id": "fault",
+    "language": "veil",
+    "inputs": ["FaultLifetime.lean"],
+    "required_bindings": ["fault::throw", "fault::dispose", "fault::late"]
+  }]
+}

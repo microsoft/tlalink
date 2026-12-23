@@ -1,0 +1,25 @@
+{
+  "schema_version": 4,
+  "kind": "acceptance-policy",
+  "project": "synthetic-lifetime-traces",
+  "requirements": [
+    {
+      "id": "original-fault-and-late-consumer",
+      "scenario": "fault-before-disposal",
+      "stage": "record",
+      "expected": "passed",
+      "claim": "veil-finite-causal-trace",
+      "bindings": ["fault::throw", "fault::dispose", "fault::late"],
+      "config_sha256": "0912FD4A160FC9383B81012D860BA2B440978C6D320B8726775EBAF658BCD6FB"
+    },
+    {
+      "id": "clean-disposal-aborts-pending",
+      "scenario": "clean-disposal",
+      "stage": "record",
+      "expected": "passed",
+      "claim": "veil-finite-causal-trace",
+      "bindings": ["clean::dispose", "clean::abort"],
+      "config_sha256": "2657AC21CAF3A5AF18AA54C576CECFD396F9D8F3FDA8BC15D237D646E3DD6163"
+    }
+  ]
+}
