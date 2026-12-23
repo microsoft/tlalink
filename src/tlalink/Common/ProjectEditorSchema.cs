@@ -75,7 +75,7 @@ public static class ProjectEditorSchema
                 if (properties.ContainsKey("language") && properties.ContainsKey("inputs") &&
                     properties.ContainsKey("required_bindings"))
                 {
-                    properties["language"]!["enum"] = new JsonArray("tla", "dafny", "p");
+                    properties["language"]!["enum"] = new JsonArray("tla", "dafny", "p", "veil");
                     properties["inputs"]!["minItems"] = 1;
                     properties["inputs"]!["maxItems"] = 1000;
                     properties["inputs"]!["uniqueItems"] = true;

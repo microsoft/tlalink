@@ -247,6 +247,10 @@
                         "apalache-typecheck",
                         "apalache-check",
                         "apalache-inductive",
+                        "veil-inductive",
+                        "veil-model-check",
+                        "veil-temporal-check",
+                        "veil-temporal-proof",
                         "p-inspect",
                         "p-pchecker",
                         "p-pex",
@@ -786,6 +790,10 @@
                   "apalache-typecheck",
                   "apalache-check",
                   "apalache-inductive",
+                  "veil-inductive",
+                  "veil-model-check",
+                  "veil-temporal-check",
+                  "veil-temporal-proof",
                   "p-inspect",
                   "p-pchecker",
                   "p-pex",
@@ -1326,6 +1334,10 @@
                   "apalache-typecheck",
                   "apalache-check",
                   "apalache-inductive",
+                  "veil-inductive",
+                  "veil-model-check",
+                  "veil-temporal-check",
+                  "veil-temporal-proof",
                   "p-inspect",
                   "p-pchecker",
                   "p-pex",
@@ -1440,7 +1452,8 @@
                 "enum": [
                   "tla",
                   "dafny",
-                  "p"
+                  "p",
+                  "veil"
                 ]
               },
               "inputs": {

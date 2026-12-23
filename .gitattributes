@@ -1,4 +1,8 @@
 # Preserve the approved configuration bytes on every checkout.
+examples/Veil/*.json text eol=lf
+examples/Veil/*.lean text eol=lf
+src/tlalink/Veil/*.sh text eol=lf
+scripts/Initialize-Veil.sh text eol=lf
 examples/Workflow/src/Lanes/verification/Lanes.cfg text eol=crlf
 examples/Apalache/Credit/*.json text eol=crlf
 examples/Evidence/src/Increment/regression.json text eol=crlf

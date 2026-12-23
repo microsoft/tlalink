@@ -25,6 +25,7 @@ public static class Program
             if (options.Command == "project-schema") return ProjectEditorSchema.Run(options);
             if (options.Command == "gc") return EvidenceGarbageCollection.Run(options);
             if (options.Command is "check-dafny" or "read-dafny") return DafnyAnalysisBackend.Run(options);
+            if (options.Command is "check-veil" or "read-veil") return VeilBackend.Run(options);
             if (options.Command is "check-regression" or "read-regression") return CSharpRegression.Run(options);
             if (options.Command is "check-apalache" or "read-apalache") return ApalacheBackend.Run(options);
             if (options.Command is "inspect-p" or "check-p" or "read-p") return PBackend.Run(options);

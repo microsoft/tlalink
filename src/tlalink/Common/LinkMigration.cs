@@ -121,8 +121,7 @@ public static class LinkMigration
                     native.Declarations.Any(d => d.Endpoint.Location.Path == file.Key && Markup.Name(d.Binding.Id).Alias == t.Id)).Language;
                 string text = Files.Read(file.Key);
                 List<TextChange> edits = file.Value.Select(p => new TextChange(TextSpan.FromBounds(p.Start, p.End),
-                    (language == "tla" ? "(* @link " : "/* @link ") + Markup.Encode(p.Payload) +
-                    (language == "tla" ? " *)" : " */"))).ToList();
+                    Links.Comment(language, p.Payload))).ToList();
                 Add(file.Key, "formal", SourceText.From(text).WithChanges(edits).ToString(), nativeCounts.GetValueOrDefault(file.Key));
             }
             HashSet<string> moved = groups.Select(g => g.Key).ToHashSet(StringComparer.Ordinal);

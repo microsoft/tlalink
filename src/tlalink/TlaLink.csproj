@@ -20,6 +20,7 @@
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="Veil\VeilBridge.lean;Veil\veil.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="%(Filename)%(Extension)" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
     <None Include="$(MSBuildSDKsPath)\..\..\..\LICENSE.txt" Pack="true" PackagePath="licenses\dotnet-sdk-LICENSE.txt" />

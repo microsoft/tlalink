@@ -1,0 +1,1 @@
+{"schema_version":4,"kind":"veil-analysis","mode":"model-check","execution":"compiled","scope":"lamp-scope.json","target":"lamp","sources":["Lamp.cs"],"module":"Lamp","properties":["bounded"]}

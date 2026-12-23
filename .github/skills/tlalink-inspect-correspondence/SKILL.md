@@ -20,7 +20,8 @@ switch to [link maintenance](../tlalink-maintain-links/SKILL.md) only for reques
    context. Reuse an applicable native `--regression-result` when available,
    retaining explicit source selection and no context overrides.
 3. Select only the required pinned frontend: TLA+/PlusCal `--jar`, Dafny
-   `--dafny`, or P `--p`. Missing prerequisites are incomplete, not permission
+   `--dafny`, P `--p`, or the separately provisioned Veil installation
+   (no path flag). Missing prerequisites are incomplete, not permission
    to install during analysis or substitute another engine.
 4. Use `links list` for the native binding inventory if IDs are unknown. Do not
    infer pairs from matching source/model names.

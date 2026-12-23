@@ -54,7 +54,7 @@ public static class StageEvidence
         {
             if (!FilePaths.IsAbsolute(pin.Key))
             {
-                if (!pin.Key.StartsWith("runtime:", StringComparison.Ordinal) && !pin.Key.StartsWith("tool:", StringComparison.Ordinal))
+                if (pin.Key != "compiler:defines" && !pin.Key.StartsWith("runtime:", StringComparison.Ordinal) && !pin.Key.StartsWith("tool:", StringComparison.Ordinal))
                     issues.Add(new(ErrorCode.WorkflowProvenanceInconsistent, "Unknown stage fingerprint identity: " + pin.Key));
                 continue;
             }

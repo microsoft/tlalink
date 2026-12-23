@@ -152,7 +152,7 @@ public static class ProjectAcceptance
             }
             if (stage.Kind != "tlc" && stage.StoredResults != null)
                 Error(ErrorCode.WorkflowStageInconsistent, "Only tlc stages can carry stored results: " + stage.Id);
-            if (result is CSharpRegressionResult or DafnyResult)
+            if (result is CSharpRegressionResult or DafnyResult or VeilResult)
             {
                 string engine = Path.Combine(directory, stage.Id, "engine");
                 IArtifactEvidence artifact = (IArtifactEvidence)result;
@@ -160,10 +160,12 @@ public static class ProjectAcceptance
                 issues.AddRange(snapshot);
                 if (snapshot.Count == 0)
                     issues.AddRange(result is CSharpRegressionResult regression ? CSharpRegression.Validate(regression, engine, true) :
+                        result is VeilResult veil ? VeilBackend.Validate(veil, engine, true) :
                         DafnyAnalysisBackend.Validate((DafnyResult)result, engine));
                 (int timeout, string configHash, string config) = result switch {
                     CSharpRegressionResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
                     DafnyResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
+                    VeilResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
                     _ => throw new InvalidOperationException("Unsupported native stage.")
                 };
                 if (timeout != selectedStage.TimeoutSeconds ||
@@ -249,9 +251,9 @@ public static class ProjectAcceptance
             {
                 string? claim = result switch {
                     PPacket p => p.Claim, ApalachePacket a => a.Claim,
-                    CSharpRegressionResult r => r.Claim, DafnyResult d => d.Claim, _ => null
+                    CSharpRegressionResult r => r.Claim, DafnyResult d => d.Claim, VeilResult v => v.Claim, _ => null
                 };
-                if ((PInputs.IsStage(selected.Kind) || ApalacheInputs.IsStage(selected.Kind) || selected.Kind is "csharp-regression" or "dafny-verify") &&
+                if ((PInputs.IsStage(selected.Kind) || ApalacheInputs.IsStage(selected.Kind) || VeilChecks.IsStage(selected.Kind) || selected.Kind is "csharp-regression" or "dafny-verify") &&
                     claim != requirement.Claim)
                     Missing("evidence claim " + requirement.Claim);
                 List<string> diagnostics = result.Diagnostics.Select(d => d.Code).ToList();

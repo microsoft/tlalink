@@ -9,7 +9,7 @@ public static class TestTools
         yield return typeof(Microsoft.CodeAnalysis.CSharp.CSharpCompilation).Assembly.Location;
         string[] tools = selection switch
         {
-            "--core" or "--diagnostics" or "--symbols" => [],
+            "--core" or "--diagnostics" or "--symbols" or "--veil" => [],
             "--apalache" => [Jar(root), Apalache(root)],
             "--p" => [PCompiler(root)],
             "--trace" or "--primitives" or "--links" or "--frontend" => [Jar(root)],
@@ -25,7 +25,7 @@ public static class TestTools
                 foreach (string file in Directory.EnumerateFiles(Path.GetDirectoryName(tool)!, "*", options))
                     yield return file;
         }
-        if (selection is not ("--core" or "--diagnostics" or "--symbols" or "--p"))
+        if (selection is not ("--core" or "--diagnostics" or "--symbols" or "--p" or "--veil"))
             foreach (string file in JavaToolchain.Resolve().Fingerprints.Keys) yield return file;
         if (selection is null or "--p")
             foreach (string file in PTranslationTests.ImmutableAssets()) yield return file;

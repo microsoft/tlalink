@@ -1,0 +1,3 @@
+{"schema_version":4,"kind":"correspondence-scope","annotation_version":4,"targets":[
+  {"id":"lamp","language":"veil","inputs":["Lamp.lean"],"required_bindings":["lamp::raise"]}
+]}
