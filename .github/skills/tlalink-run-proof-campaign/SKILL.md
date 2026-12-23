@@ -1,73 +1,66 @@
 ---
 name: tlalink-run-proof-campaign
-description: 'Design and run a repeatable TlaLink proof campaign for a concrete C# safety, deadlock or progress risk. Use when creating a project, selecting Veil/TLA+/Dafny/P stages, adding controls, recording a C# execution, reassessing evidence or explaining what remains unproved.'
+description: 'Design and run a repeatable TlaLink campaign for a concrete C# safety, deadlock or progress risk, including controls, causal traces, reassessment and evidence reporting.'
 ---
 
-# Run a proof campaign from one concrete risk
+# Run a proof campaign
 
-Use the project workflow as the single input surface. Do not assemble an
-unrecorded sequence of low-level checker commands and call it a campaign.
-Read [project workflow](../../../REFERENCE.md#project-workflow),
+Use this for end-to-end proof work. For individual operations use:
+
+- [source navigation](../tlalink-source-navigation/SKILL.md)
+- [correspondence inspection](../tlalink-inspect-correspondence/SKILL.md)
+- [link maintenance](../tlalink-maintain-links/SKILL.md)
+
+The authoritative contracts remain [project workflow](../../../REFERENCE.md#project-workflow),
 [checker selection](../../../REFERENCE.md#choosing-tools-and-checkers) and
-[agent safeguards](../../../AGENTS.md) before authoring the package.
+[agent safeguards](../../../AGENTS.md).
 
-Use [source navigation](../tlalink-source-navigation/SKILL.md) to discover
-Roslyn IDs, [correspondence inspection](../tlalink-inspect-correspondence/SKILL.md)
-to review model/source pairs, and [link maintenance](../tlalink-maintain-links/SKILL.md)
-only for deliberate annotation changes.
+## 1. Define one risk
 
-## Start with the failure, not a language
+State:
 
-1. State one observable bad outcome: corrupted state, lost failure, cleanup
-   completing early, deadlock, unbounded wait or protocol-order violation.
-2. Declare the source boundary and environment contract. Do not inspect below a
-   boundary and then silently depend on stronger implementation behavior.
-3. Split safety, deadlock and progress into separate obligations. State scheduler,
-   peer, callback and external-I/O fairness assumptions explicitly.
-4. Choose the smallest useful checker:
+- one observable failure: corruption, lost failure, early cleanup, deadlock,
+  unbounded wait or protocol-order violation;
+- the selected C# scope and environment/interface boundary;
+- separate safety, deadlock and progress obligations;
+- required scheduler, peer, callback and external-I/O fairness.
 
-| Obligation | Typical first stage |
+Do not inspect below a declared boundary and then assume stronger behavior.
+
+## 2. Select the smallest checker
+
+| Need | Typical stage |
 |---|---|
-| Inductive state/resource invariant | `veil-inductive`, Dafny or supported invariant induction |
-| Concrete lifecycle/interleaving defect | `veil-model-check`, TLC or a suitable P checker |
+| Inductive invariant | `veil-inductive`, Dafny or supported invariant induction |
+| Lifecycle/interleaving defect | `veil-model-check`, TLC or P |
 | Finite deadlock freedom | `veil-model-check`, TLC or exhaustive P |
-| Conditional eventual progress | `veil-temporal-proof` or an explicitly fair temporal checker |
-| One observed C# execution has a model witness | `veil-trace` or TLC `trace` |
+| Conditional eventual progress | `veil-temporal-proof` or another explicitly fair temporal checker |
+| One C# execution has a model witness | `veil-trace` or TLC `trace` |
 
-Do not substitute a larger finite run for induction or a finite-prefix trace for
-liveness/general refinement.
+Finite exploration is not induction. A finite trace is not liveness or general
+refinement.
 
-## Author positive evidence and a defect-relevant control
+## 3. Author evidence and a control
 
-For each material claim:
+For each important claim:
 
-1. Write the smallest model that preserves the dangerous phases. Keep admission,
-   publication, callback invocation, settlement, owner unregistration, joining
-   and completion separate when the source separates them.
-2. Add model-owned schema-4 source selectors using actual Roslyn IDs.
-3. Add a named negative control that changes the risky ordering or ownership
-   rule. Require the intended diagnostic and count in the acceptance policy.
-4. For a finite model check, declare exactly one termination clause.
-   Use `termination false` when every stuck state should count as deadlock.
-5. For an inductive check, add only valid support invariants. If the summary says
-   a selected action/property preservation obligation was not generated, the
-   property is not inductive as authored; correct the transition or strengthen a
-   justified invariant rather than reading native logs first.
-6. Keep human correspondence reviews pending. Agent inspection and passing
-   checkers do not approve them.
+1. Preserve distinct source phases such as admission, publication, callback,
+   settlement, owner removal, join and completion.
+2. Add schema-4 model-owned selectors using IDs returned by `symbols`.
+3. Add a named broken-model control and require its exact diagnostic.
+4. Give finite model checks exactly one termination clause. Use
+   `termination false` when every stuck state is a deadlock.
+5. Add only justified support invariants. A missing action/property preservation
+   obligation means the property is not inductive as authored.
+6. Keep human correspondence reviews pending.
 
-## Make one repeatable project
+Never weaken a property, hide an action or invent causality to make a stage pass.
 
-Declare:
+## 4. Use one project workflow
 
-- `tlalink.project.json` with explicit compiler context, scenarios, stages,
-  dependencies, check obligations and review obligations;
-- a separate acceptance policy pinning expected claims, diagnostics and config
-  hashes;
-- document-relative model, scope, source and helper paths;
-- a new ignored artifacts directory for each run.
-
-Run the supported sequence:
+Declare explicit compiler context, scenarios, stage dependencies, requirements,
+config hashes, check obligations and review obligations. Keep generated runs in
+new ignored output directories.
 
 ```powershell
 .\TlaLink.ps1 doctor --project <project> --scenario <scenario>
@@ -76,32 +69,22 @@ Run the supported sequence:
 .\TlaLink.ps1 accept --project <project> --run <new-run>
 ```
 
-The checkout launcher defaults to bounded summary output. Start with that
-output: it includes stage outcomes, diagnostics, evidence paths, archive
-currentness and the next review/execution action. Use `--format json` or inspect
-the named evidence file only when the summary omits a fact needed for the next
-decision. Do not begin by grepping native logs.
+The launcher defaults to bounded summary output. Read its outcome, diagnostic,
+evidence path and next action first. Use `--format json` or native logs only
+when the summary omits a fact needed for the next decision.
 
-`run` succeeds when every stage completes, including an expected rejection
-control. Only `accept` evaluates the independent policy and reviews.
+`run` treats an expected rejection control as completed. Only `accept` evaluates
+requirements and reviews.
 
-## Add a causal C# trace when it changes the claim
+## 5. Add a causal trace when useful
 
-Use a trace to check one real execution against one finite model trajectory,
-not as a replacement for proof or exploration.
+- Use a deterministic host that calls the real implementation.
+- Build product binaries through the consumer's supported build.
+- Put generated standalone capture output outside managed product build trees.
+- Record task/queue/handoff causes that instrumentation cannot infer.
+- Require a complete trace, execution receipt, model witness and archived read.
 
-1. Prefer a small deterministic host that calls the real implementation and
-   owns its scheduling gates.
-2. Build product binaries through the consumer repository's supported build.
-   A generated standalone capture may reference those official outputs, but
-   must not run an unsupported direct build inside a managed product tree.
-3. Put generated capture/build output in a new permitted output directory.
-4. Capture explicit task/queue/handoff causes that instrumentation cannot infer.
-5. Require a completed trace, execution receipt, model witness and archived
-   reader result. A rejected or incomplete trace is not conformance.
-
-When a legitimate test seam uses `InternalsVisibleTo`, declare the generated
-capture identity in the compiler profile:
+For an authorized strong-named `InternalsVisibleTo` seam:
 
 ```json
 {
@@ -110,39 +93,18 @@ capture identity in the compiler profile:
 }
 ```
 
-`public_key` is optional, requires `assembly_name`, and contains only the public
-key. TlaLink applies the same identity to Roslyn analysis and the generated
-delay-signed capture, records it in the manifest, verifies the built binary and
-rechecks it from archived evidence. Never request, copy or embed a private key.
+TlaLink applies and verifies this public identity in Roslyn, the delay-signed
+capture and archived evidence. Never request or embed a private key.
 
-## Interpret failures without workarounds
+## 6. Handle and report results
 
-- Exit `0`: the selected operation passed or produced the requested witness.
+- Exit `0`: pass or requested witness.
 - Exit `1`: completed rejection or unsatisfied acceptance.
 - Exit `2`: incomplete input, tool, execution or evidence.
 
-Read the summary diagnostic first. Missing termination, non-inductive
-action/property pairs, compiler errors and build failures should identify the
-next input change and retain the full evidence path. If the supported summary
-still requires manual reconstruction from unrelated logs, treat that as a
-generic TlaLink usability gap and add a focused public regression before adding
-a consumer workaround.
+If a concise diagnostic still requires unrelated log reconstruction, improve
+TlaLink with a focused public regression instead of adding a consumer workaround.
 
-Never weaken a property, change an expected result, add a hidden action or
-invent a causal edge merely to clear a diagnostic. Preserve failed attempts as
-separate outputs; do not overwrite a run.
-
-## Report the evidence boundary
-
-Report separately:
-
-- the concrete risk and selected source/environment boundary;
-- native proof/search/trace outcome and bounds;
-- negative-control outcome;
-- deterministic C# replay/control outcome, if any;
-- archive consistency and current applicability;
-- acceptance and pending human reviews;
-- fairness, callback and external-progress assumptions;
-- unmodeled or uncaptured behavior.
-
-Do not summarize these dimensions as a generic “verified” badge.
+Report the risk/boundary, native outcome and bounds, control result, C# replay
+result, archive currentness, acceptance/reviews, assumptions and remaining
+uncaptured behavior. Do not collapse them into a generic “verified” claim.
