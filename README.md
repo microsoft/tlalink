@@ -167,6 +167,10 @@ and complete proof-campaign execution.
 | Decide whether the stated assumptions and gaps are acceptable. | Checks its model against the code and investigates failures. |
 | Record a review decision when a project requires one. | Explains results and limits in plain English. |
 
+Review records assert reviewer identity; they do not authenticate it. Do not use
+review files controlled by an untrusted pull request as an authorization or
+merge gate without a protected external approval mechanism.
+
 You should not need to read the formal models. If a result depends on an
 assumption you cannot judge, such as what an interface guarantees, the agent
 should ask rather than guess. The agent's own checks never count as your

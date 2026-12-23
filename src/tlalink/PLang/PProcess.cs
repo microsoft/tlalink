@@ -12,6 +12,7 @@ public static class PProcess
             WorkingDirectory = output, RedirectStandardOutput = true, RedirectStandardError = true,
             UseShellExecute = false
         };
+        if (JavaToolchain.IsJavaLauncher(executable)) JavaToolchain.RemoveAmbientOptions(start);
         foreach (string arg in arguments) start.ArgumentList.Add(arg);
         string[] folders = dependencies.Select(d => Path.GetDirectoryName(d.Path)!)
             .Distinct(FilePaths.Comparer).ToArray();

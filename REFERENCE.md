@@ -1882,7 +1882,11 @@ decision is authoritative; its
 claim/assumption/input identity and supporting evidence hashes must still
 match. Changed claims or inputs make reviews stale. Acceptance reports retain
 the decisions used. Reviewer names are explicit assertions, not authenticated
-identities, and accepted review is not an automatic refinement proof.
+identities, and accepted review is not an automatic refinement proof. A CI job
+that analyzes an untrusted pull request must not treat review decisions from
+that pull request's checkout as authenticated approval. Supply approval through
+a protected branch, service or other external policy gate when reviewer
+authenticity is required.
 
 ### Synchronization primitives
 

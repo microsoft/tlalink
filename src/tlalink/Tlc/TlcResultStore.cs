@@ -18,7 +18,7 @@ public sealed record TlcStoredResult(int SchemaVersion, string Kind, string Key,
 public static class TlcResultStore
 {
     // Increment whenever the TLC invocation, outcome classification or recorded result fields change.
-    internal const int AdapterVersion = 1;
+    internal const int AdapterVersion = 2;
     public const int MaxFingerprint = 130;
     internal static readonly string[] Options = ["-tool"];
     private static readonly string[] StoredFiles = ["result.json", "tlc.log", "tlc.invocation.json"];

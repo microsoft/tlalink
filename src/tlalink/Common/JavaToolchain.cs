@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 namespace TlaLink;
@@ -7,6 +8,9 @@ public sealed record JavaInstallation(string Home, string Java, string Javac,
 
 public static class JavaToolchain
 {
+    private static readonly string[] AmbientOptionVariables =
+        ["JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"];
+
     private sealed record ToolchainPin(int SchemaVersion, string Kind, string Version,
         string Directory, Dictionary<string, DistributionPin> Platforms);
     private sealed record DistributionPin(string ArchiveUrl, string ArchiveSha256, Dictionary<string, string> Files);
@@ -50,6 +54,15 @@ public static class JavaToolchain
         RepositoryTools() is string tools ? Path.Combine(tools, "java", platform, directory) :
         throw new InputException(ErrorCode.ToolFailure,
             "Cannot locate the repository-local pinned JDK. Set TLALINK_JAVA_HOME to an absolute directory containing the same pinned distribution.");
+
+    internal static void RemoveAmbientOptions(ProcessStartInfo start)
+    {
+        foreach (string variable in AmbientOptionVariables)
+            start.Environment.Remove(variable);
+    }
+
+    internal static bool IsJavaLauncher(string executable) =>
+        Path.GetFileNameWithoutExtension(executable) is "java" or "javac" or "jar";
 
     /// <summary>The ignored <c>.tools</c> cache of the checkout containing this build, or null for a deployed tool.</summary>
     internal static string? RepositoryTools()
