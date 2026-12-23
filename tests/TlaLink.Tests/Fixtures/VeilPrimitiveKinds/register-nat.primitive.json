@@ -1,0 +1,13 @@
+{
+  "schema_version": 4,
+  "kind": "primitive",
+  "id": "register-nat-kind",
+  "type": "T:VeilKindExample.RegisterNatClient",
+  "sources": [],
+  "primitive_kind": "register",
+  "operations": [
+    {"member": "M:VeilKindExample.RegisterNatClient.TrySet(System.Int32)", "role": "signal", "actions": ["TrySet"], "precondition": "TrySetEnabled"}
+  ],
+  "verification": {"scenarios": [], "inspection": "register-nat-inspection"},
+  "assumptions": [],
+  "limits": ["Finite Nat values 7 and 11; C# correspondence remains separate."]}

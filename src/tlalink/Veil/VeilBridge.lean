@@ -2,10 +2,11 @@ open Lean Veil in
 run_cmd do
   let m ← getCurrentModule (errMsg := "Expected one Veil module")
   let mut decls := #[]
-  let span (kind : String) (n : Name) (s : Syntax) : Lean.Elab.Command.CommandElabM Json := do
+  let span (kind : String) (n : Name) (s : Syntax) (parameters : Array String := #[]) : Lean.Elab.Command.CommandElabM Json := do
     let some r := s.getRange? | throwError "missing authored range for {n}"
     return Json.mkObj [("name", toJson n.toString), ("kind", toJson kind),
-      ("start", toJson r.start.byteIdx), ("end", toJson r.stop.byteIdx)]
+      ("start", toJson r.start.byteIdx), ("end", toJson r.stop.byteIdx),
+      ("parameters", toJson parameters)]
   for f in m.signature do
     decls := decls.push (← span "state" f.name f.userSyntax)
   for a in m.procedures do
@@ -13,7 +14,7 @@ run_cmd do
       | .initializer => "initializer"
       | .action .. => "action"
       | .procedure .. => "procedure"
-    decls := decls.push (← span k a.name a.userSyntax)
+    decls := decls.push (← span k a.name a.userSyntax (a.params.map (·.name.toString)))
   for p in m.assertions do
     let k := match p.kind with
       | .safety => "safety"
@@ -21,7 +22,7 @@ run_cmd do
       | .assumption => "assumption"
       | .trustedInvariant => "trusted"
       | .termination => "termination"
-      | _ => "other"
+      | .stateConstraint => "state_constraint"
     decls := decls.push (← span k p.name p.userSyntax)
   for p in m.temporalProperties do
     decls := decls.push (← span "temporal" p.name p.userSyntax)
@@ -63,6 +64,8 @@ run_cmd do
         IO.FS.writeFile "search.json" j.compress
         break
       IO.sleep 10
-  let result := Json.mkObj [("module", toJson m.name.toString), ("declarations", toJson decls),
+  let imports := (← getEnv).imports.map (·.module.toString)
+  let result := Json.mkObj [("module", toJson m.name.toString), ("imports", toJson imports),
+    ("declarations", toJson decls),
     ("proofs", toJson proofs)]
   IO.FS.writeFile "native.json" result.compress

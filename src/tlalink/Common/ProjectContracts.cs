@@ -74,7 +74,7 @@ public static class ProjectInputs
     internal static readonly string[] StageKinds = [
         "inspect", "verify", "oracle", "inputs", "tlc", "trace", "synchronization", "csharp-regression", "dafny-verify",
         "apalache-typecheck", "apalache-check", "apalache-inductive", "veil-inductive",
-        "veil-model-check", "veil-temporal-check", "veil-temporal-proof",
+        "veil-model-check", "veil-temporal-check", "veil-temporal-proof", "veil-trace",
         "p-inspect", "p-pchecker", "p-pex", "p-psym", "p-pverifier", "p-pobserve"
     ];
     public static readonly JsonSerializerOptions Json = new(Files.Json)
@@ -89,6 +89,19 @@ public static class ProjectInputs
         JsonSerializer.Deserialize<T>(Files.Read(path), Json) ?? throw new InputException(ErrorCode.InvalidWorkflowInput, "Empty document: " + path);
 
     public static string Resolve(string project, string path) => FilePaths.Full(path, Path.GetDirectoryName(project)!);
+
+    private static void VeilPrimitiveUses(string projectPath, AnalysisStage stage, string scopePath)
+    {
+        CorrespondenceConfiguration scope = CorrespondenceInputs.Load(scopePath, new(FilePaths.Comparer));
+        List<string> declared = (scope.Synchronization?.Primitives ?? []).Select(p =>
+            Primitives.Load(Resolve(scopePath, p), new(FilePaths.Comparer)).Id).Order(StringComparer.Ordinal).ToList();
+        if (declared.Count == 0 && stage.Primitives != null ||
+            declared.Count > 0 && (stage.Primitives is not [PrimitiveUse use] ||
+                !FilePaths.Comparer.Equals(Resolve(projectPath, use.Scope), scopePath) ||
+                !use.Ids.Order(StringComparer.Ordinal).SequenceEqual(declared)))
+            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                "Veil stages must declare every primitive kind selected by their correspondence scope.");
+    }
 
     public static (AnalysisProject Project, AcceptancePolicy Policy) Load(string path)
     {
@@ -141,10 +154,22 @@ public static class ProjectInputs
                     if (VeilChecks.IsStage(stage.Kind))
                     {
                         if (stage.Config == null || stage.Bindings != null || stage.Models != null ||
-                            stage.Sources != null || stage.Arguments != null || stage.Primitives != null)
+                            stage.Sources != null || stage.Arguments != null)
                             throw new InputException(ErrorCode.InvalidWorkflowInput, "Veil stages select one veil-analysis config.");
-                        if (VeilBackend.Load(Resolve(path, stage.Config), new(FilePaths.Comparer)).Stage != stage.Kind)
+                        VeilAnalysis analysis = VeilBackend.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
+                        if (analysis.Stage != stage.Kind)
                             throw new InputException(ErrorCode.InvalidWorkflowInput, "Veil stage kind and analysis mode differ.");
+                        VeilPrimitiveUses(path, stage, analysis.Scope);
+                    }
+                    else if (stage.Kind == "veil-trace")
+                    {
+                        if (stage.Config == null || stage.Bindings != null || stage.Models != null ||
+                            stage.Sources != null || stage.Scope != null || stage.Target != null ||
+                            stage.Resources != null)
+                            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                                "Veil trace stages select one veil-trace-analysis config and optional executable arguments.");
+                        VeilTraceAnalysis trace = VeilTraceBackend.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
+                        VeilPrimitiveUses(path, stage, trace.Scope);
                     }
                     else if (stage.Kind is "csharp-regression" or "dafny-verify")
                     {
@@ -280,7 +305,12 @@ public static class ProjectInputs
                     throw new InputException(ErrorCode.InvalidWorkflowInput, "Unknown required review: " + review);
             AnalysisStage selected = scenario.Stages.Single(s => s.Id == requirement.Stage);
             bool nativeClaim = PInputs.IsStage(selected.Kind) || ApalacheInputs.IsStage(selected.Kind) ||
-                VeilChecks.IsStage(selected.Kind) || selected.Kind is "csharp-regression" or "dafny-verify";
+                VeilChecks.IsStage(selected.Kind) || selected.Kind is "veil-trace" or "csharp-regression" or "dafny-verify";
+            if (selected.Kind == "veil-trace" &&
+                (requirement.Expected == "passed" ? requirement.Claim != "veil-finite-causal-trace" :
+                    requirement.Claim != "not-established" || requirement.Diagnostic != ErrorCode.TraceRejected.Id()))
+                throw new InputException(ErrorCode.InvalidWorkflowInput,
+                    "Veil trace requirements must select the finite causal claim or TL511 rejection.");
             if (VeilChecks.IsStage(selected.Kind))
             {
                 bool valid = requirement.Expected == "passed" ? requirement.Claim == VeilChecks.Claim(selected.Kind) :
@@ -328,7 +358,9 @@ public static class ProjectInputs
                 requirement.FingerprintFunctions is < 1 or > TlcResultStore.MaxFingerprint + 1))
                 throw new InputException(ErrorCode.InvalidWorkflowInput, "Fingerprint-function counts require a passed tlc requirement and a count of 1.." + (TlcResultStore.MaxFingerprint + 1) + ".");
             if (requirement.Bindings != null || requirement.Cases != null)
-                if (selected.Kind != "oracle" && (!PInputs.IsStage(selected.Kind) || requirement.Cases != null))
+                if (selected.Kind is not ("oracle" or "veil-trace") &&
+                    (!PInputs.IsStage(selected.Kind) || requirement.Cases != null) ||
+                    selected.Kind == "veil-trace" && requirement.Cases != null)
                     throw new InputException(ErrorCode.InvalidWorkflowInput, "Binding coverage needs an oracle or P stage; case coverage needs an oracle stage.");
             if ((requirement.Bindings ?? []).Concat(requirement.Cases ?? []).Any(string.IsNullOrWhiteSpace))
                 throw new InputException(ErrorCode.InvalidWorkflowInput, "Required binding/case IDs cannot be empty.");

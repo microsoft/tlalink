@@ -3,7 +3,7 @@
 Read [README.md](README.md) for the human-facing, agent-first introduction,
 [REFERENCE.md](REFERENCE.md) for commands/setup/schema, and [DESIGN.md](DESIGN.md)
 for architecture and evidence boundaries before changing behavior. This is a
-C#/.NET 10 tool for TLA+, Dafny and P source/model evidence, not a bundled agent
+C#/.NET 10 tool for TLA+, Veil, Dafny and P source/model evidence, not a bundled agent
 or hosted AI service. Design and document it around the C#/.NET toolchain:
 Roslyn source resolution, explicit C# compiler context, and build/execution
 evidence. Formal backends complement that focus; do not present the tool as
@@ -331,14 +331,30 @@ its prerequisites; see [testing](REFERENCE.md#tests-and-evidence).
   documentation examples must be independently authored synthetic material,
   not derived from private consumer work. Use the allowlisted source export script.
 - WSL-native Lean and Veil use `~/.local/share/tlalink/tools/veil` in the
-  Linux filesystem, not a mounted checkout. Use one self-contained Veil module
-  per target and model-owned `/- @link ... -/` comments. Select finite
+  Linux filesystem, not a mounted checkout. Use one root Veil module per target
+  with explicit imported inputs and model-owned `/- @link ... -/` comments. Select finite
   deadlock checks, temporal searches, induction and temporal proofs separately.
   Check reachability, termination, fairness, stuttering and correspondence
   independently. Inspect native counterexamples in `search.json`.
   Compiled Veil search uses an isolated Lake workspace per run and retains
   its generated C/binary build closure. Do not place private model sources in
   the shared WSL tool distribution or treat a timed-out search as exhaustion.
+  Veil trace capture uses the existing C# execution receipts and one native
+  finite graph; preserve causal predecessors, typed arguments, explicit
+  hidden steps and complete state continuity. A captured primitive snapshot
+  is a lock-consistent view after a site, not necessarily its exact post-state
+  under interference.   Explicit user Lean helper inputs and Veil kind helpers are separate pinned
+  modules, not
+  translations of TLA+ approval: pin their sources/imports, verify each kind
+  with negative controls and require the usual source-pinned human inspection
+  for caller support. For a region, attach each model `instance` to a native
+  state declaration and account for all source operation sites; native
+  operator references alone do not justify application, order or C# refinement.
+  Do not collapse multi-step waits, callback reentry or cleanup into one
+  Veil action merely because it names every kind helper.
+  Indexed owner fields can use Veil function state with a checked arity,
+  but the owner/index relation still requires review; do not instrument
+  indexed primitive snapshots without a causal index identity.
   Other tool distributions belong in the ignored root `.tools` cache. Public tests
   accept `TLALINK_TLA_JAR`, `TLALINK_DAFNY`, `TLALINK_P_COMPILER` and
   `TLALINK_APALACHE_JAR` overrides;

@@ -1,6 +1,16 @@
 # Preserve the approved configuration bytes on every checkout.
 examples/Veil/*.json text eol=lf
 examples/Veil/*.lean text eol=lf
+tests/TlaLink.Tests/Fixtures/VeilTrace/*.json text eol=lf
+tests/TlaLink.Tests/Fixtures/VeilTrace/counter-trace.json text eol=crlf
+tests/TlaLink.Tests/Fixtures/VeilTrace/*.lean text eol=lf
+tests/TlaLink.Tests/Fixtures/VeilPrimitives/*.json text eol=lf
+tests/TlaLink.Tests/Fixtures/VeilPrimitives/*.lean text eol=lf
+tests/TlaLink.Tests/Fixtures/VeilImports/*.json text eol=lf
+tests/TlaLink.Tests/Fixtures/VeilImports/*.lean text eol=lf
+tests/TlaLink.Tests/Fixtures/VeilPrimitiveKinds/*.json text eol=lf
+tests/TlaLink.Tests/Fixtures/VeilPrimitiveKinds/*.lean text eol=lf
+src/tlalink/Veil/Primitives/*.lean text eol=lf
 src/tlalink/Veil/*.sh text eol=lf
 scripts/Initialize-Veil.sh text eol=lf
 examples/Workflow/src/Lanes/verification/Lanes.cfg text eol=crlf

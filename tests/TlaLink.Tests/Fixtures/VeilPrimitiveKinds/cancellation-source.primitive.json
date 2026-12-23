@@ -1,0 +1,13 @@
+{
+  "schema_version": 4,
+  "kind": "primitive",
+  "id": "cancellation-kind",
+  "type": "T:VeilKindExample.CancellationClient",
+  "sources": [],
+  "primitive_kind": "cancellation-source",
+  "operations": [
+    {"member": "M:VeilKindExample.CancellationClient.Cancel", "role": "signal", "actions": ["Cancel"], "precondition": "CancelEnabled", "inline_callbacks": true}
+  ],
+  "verification": {"scenarios": [], "inspection": "cancellation-inspection"},
+  "assumptions": [],
+  "limits": ["No callback behavior in this finite kind check; C# correspondence remains separate."]}

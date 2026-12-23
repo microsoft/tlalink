@@ -23,7 +23,22 @@ internal sealed class PrimitiveStateCapture
 
     /// <summary>Null when the scope declares no primitive with a state_mapping or the target declares none of its instances.</summary>
     internal static PrimitiveStateCapture? Load(string scopePath, CorrespondenceConfiguration config, IReadOnlyList<TlaDocument> documents,
-        CSharpScope source)
+        CSharpScope source) => Create(scopePath, config, documents.SelectMany(document =>
+            FormalCorrespondence.Instances(document.Path, document.Text, document.Instances,
+                ModelScope.FormalComments(document.Text))).Select(declaration => declaration.Instance), source);
+
+    internal static PrimitiveStateCapture? LoadVeil(string scopePath, CorrespondenceConfiguration config,
+        IEnumerable<VeilPrimitiveInstance> declarations, CSharpScope source)
+    {
+        List<VeilPrimitiveInstance> instances = declarations.ToList();
+        if (instances.Any(i => i.Instance.Index is { Count: > 0 }))
+            throw new InputException(ErrorCode.InvalidInstrumentation,
+                "Indexed Veil primitive owners have no trace identity for their index.");
+        return Create(scopePath, config, instances.Select(declaration => declaration.Instance), source);
+    }
+
+    private static PrimitiveStateCapture? Create(string scopePath, CorrespondenceConfiguration config,
+        IEnumerable<InstanceAnnotation> declarations, CSharpScope source)
     {
         Dictionary<string, string> pins = new(FilePaths.Comparer);
         List<PrimitiveManifest> mapped = (config.Synchronization?.Primitives ?? [])
@@ -31,28 +46,25 @@ internal sealed class PrimitiveStateCapture
             .Where(m => m.StateMapping != null).ToList();
         if (mapped.Count == 0) return null;
         Dictionary<IFieldSymbol, CapturedInstance> instances = new(SymbolEqualityComparer.Default);
-        foreach (TlaDocument document in documents)
-            foreach (FormalInstanceDeclaration declaration in FormalCorrespondence.Instances(document.Path, document.Text, document.Instances,
-                ModelScope.FormalComments(document.Text)))
-            {
-                InstanceAnnotation instance = declaration.Instance;
-                if (DocumentationCommentId.GetSymbolsForDeclarationId(instance.Field, source.Compilation).OfType<IFieldSymbol>().ToList()
-                    is not [IFieldSymbol field] || field.Type is not INamedTypeSymbol fieldType)
-                    continue;
-                string typeId = fieldType.OriginalDefinition.GetDocumentationCommentId()!;
-                if (mapped.FirstOrDefault(m => m.Type == typeId) is not { } primitive) continue;
-                INamedTypeSymbol type = fieldType.OriginalDefinition;
-                if (!type.DeclaringSyntaxReferences.Any() || type.DeclaringSyntaxReferences.Any(r => !source.Texts.ContainsKey(r.SyntaxTree.FilePath)))
-                    throw new InputException(ErrorCode.InvalidInstrumentation, "State capture of instance " + instance.Id +
-                        " requires the sources of primitive " + primitive.Id + " among the instrumented sources.");
-                List<MappedStateField> mapping = PrimitiveStateMapping.Check(source.Compilation, type, primitive);
-                IFieldSymbol? lockField = primitive.StateLock == null ? null :
-                    DocumentationCommentId.GetSymbolsForDeclarationId(primitive.StateLock, source.Compilation).OfType<IFieldSymbol>().Single();
-                HashSet<string> sites = primitive.Operations.Where(o => SynchronizationRegion.SiteRoles.Contains(o.Role, StringComparer.Ordinal))
-                    .Select(o => o.Member).ToHashSet(StringComparer.Ordinal);
-                if (!instances.TryAdd(field.OriginalDefinition, new(field.OriginalDefinition, instance, primitive, type, mapping, lockField, sites)))
-                    throw new InputException(ErrorCode.InvalidInstrumentation, "One trace target declares two instances of " + instance.Field + ".");
-            }
+        foreach (InstanceAnnotation instance in declarations)
+        {
+            if (DocumentationCommentId.GetSymbolsForDeclarationId(instance.Field, source.Compilation).OfType<IFieldSymbol>().ToList()
+                is not [IFieldSymbol field] || field.Type is not INamedTypeSymbol fieldType)
+                continue;
+            string typeId = fieldType.OriginalDefinition.GetDocumentationCommentId()!;
+            if (mapped.FirstOrDefault(m => m.Type == typeId) is not { } primitive) continue;
+            INamedTypeSymbol type = fieldType.OriginalDefinition;
+            if (!type.DeclaringSyntaxReferences.Any() || type.DeclaringSyntaxReferences.Any(r => !source.Texts.ContainsKey(r.SyntaxTree.FilePath)))
+                throw new InputException(ErrorCode.InvalidInstrumentation, "State capture of instance " + instance.Id +
+                    " requires the sources of primitive " + primitive.Id + " among the instrumented sources.");
+            List<MappedStateField> mapping = PrimitiveStateMapping.Check(source.Compilation, type, primitive);
+            IFieldSymbol? lockField = primitive.StateLock == null ? null :
+                DocumentationCommentId.GetSymbolsForDeclarationId(primitive.StateLock, source.Compilation).OfType<IFieldSymbol>().Single();
+            HashSet<string> sites = primitive.Operations.Where(o => SynchronizationRegion.SiteRoles.Contains(o.Role, StringComparer.Ordinal))
+                .Select(o => o.Member).ToHashSet(StringComparer.Ordinal);
+            if (!instances.TryAdd(field.OriginalDefinition, new(field.OriginalDefinition, instance, primitive, type, mapping, lockField, sites)))
+                throw new InputException(ErrorCode.InvalidInstrumentation, "One trace target declares two instances of " + instance.Field + ".");
+        }
         return instances.Count == 0 ? null : new(instances, pins);
     }
 

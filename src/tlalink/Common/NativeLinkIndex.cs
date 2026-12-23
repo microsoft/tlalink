@@ -4,7 +4,8 @@ internal sealed record NativeLinkIndex(List<NativeDeclarationSpan> Spans,
     List<FormalLinkDeclaration> Declarations, List<Issue> Diagnostics)
 {
     internal static NativeLinkIndex Load(IEnumerable<FormalTarget> targets, CliOptions options,
-        string work, Dictionary<string, string> pins, IReadOnlyList<string>? modulePath = null)
+        string work, Dictionary<string, string> pins, IReadOnlyList<string>? modulePath = null,
+        string? scopePath = null)
     {
         List<NativeDeclarationSpan> spans = [];
         List<FormalLinkDeclaration> declarations = [];
@@ -28,9 +29,33 @@ internal sealed record NativeLinkIndex(List<NativeDeclarationSpan> Spans,
             else if (group.Key == "veil")
             {
                 VeilBackend.PinTools(pins, options.Timeout);
-                foreach (string input in inputs)
+                foreach (var roots in group.GroupBy(t => t.Inputs[0], FilePaths.Comparer))
                 {
-                    NativeLinkIndex index = VeilBackend.Index(input, Path.Combine(work, "veil-" + spans.Count), options.Timeout, pins);
+                    if (roots.Any(t => !t.Inputs.Skip(1).SequenceEqual(roots.First().Inputs.Skip(1), FilePaths.Comparer)))
+                        throw new InputException(ErrorCode.InvalidAnnotation,
+                            "One Veil model root cannot select different imported module lists.");
+                    FormalTarget target = roots.First();
+                    string input = target.Inputs[0];
+                    string veilWork = Path.Combine(work, "veil-" + spans.Count);
+                    List<string> kindNames = [];
+                    if (scopePath != null)
+                    {
+                        CorrespondenceConfiguration scope = CorrespondenceInputs.Load(scopePath, pins);
+                        string baseDirectory = Path.GetDirectoryName(scopePath)!;
+                        List<string> ids = (scope.Synchronization?.Primitives ?? []).Select(p =>
+                            Primitives.Load(FilePaths.Full(p, baseDirectory), pins).Id).ToList();
+                        _ = VeilPrimitiveKinds.Prepare(scopePath, ids, veilWork, pins, target.Inputs.Skip(1));
+                        if (ids.Count > 0)
+                            kindNames = Primitives.SelectVeilScope(scopePath, ids)
+                                .Select(p => Path.GetFileNameWithoutExtension(p.Module)).ToList();
+                    }
+                    else if (target.Inputs.Count > 1)
+                        throw new InputException(ErrorCode.InvalidAnnotation, "Veil imports need their declaring scope.");
+                    NativeLinkIndex index = VeilBackend.Index(input, veilWork, options.Timeout, pins);
+                    if (VeilPrimitiveInstances.Parse(input, Files.ReadPinned(input, pins), index.Spans)
+                        .Any(i => !kindNames.Contains(i.Instance.KindInstance, StringComparer.Ordinal)))
+                        throw new InputException(ErrorCode.InvalidAttachment,
+                            "Veil instance annotations require a primitive kind selected by their scope.");
                     spans.AddRange(index.Spans);
                     declarations.AddRange(index.Declarations);
                 }

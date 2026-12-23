@@ -23,7 +23,7 @@ source correspondence review, reachability/non-vacuity checks, meaningful
 controls and counterexample investigation rather than pass-chasing.
 The user clarifies intent and reviews a plain-English explanation of the
 claim, assumptions, limits and acceptance requirements; routine use does not
-require reading TLA+, Dafny or P. Existing human or specialist review gates
+require reading TLA+, Veil, Dafny or P. Existing human or specialist review gates
 remain explicit and cannot be discharged by agent self-review.
 Neither an agent explanation nor a successful backend run discharges missing
 correspondence or coverage obligations. The authoring instructions guide the
@@ -93,6 +93,43 @@ coverage claim.
 Tool bytes in Linux are fingerprinted rather than copied into each archive.
 The combined stage tracks whole source files, even for narrow links; a change
 outside a selector can leave the link intact but invalidate current evidence.
+
+Veil trace matching reuses the shared C# instrumentation, compiler/build
+receipts, typed scalar events and causal predecessor checks. A pinned Lean
+working copy enumerates the complete reachable graph for a selected finite
+instantiation, retaining native state/action labels and a declared state
+limit. The completeness claim depends on native equality for model states;
+review custom state equality before relying on exhaustion. The matcher
+searches one trajectory through that graph across all
+recorded events, allowing only declared hidden actions and causally permitted
+event orders. No independent per-event reachability or reconstructed action
+labels suffice. Assertion failures, oversized/incomplete graphs and missing
+capture semantics are incomplete, not a witness. An archived reader checks
+the graph and inputs without re-executing Lean. A matching finite run is not
+general implementation refinement or temporal progress.
+
+Veil primitive kinds are distinct Lean helpers with one state value per
+instance and atomic pure transition functions. They are shipped and pinned
+separately from TLA+ kind modules; custom `.lean` helpers and their declared
+dependencies compile in an isolated per-run directory. Other user-authored
+Lean helpers must be explicitly listed after the root in the target's
+ordered inputs; only those sources are copied into the native workspace.
+Lean elaboration
+indexes helper types, imports and transitive action references. A region's
+existing Roslyn site/receiver analysis is reused, with Veil `instance`
+annotations on native state declarations instead of TLA+ `INSTANCE`
+definitions. Exact helper references and model state types are checked, not
+whether the action correctly applies them. When a primitive declares
+`state_mapping`, an instrumented C# snapshot under its lock is compared
+against native Lean `view<Field>` values along the causal trace. It can
+overconstrain under interference; it cannot create a false witness from an
+unobserved or missing value. Support still requires accepted verification
+scenarios and separately current human inspection. One synchronization
+region scope selects TLA+ or Veil instances, not both, so site ownership is
+unambiguous. Indexed owner fields may map to native Veil function state with
+checked arity/result type, but owner identity remains a human correspondence
+obligation; indexed instances are excluded from trace snapshots because no
+capture identity for the index is available.
 
 ## Installed tool distribution
 

@@ -59,14 +59,15 @@ are explicit rather than silently selecting different SDKs or JDKs. See
 
 The goal is to move from **"the agent says this looks correct"** to **"here is
 the evidence, its scope and what remains unproven."** You do not need to read
-or write TLA+, Dafny or P yourself.
+or write TLA+, Lean 4 with Veil, Dafny or P yourself.
 
 TlaLink does not include an agent or hosted AI service, and it does not upload
 your code. It is designed for the **C#/.NET toolchain**.
 
-For inductive safety proofs without a TLA+ model, try the
-[Lean 4 + Veil examples](examples/Veil/README.md). They link a single guarded
-increment and three lock-protected operations to authored Veil actions.
+For safety and temporal checks without a TLA+ model, try the
+[Lean 4 + Veil examples](examples/Veil/README.md). Veil also supports
+explicit C# execution matching and reusable, source-reviewed synchronization
+contracts. Those results remain conditional on their model/C# correspondence.
 
 ## How it works
 

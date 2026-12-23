@@ -11,9 +11,10 @@ public sealed record VeilAnalysis(int SchemaVersion, string Kind, string Scope, 
     internal bool Temporal => Mode is "temporal-check" or "temporal-proof";
     internal bool Search => Mode is "model-check" or "temporal-check";
 }
-public sealed record VeilDeclaration(string Name, string Kind, int Start, int End);
+public sealed record VeilDeclaration(string Name, string Kind, int Start, int End, List<string>? Parameters = null);
 public sealed record VeilProof(string Name, string Statement, List<string> Axioms);
-public sealed record VeilNative(string Module, List<VeilDeclaration> Declarations, List<VeilProof> Proofs);
+public sealed record VeilNative(string Module, List<VeilDeclaration> Declarations, List<VeilProof> Proofs,
+    List<string>? Imports = null);
 public sealed record VeilResult(int SchemaVersion, string Kind, string Status, string Claim, string Directory,
     string Config, string ConfigSha256, int TimeoutSeconds, string Model, List<string> Properties,
     List<string> Bindings, List<VeilProof> Proofs, Dictionary<string, string> Fingerprints,
@@ -29,8 +30,18 @@ internal static class VeilBackend
     private static string Host => ProjectWorkflow.Executable(OperatingSystem.IsWindows() ? "wsl" : "bash");
     private static List<string> Arguments(string mode) => OperatingSystem.IsWindows()
         ? ["-d", "Ubuntu", "--exec", "bash", "veil.sh", mode] : ["veil.sh", mode];
+    internal static List<string> TraceArguments() => Arguments("trace");
     private static List<string> Arguments(VeilAnalysis a) =>
         [.. Arguments(a.Mode), a.Temporal ? a.Properties.Single() : "", a.Execution];
+
+    private static string AuditBridge(List<string> modules, Dictionary<string, string> pins)
+    {
+        if (modules.Count == 0) return "";
+        string path = Asset("ModuleAuditBridge.lean");
+        Files.Pin(pins, path, Files.Hash(path));
+        return Files.ReadPinned(path, pins).Replace("TLALINK_AUDIT_MODULES",
+            JsonSerializer.Serialize(modules), StringComparison.Ordinal);
+    }
 
     internal static VeilAnalysis Load(string config, Dictionary<string, string> pins)
     {
@@ -52,7 +63,7 @@ internal static class VeilBackend
 
     internal static void PinTools(Dictionary<string, string> pins, int timeout)
     {
-        foreach (string path in new[] { Host, Asset("veil.sh"), Asset("VeilBridge.lean") })
+        foreach (string path in new[] { Host, Asset("veil.sh"), Asset("VeilBridge.lean"), Asset("VeilTraceBridge.lean") })
             Files.Pin(pins, path, Files.Hash(path));
         string work = Directory.CreateTempSubdirectory("tlalink-veil-").FullName;
         try
@@ -76,23 +87,29 @@ internal static class VeilBackend
         }
     }
 
-    private static string Driver(string text, string bridge, VeilAnalysis? analysis)
+    private static string Driver(string text, string bridge, VeilAnalysis? analysis, string audit = "")
     {
         // Lean's file map uses UTF-8 offsets after CRLF normalization.
         text = text.Replace("\r\n", "\n", StringComparison.Ordinal);
         int end = text.TrimEnd().LastIndexOf('\n');
         if (end < 0 || !text[(end + 1)..].StartsWith("end ", StringComparison.Ordinal) ||
             !text.ReplaceLineEndings("\n").StartsWith("module\npublic import Veil\n", StringComparison.Ordinal))
-            throw Invalid("Use one self-contained Veil module with the documented header and final end line.");
-        return text[..(end + 1)] + (analysis == null ? "\n" : "\n" + VeilChecks.Command(analysis) + "\n") + bridge + "\n" + text[(end + 1)..];
+            throw Invalid("Use one Veil module with the documented header and final end line.");
+        return text[..(end + 1)] + (audit.Length == 0 ? "" : "\n" + audit + "\n") +
+            (analysis == null ? "\n" : "\n" + VeilChecks.Command(analysis) + "\n") +
+            bridge + "\n" + text[(end + 1)..];
     }
 
     private static VeilNative Execute(string model, string work, int timeout, Dictionary<string, string> pins, VeilAnalysis? analysis)
     {
         Directory.CreateDirectory(work);
         string text = Files.ReadPinned(model, pins);
+        string imports = Path.Combine(work, "primitive-modules.txt");
+        List<string> modules = File.Exists(imports) ?
+            Files.Read(imports).Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList() : [];
         File.Copy(Asset("veil.sh"), Path.Combine(work, "veil.sh"));
-        File.WriteAllText(Path.Combine(work, "Model.lean"), Driver(text, Files.ReadPinned(Asset("VeilBridge.lean"), pins), analysis));
+        File.WriteAllText(Path.Combine(work, "Model.lean"),
+            Driver(text, Files.ReadPinned(Asset("VeilBridge.lean"), pins), analysis, AuditBridge(modules, pins)));
         string mode = analysis?.Mode ?? "index";
         var run = ProjectWorkflow.Invoke(Host, analysis == null ? Arguments(mode) : Arguments(analysis), work, timeout, mode, allowFailure: true);
         string output = Path.Combine(work, "native.json");
@@ -110,6 +127,65 @@ internal static class VeilBackend
     internal static NativeLinkIndex Index(string model, string work, int timeout, Dictionary<string, string> pins) =>
         Attach(model, Files.ReadPinned(model, pins), Execute(model, work, timeout, pins, null));
 
+    internal static NativeLinkIndex TraceIndex(string model, VeilNative native, Dictionary<string, string> pins) =>
+        Attach(model, Files.ReadPinned(model, pins), native);
+
+    internal static (VeilNative Native, VeilGraph Graph) ExportGraph(string model, string work, int timeout,
+        Dictionary<string, string> pins, Dictionary<string, string>? parameters, int stateLimit,
+        string projection = "Lean.Json.mkObj []", string? primitiveScope = null)
+    {
+        if (stateLimit is < 1 or > 100000)
+            throw Invalid("Veil trace state limit must be between 1 and 100000.");
+        Directory.CreateDirectory(work);
+        List<string> modules = [];
+        if (primitiveScope != null)
+        {
+            CorrespondenceConfiguration scope = CorrespondenceInputs.Load(primitiveScope, pins);
+            List<string> ids = (scope.Synchronization?.Primitives ?? []).Select(p =>
+                Primitives.Load(FilePaths.Full(p, Path.GetDirectoryName(primitiveScope)!), pins).Id).ToList();
+            FormalTarget target = scope.Targets.SingleOrDefault(t => t.Language == "veil" &&
+                FilePaths.Comparer.Equals(t.Inputs[0], model)) ??
+                throw Invalid("Veil trace model is not the root of its selected scope.");
+            modules = VeilPrimitiveKinds.Prepare(primitiveScope, ids, work, pins, target.Inputs.Skip(1));
+            if (modules.Count > 0)
+            {
+                List<SelectedPrimitive> kinds = ids.Count == 0 ? [] : Primitives.SelectVeilScope(primitiveScope, ids);
+                Files.WriteNew(Path.Combine(work, "kind-indexes.json"), kinds.Select(item =>
+                    VeilPrimitiveKinds.Index(item.Module, VeilPrimitiveKinds.Operators(item.Primitive),
+                        timeout, pins, VeilPrimitiveKinds.Dependencies(item, kinds))).ToList());
+            }
+        }
+        string text = Files.ReadPinned(model, pins);
+        File.Copy(Asset("veil.sh"), Path.Combine(work, "veil.sh"));
+        File.WriteAllText(Path.Combine(work, "Model.lean"), TraceDriver(text, parameters, stateLimit,
+            projection,
+            name => Files.ReadPinned(Asset(name), pins), AuditBridge(modules, pins)));
+        var run = ProjectWorkflow.Invoke(Host, Arguments("trace"), work, timeout, "trace", allowFailure: true);
+        if (run.ExitCode != 0 || !File.Exists(Path.Combine(work, "native.json")) ||
+            !File.Exists(Path.Combine(work, "graph.json")))
+            throw new InputException(ErrorCode.WorkflowStageFailed, "Veil trace graph extraction incomplete; see " +
+                Path.Combine(work, "trace.log"));
+        VeilNative native = ProjectInputs.Read<VeilNative>(Path.Combine(work, "native.json"));
+        if (native.Imports is not { Count: > 0 } || !native.Imports.Contains("Veil", StringComparer.Ordinal) ||
+            modules.Any(name => !native.Imports.Contains(name, StringComparer.Ordinal)) ||
+            native.Imports.Any(name => name is not ("Init" or "Veil") && !modules.Contains(name, StringComparer.Ordinal)))
+            throw Invalid("Veil trace imports must match the selected primitive modules.");
+        return (native, ProjectInputs.Read<VeilGraph>(Path.Combine(work, "graph.json")));
+    }
+
+    internal static string TraceDriver(string text, Dictionary<string, string>? parameters, int stateLimit,
+        string projection, Func<string, string> asset, string audit = "")
+    {
+        string instantiation = string.Join(", ", (parameters ?? []).OrderBy(p => p.Key, StringComparer.Ordinal)
+            .Select(p => p.Key + " := " + p.Value));
+        string graph = asset("VeilTraceBridge.lean")
+            .Replace("TLALINK_PARAMETERS", instantiation, StringComparison.Ordinal)
+            .Replace("TLALINK_STATE_LIMIT", stateLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                StringComparison.Ordinal)
+            .Replace("TLALINK_VIEWS", projection, StringComparison.Ordinal);
+        return Driver(text, asset("VeilBridge.lean") + "\n" + graph, null, audit);
+    }
+
     private static NativeLinkIndex Attach(string model, string text, VeilNative native)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n", StringComparison.Ordinal));
@@ -126,11 +202,14 @@ internal static class VeilBackend
         {
             if (d.Start < 0 || d.End <= d.Start || d.End > bytes.Length) throw Invalid("Invalid Veil declaration range.");
             int start = Original(d.Start), end = Original(d.End);
-            spans.Add(new(new(d.Name, native.Module, d.Kind, Files.At(model, text, start, end), text[start..end]), start, end));
+            spans.Add(new(new(d.Name, native.Module, d.Kind, Files.At(model, text, start, end), text[start..end]),
+                start, end, d.Kind == "action" ? d.Parameters?.Count ?? 0 : 0));
         }
-        var links = FormalCorrespondence.Attach(model, text, spans, Links.Comments(text, "veil"));
-        if (links.Any(l => l.Captures is { Count: > 0 } || l.Binding.Source == null))
-            throw Invalid("Veil requires model-owned C# selectors without captures.");
+        var comments = Links.Comments(text, "veil");
+        _ = VeilPrimitiveInstances.Parse(model, text, spans);
+        var links = FormalCorrespondence.Attach(model, text, spans, comments, instances: true);
+        if (links.Any(l => l.Binding.Source == null))
+            throw Invalid("Veil requires model-owned C# selectors.");
         return new(spans, links, []);
     }
 
@@ -144,7 +223,8 @@ internal static class VeilBackend
         var declarations = native.Declarations;
         VeilChecks.Validate(a);
         if (native.Module != a.Module || declarations.Count(d => d.Kind == "initializer") != 1 ||
-            !declarations.Any(d => d.Kind == "action") || declarations.Any(d => d.Kind is "trusted" or "other") ||
+            !declarations.Any(d => d.Kind == "action") ||
+            declarations.Any(d => d.Kind is "trusted" or "other" or "assumption" or "state_constraint") ||
             a.Mode == "model-check" && declarations.Count(d => d.Kind == "termination") != 1 ||
             (a.Temporal ? declarations.Count(d => d.Kind == "temporal" && d.Name == a.Properties.Single()) != 1 :
                 !declarations.Where(d => d.Kind == "safety").Select(d => d.Name).Order(StringComparer.Ordinal)
@@ -175,13 +255,33 @@ internal static class VeilBackend
         VeilAnalysis a = Load(config, pins);
         var scope = CorrespondenceInputs.Load(a.Scope, pins);
         FormalTarget target = CorrespondenceInputs.Target(scope, a.Target, "veil");
-        string model = target.Inputs.Single();
+        string model = target.Inputs[0];
         Program.PinTool(pins);
         PinTools(pins, options.Timeout);
+        List<string> primitiveIds = (scope.Synchronization?.Primitives ?? [])
+            .Select(p => Primitives.Load(FilePaths.Full(p, Path.GetDirectoryName(a.Scope)!), pins).Id).ToList();
+        List<SelectedPrimitive> selectedKinds = primitiveIds.Count == 0 ? [] :
+            Primitives.SelectVeilScope(a.Scope, primitiveIds);
+        List<string> primitiveModules = VeilPrimitiveKinds.Prepare(a.Scope, primitiveIds, work, pins, target.Inputs.Skip(1));
+        if (primitiveModules.Count > 0)
+        {
+            List<VeilKindIndex> kinds = selectedKinds.Select(item => VeilPrimitiveKinds.Index(item.Module,
+                VeilPrimitiveKinds.Operators(item.Primitive), options.Timeout, pins,
+                VeilPrimitiveKinds.Dependencies(item, selectedKinds))).ToList();
+            Files.WriteNew(Path.Combine(work, "kind-indexes.json"), kinds);
+        }
         VeilNative native = Execute(model, work, options.Timeout, pins, a);
+        if (native.Imports is not { Count: > 0 } ||
+            primitiveModules.Any(m => !native.Imports.Contains(m, StringComparer.Ordinal)) ||
+            native.Imports.Any(m => m is not ("Init" or "Veil") && !primitiveModules.Contains(m, StringComparer.Ordinal)))
+            throw Invalid("Veil model imports must be exactly its selected primitive kinds and Veil.");
         Audit(a, native);
         VeilSearch? search = VeilChecks.Read(a, Path.Combine(work, "search.json"));
         var index = Attach(model, Files.ReadPinned(model, pins), native);
+        if (VeilPrimitiveInstances.Parse(model, Files.ReadPinned(model, pins), index.Spans)
+            .Any(i => !selectedKinds.Any(k => Path.GetFileNameWithoutExtension(k.Module) ==
+                i.Instance.KindInstance)))
+            throw Invalid("A Veil instance must select a declared primitive kind module.");
         var source = CSharpScope.Parse(a.Sources, options.Many("reference"), options.Has("define") ? options.Many("define") : null,
             languageVersion: options.Get("language-version", CSharpLanguages.Default));
         source.RequireCompilable();
@@ -214,11 +314,35 @@ internal static class VeilBackend
             : throw Invalid("Missing Veil artifact: " + name);
         VeilAnalysis a = ProjectInputs.Read<VeilAnalysis>(Input(r.Config));
         string scope = ProjectInputs.Resolve(r.Config, a.Scope);
-        FormalTarget target = CorrespondenceInputs.Target(ProjectInputs.Read<CorrespondenceConfiguration>(Input(scope)), a.Target, "veil");
+        CorrespondenceConfiguration scopeDocument = ProjectInputs.Read<CorrespondenceConfiguration>(Input(scope));
+        FormalTarget target = CorrespondenceInputs.Target(scopeDocument, a.Target, "veil");
         VeilNative native = ProjectInputs.Read<VeilNative>(Artifact("native.json"));
         Audit(a, native);
         string text = Files.Read(Input(r.Model));
         var links = Attach(r.Model, text, native);
+        bool hasModules = scopeDocument.Synchronization?.Primitives.Count > 0 || target.Inputs.Count > 1;
+        if (hasModules != r.Artifacts.ContainsKey("primitive-modules.txt") ||
+            hasModules && !VeilPrimitiveKinds.ValidateArchive(scope, scopeDocument, target, native, r.Fingerprints, Input, Artifact))
+            return [new(ErrorCode.WorkflowStageInconsistent, "Archived Veil primitive imports differ from the selected scope.")];
+        List<string> modules = hasModules ? Files.Read(Artifact("primitive-modules.txt"))
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList() : [];
+        string audit = hasModules ? Files.Read(Input(Asset("ModuleAuditBridge.lean")))
+            .Replace("TLALINK_AUDIT_MODULES", JsonSerializer.Serialize(modules), StringComparison.Ordinal) : "";
+        if (hasModules != r.Artifacts.ContainsKey("module-audit.json"))
+            return [new(ErrorCode.WorkflowStageInconsistent, "Archived Veil import audit is missing or unexpected.")];
+        if (hasModules)
+        {
+            List<VeilModuleAudit> audited = ProjectInputs.Read<List<VeilModuleAudit>>(Artifact("module-audit.json"));
+            if (!audited.Select(a => a.Module).SequenceEqual(modules) ||
+                audited.Any(a => a.Declarations.Any(d => d.Axioms.Any(ax =>
+                    ax is not ("propext" or "Classical.choice" or "Quot.sound")))))
+                return [new(ErrorCode.WorkflowStageInconsistent, "Archived Veil import audit differs from selected modules.")];
+        }
+        if (native.Imports is not { Count: > 0 } || native.Imports.Any(m => m is not ("Init" or "Veil") &&
+            !modules.Contains(m, StringComparer.Ordinal)) ||
+            VeilPrimitiveInstances.Parse(r.Model, text, links.Spans)
+                .Any(i => !modules.Contains(i.Instance.KindInstance, StringComparer.Ordinal)))
+            return [new(ErrorCode.WorkflowStageInconsistent, "Archived Veil native imports or instances are not declared.")];
         var resolved = CorrespondenceEvidence.Bindings(a.Sources.Select(s => ProjectInputs.Resolve(r.Config, s)),
             r.Bindings, r.Fingerprints, file => Files.Read(Input(file)), links.Declarations,
             hash => StageEvidence.Archived(directory, hash));
@@ -232,13 +356,13 @@ internal static class VeilBackend
         if (r.Bindings.Count == 0 || r.Bindings.Any(id => !resolved.ContainsKey(id) || Markup.Name(id).Alias != a.Target) ||
             r.ConfigSha256 != r.Fingerprints[r.Config] || a.Kind != "veil-analysis" || a.SchemaVersion != Schema.Version ||
             !r.Fingerprints.ContainsKey(Tool) || a.Sources.Count == 0 || a.Sources.Any(s => !r.Fingerprints.ContainsKey(ProjectInputs.Resolve(r.Config, s))) ||
-            !FilePaths.Comparer.Equals(ProjectInputs.Resolve(scope, target.Inputs.Single()), r.Model) ||
+            !FilePaths.Comparer.Equals(ProjectInputs.Resolve(scope, target.Inputs[0]), r.Model) ||
             !r.Properties.SequenceEqual(a.Properties) || !r.Bindings.SequenceEqual(target.RequiredBindings!.Order(StringComparer.Ordinal)) ||
             !r.Bindings.SequenceEqual(links.Declarations.Select(l => l.Binding.Id).Order(StringComparer.Ordinal)) ||
             JsonSerializer.Serialize(r.Proofs) != JsonSerializer.Serialize(native.Proofs) ||
             invocation.TimeoutSeconds != r.TimeoutSeconds || invocation.WorkingDirectory != r.Directory ||
             !invocation.Arguments.SequenceEqual(Arguments(a)) || !r.Fingerprints.ContainsKey(invocation.Executable) ||
-            Files.Read(Artifact("Model.lean")) != Driver(text, Files.Read(Input(Asset("VeilBridge.lean"))), a) ||
+            Files.Read(Artifact("Model.lean")) != Driver(text, Files.Read(Input(Asset("VeilBridge.lean"))), a, audit) ||
             Files.Hash(Artifact("veil.sh")) != r.Fingerprints[Asset("veil.sh")] ||
             r.Stage != a.Stage || r.Fairness != a.Fairness || r.Search != search ||
             !r.UnlinkedActions.SequenceEqual(UnlinkedActions(native, links)) ||

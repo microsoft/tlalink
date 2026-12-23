@@ -136,7 +136,8 @@ public static class ProjectReport
                     recorded.ExecutionStatus != "completed" || recorded.Outcome == "incomplete"
                         ? [recorded.ExecutionStatus + " / " + recorded.Outcome, .. recorded.Diagnostics] : [];
                 nodes.Add(new(stageIds[stage.Id], stage.Kind == "csharp-regression" ? "test" :
-                    stage.Kind is "dafny-verify" or "veil-inductive" or "veil-temporal-proof" ? "proof" : stage.Kind == "trace" ? "trace" : "check",
+                    stage.Kind is "dafny-verify" or "veil-inductive" or "veil-temporal-proof" ? "proof" :
+                    stage.Kind is "trace" or "veil-trace" ? "trace" : "check",
                     scenario.Id + ": " + stage.Id, "Recorded " + stage.Kind + " result; scope remains backend-specific.",
                     recorded?.Outcome ?? "incomplete", outcomes.Count == 1 ? outcomes[0] : null,
                     stage.DependsOn.Select(id => stageIds[id]).Concat(Primitives.Select(path, project, [stage])
@@ -270,6 +271,11 @@ public static class ProjectReport
         }
         IAnalysisResult result = AnalysisDocuments.Read(file);
         Reasons(result.Diagnostics);
+        if (result is VeilTraceResult veilTrace)
+        {
+            Count("recorded_events", veilTrace.EventCount);
+            Count("native_graph_states", veilTrace.StateCount);
+        }
         if (result is PPacket p)
         {
             if (p.ProofDiagnostics is { } proof)

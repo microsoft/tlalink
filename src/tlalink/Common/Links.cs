@@ -41,7 +41,7 @@ public static class Links
         try
         {
             NativeLinkIndex native = NativeLinkIndex.Load([target], options, work, pins,
-                Primitives.ModulePath(scopePath, config, pins));
+                Primitives.ModulePath(scopePath, config, pins), scopePath);
             spans.AddRange(native.Spans);
             declarations.AddRange(native.Declarations);
             diagnostics.AddRange(native.Diagnostics);

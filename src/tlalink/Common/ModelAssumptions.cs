@@ -79,16 +79,45 @@ internal static class ModelAssumptions
                         config.Specification + ".");
             }
         }
-        string key = scenario + "/" + stage.Id;
-        List<EnvironmentAssumption> environments = regions.Where(r => r.Stages.Contains(key, StringComparer.Ordinal))
-            .SelectMany(r => r.Region.Environments.Select(e => new EnvironmentAssumption(r.Region.Scope, e.Id, e.EnvironmentKind,
-                e.Obligations, e.LockSafe, e.Evidence, e.Support))).ToList();
+        List<EnvironmentAssumption> environments = Environments(scenario, stage.Id, regions);
         List<string> gaps = environments.Where(e => e.Support == "unsupported-assumption")
             .Select(e => "Environment " + e.Id + " obligations have no declared supporting evidence.").ToList();
         if (stage.Kind == "trace" && config.Temporal)
             gaps.Add("Trace validation does not check the configuration's temporal properties; its fairness entries describe the model only.");
         return (new(scenario, stage.Id, stage.Kind, config.Properties, config.Symmetry, stage.Fairness ?? [], environments, gaps, Boundary),
             issues);
+    }
+
+    internal static StageAssumptions AnalyzeVeil(string scenario, AnalysisStage stage, VeilAnalysis analysis,
+        IEnumerable<PlannedRegion> regions)
+    {
+        List<EnvironmentAssumption> environments = Environments(scenario, stage.Id, regions);
+        List<string> gaps = environments.Where(e => e.Support == "unsupported-assumption")
+            .Select(e => "Environment " + e.Id + " obligations have no declared supporting evidence.").ToList();
+        return new(scenario, stage.Id, stage.Kind, analysis.Temporal ? analysis.Properties : [],
+            false, analysis.Fairness == null ? [] : [new(Assumption: analysis.Fairness)],
+            environments, gaps,
+            "Veil temporal fairness is declared in the analysis and must be stated in its native formula. " +
+            "Environment obligations are assumptions, not facts established by a model result.");
+    }
+
+    internal static StageAssumptions AnalyzeVeilTrace(string scenario, AnalysisStage stage,
+        IEnumerable<PlannedRegion> regions)
+    {
+        List<EnvironmentAssumption> environments = Environments(scenario, stage.Id, regions);
+        List<string> gaps = environments.Where(e => e.Support == "unsupported-assumption")
+            .Select(e => "Environment " + e.Id + " obligations have no declared supporting evidence.").ToList();
+        return new(scenario, stage.Id, stage.Kind, [], false, [], environments, gaps,
+            "A finite Veil execution witness is conditional on declared environment obligations; it is not a progress claim.");
+    }
+
+    private static List<EnvironmentAssumption> Environments(string scenario, string stage,
+        IEnumerable<PlannedRegion> regions)
+    {
+        string key = scenario + "/" + stage;
+        return regions.Where(r => r.Stages.Contains(key, StringComparer.Ordinal))
+            .SelectMany(r => r.Region.Environments.Select(e => new EnvironmentAssumption(r.Region.Scope, e.Id,
+                e.EnvironmentKind, e.Obligations, e.LockSafe, e.Evidence, e.Support))).ToList();
     }
 
     /// <summary>Report assumption lines: environment obligations, lock_safe operations, fairness, and the conditional claim.</summary>

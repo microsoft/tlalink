@@ -43,7 +43,7 @@ public static class LinkMigration
         try
         {
             NativeLinkIndex native = NativeLinkIndex.Load(targets, options, work, pins,
-                Primitives.ModulePath(scopePath, config, pins));
+                Primitives.ModulePath(scopePath, config, pins), scopePath);
             if (native.Diagnostics.Any(d => d.Severity == "error" || d.Is(ErrorCode.ToolFailure, ErrorCode.StaleTranslation)))
                 throw Invalid("Native index is incomplete: " + string.Join("; ", native.Diagnostics.Select(d => d.Message)));
             HashSet<string> aliases = targets.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);

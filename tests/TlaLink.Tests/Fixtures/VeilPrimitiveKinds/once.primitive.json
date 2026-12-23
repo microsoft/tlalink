@@ -1,0 +1,13 @@
+{
+  "schema_version": 4,
+  "kind": "primitive",
+  "id": "once-kind",
+  "type": "T:VeilKindExample.OnceClient",
+  "sources": [],
+  "primitive_kind": "once",
+  "operations": [
+    {"member": "M:VeilKindExample.OnceClient.Start", "role": "signal", "actions": ["Start"], "precondition": "StartEnabled"}
+  ],
+  "verification": {"scenarios": [], "inspection": "once-inspection"},
+  "assumptions": [],
+  "limits": ["Model-only native kind check; C# correspondence remains separate."]}

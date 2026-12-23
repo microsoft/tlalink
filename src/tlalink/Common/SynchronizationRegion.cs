@@ -90,7 +90,8 @@ public static partial class SynchronizationRegion
         Dictionary<string, string> pins = new(FilePaths.Comparer);
         SynchronizationRegionReport report = Analyze(FilePaths.Full(options.Required("scope")), options.Many("reference"),
             options.Has("define") ? options.Many("define") : null, options.Get("language-version", CSharpLanguages.Default), pins,
-            jar == null ? null : (model, path) => TlaBackend.Parse(model, jar, options.Timeout, path));
+            jar == null ? null : (model, path) => TlaBackend.Parse(model, jar, options.Timeout, path),
+            timeout: options.Timeout);
         Program.PinTool(pins);
         if (jar != null)
         {
@@ -110,7 +111,7 @@ public static partial class SynchronizationRegion
     /// </summary>
     public static SynchronizationRegionReport Analyze(string scopePath, IEnumerable<string> references, IEnumerable<string>? defines,
         string languageVersion, Dictionary<string, string> pins, Func<string, IReadOnlyList<string>, TlaDocument>? parse,
-        Func<string, IReadOnlyList<string>, TlaDocument>? check = null)
+        Func<string, IReadOnlyList<string>, TlaDocument>? check = null, int timeout = 120)
     {
         scopePath = FilePaths.Full(scopePath);
         CorrespondenceConfiguration config = CorrespondenceInputs.Load(scopePath, pins);
@@ -139,7 +140,8 @@ public static partial class SynchronizationRegion
             throw new InputException(ErrorCode.InvalidWorkflowInput, "Region and primitive sources must be existing explicit C# files.");
         CSharpScope source = CSharpScope.Parse(files, references, defines, languageVersion: languageVersion, annotations: false);
         foreach (var pin in source.Fingerprints) Files.Pin(pins, pin.Key, pin.Value);
-        return new Analysis(scopePath, declaration, region, source, primitives, environments, pins, parse, config, check ?? parse).Run();
+        return new Analysis(scopePath, declaration, region, source, primitives, environments, pins, parse, config,
+            check ?? parse, timeout).Run();
     }
 
     internal static InputException Invalid(string message) => new(ErrorCode.InvalidAnnotation, message);
@@ -158,7 +160,7 @@ public static partial class SynchronizationRegion
         List<(string Path, PrimitiveManifest Manifest, List<string> Sources)> primitives,
         List<(string Path, EnvironmentManifest Manifest)> environments, Dictionary<string, string> pins,
         Func<string, IReadOnlyList<string>, TlaDocument>? parse, CorrespondenceConfiguration config,
-        Func<string, IReadOnlyList<string>, TlaDocument>? check)
+        Func<string, IReadOnlyList<string>, TlaDocument>? check, int timeout)
     {
         private readonly CSharpCompilation compilation = source.Compilation;
         private readonly List<Issue> issues = [];
@@ -215,7 +217,12 @@ public static partial class SynchronizationRegion
             foreach (SynchronizationLock item in declaration.Locks ?? [])
                 if (lockFields.Values.Contains(item) && !usedLocks.Contains(item.Field))
                     Declaration(ErrorCode.StaleSynchronizationDeclaration, "Declared lock " + item.Field + " is not the target of any lock statement in the region.");
-            coverage = config.Targets.Any(t => t.Language == "tla") ? Instances() : null;
+            bool hasTla = config.Targets.Any(t => t.Language == "tla");
+            bool hasVeil = config.Targets.Any(t => t.Language == "veil");
+            if (hasTla && hasVeil)
+                throw new InputException(ErrorCode.InvalidWorkflowInput,
+                    "Use separate synchronization scopes for TLA+ and Veil primitive instances.");
+            coverage = hasTla ? Instances() : hasVeil ? VeilInstances() : null;
             return Report(issues.Any(i => i.Code == ErrorCode.SynchronizationRegionIncomplete.Id()) ? "incomplete" :
                 issues.Any(i => i.Severity == "error") ? "rejected" : "passed", regionPrimitives, regionEnvironments);
         }
