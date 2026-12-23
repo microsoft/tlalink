@@ -1,0 +1,25 @@
+{
+  "schema_version": 4,
+  "kind": "primitive",
+  "id": "rundown-gate",
+  "type": "T:VeilKindExample.RundownClient",
+  "sources": ["PrimitiveClients.cs"],
+  "primitive_kind": "rundown-gate",
+  "operations": [
+    {"member": "M:VeilKindExample.RundownClient.TryEnter", "role": "try-acquire", "actions": ["TryEnter"]},
+    {"member": "M:VeilKindExample.RundownClient.Complete", "role": "release", "actions": ["CompleteSuccess"], "precondition": "CompleteEnabled"},
+    {"member": "M:VeilKindExample.RundownClient.Fail", "role": "release", "actions": ["CompleteFailure"], "precondition": "CompleteEnabled"},
+    {"member": "M:VeilKindExample.RundownClient.Close", "role": "close", "actions": ["Close"]},
+    {"member": "M:VeilKindExample.RundownClient.Wait", "role": "wait", "wait": "CanWaitDrained"}
+  ],
+  "verification": {"scenarios": ["rundown-kind"], "inspection": "rundown-inspection"},
+  "assumptions": ["Each successful admission settles exactly once."],
+  "limits": ["Failure state records whether any admitted operation settled unsuccessfully; it does not retain exception identity."],
+  "state_mapping": {
+    "active": "this.active",
+    "closed": "this.closed",
+    "signaled": "this.signaled",
+    "failed": "this.failed"
+  },
+  "state_lock": "F:VeilKindExample.RundownClient.sync"
+}

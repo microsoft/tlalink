@@ -116,17 +116,30 @@ internal static class VeilBackend
         if (run.ExitCode != 0 || !File.Exists(output))
         {
             string log = Path.Combine(work, mode + ".log");
-            string? detail = File.ReadLines(log).FirstOrDefault(line =>
+            List<string> lines = File.ReadLines(log).ToList();
+            string? detail = lines.FirstOrDefault(line =>
                 line.Contains(": error", StringComparison.Ordinal) || line.StartsWith("error:", StringComparison.Ordinal));
-            if (mode == "inductive" && detail?.Contains("lean.unknownIdentifier", StringComparison.Ordinal) == true &&
-                detail.Contains("Unknown constant", StringComparison.Ordinal))
-                detail = "Veil did not generate a selected action/property preservation obligation. " +
-                    "The property is not inductive for that action as authored; strengthen a valid support invariant " +
-                    "or correct the transition. Native detail: " + detail.Trim();
+            detail = FailureDetail(mode, lines, detail);
             throw new InputException(ErrorCode.WorkflowStageFailed,
                 $"Veil {mode} incomplete{(detail == null ? "" : ": " + detail.Trim())}; see {log}");
         }
         return ProjectInputs.Read<VeilNative>(output);
+    }
+
+    internal static string? FailureDetail(string mode, IReadOnlyList<string> lines, string? detail)
+    {
+        if (mode != "inductive") return detail;
+        string? generation = lines.FirstOrDefault(line =>
+            line.Contains("Failed to build counterexample", StringComparison.Ordinal));
+        if (generation != null)
+            return "Native Veil theorem generation failed before preservation obligations were emitted; " +
+                "a later missing-theorem diagnostic is secondary. Native detail: " + generation.Trim();
+        if (detail?.Contains("lean.unknownIdentifier", StringComparison.Ordinal) == true &&
+            detail.Contains("Unknown constant", StringComparison.Ordinal))
+            return "Veil did not generate a selected action/property preservation obligation. " +
+                "The property is not inductive for that action as authored; strengthen a valid support invariant " +
+                "or correct the transition. Native detail: " + detail.Trim();
+        return detail;
     }
 
     internal static NativeLinkIndex Index(string model, string work, int timeout, Dictionary<string, string> pins) =>

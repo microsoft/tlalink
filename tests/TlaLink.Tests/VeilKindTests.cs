@@ -13,6 +13,7 @@ internal static class VeilKindTests
         new("RegisterNat", null, "firstWritePersists", "register-nat::try-set", "", "register-nat"),
         new("Latch", "LatchReopen", "failureStaysFailed", "latch::try-set", "set", "latch"),
         new("Once", "OnceUnpublishedStart", "workNeedsPublication", "once::start", "start", "once"),
+        new("RundownGate", "RundownEarlyDrain", "drainIsQuiescent", "rundown::fail", "close", "rundown-gate"),
         new("CountingResource", "CountingDoubleCredit", "boundedCredits", "counting::release", "release", "counting-resource"),
         new("Channel", "ChannelRetainAfterAbort", "abortDiscardsPending", "channel::abort", "abort", "channel"),
         new("CancellationSource", "CancellationAfterDispose", "noCancelAfterDispose", "cancellation::cancel", "cancel", "cancellation-source")
@@ -65,7 +66,10 @@ internal static class VeilKindTests
                     string output = Path.Combine(checkDir, "result");
                     var result = TestCli.Run(["check-veil", "--annotation-version", "4",
                         "--config", config, "--output", output, "--timeout", "180", "--format", "summary"]);
-                    CoreTests.Equal(mutant ? 1 : 0, result.Code);
+                    int expected = mutant ? 1 : 0;
+                    if (result.Code != expected)
+                        throw new InvalidOperationException(
+                            $"Expected exit {expected}, got {result.Code}: {result.Json}");
                     CoreTests.Equal(0, TestCli.Run(["read-veil", "--result",
                         Path.Combine(output, "result.json"), "--current", "true"]).Code);
                     return result.Json;

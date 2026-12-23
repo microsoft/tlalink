@@ -870,6 +870,8 @@ substitute for that missing inductive goal.
 The separate native test selection is `dotnet run --project
 .\tests\TlaLink.Tests\TlaLink.Tests.csproj -- . --veil`. It requires the
 explicit setup in the example's README, not just the core .NET SDK.
+Use `--veil-kinds` for the focused shipped-kind positive/mutant suite while
+iterating on primitive helpers; finish with `--veil` before publication.
 
 #### Veil C# execution matching
 
@@ -1913,10 +1915,16 @@ predicates, `Internal(i)` and `Fairness`. Every action `A` also has pure
 | `latch` | `TlaLinkLatch` | `TrySet`, `TryFail` | `CanWait` |
 | `once` | `TlaLinkOnce` | `Publish`, `Start`, `Settle` | `CanWait` |
 | `admission-gate` | `TlaLinkAdmissionGate` | `Enter`, `EnterRejected`, `TryEnter`, `Exit`, `Close` | `CanWaitDrained` |
+| `rundown-gate` | `TlaLinkRundownGate` | `TryEnter`, `CompleteSuccess`, `CompleteFailure`, `Close` | `CanWaitDrained`, `HasFailure` |
 | `counting-resource` | `TlaLinkCountingResource` | `TryAcquire`, `Acquire`, `Release`, `Close`, `Resume` | `CanResume` |
 | `channel` | `TlaLinkChannel` | `TryEnqueue`, `Dequeue`, `StartWait`, `Complete` | `CanDequeue` |
 | `cancellation-source` | `TlaLinkCancellationSource` | `Cancel`, `CancelRejected`, `Dispose` | `CanWait` |
 | `custom` | the manifest's `module` | declared by that module | declared by that module |
+
+`rundown-gate` differs from `admission-gate` by treating successful and failed
+settlement as distinct actions and retaining sticky aggregate failure state.
+It models ownership and quiescence, not exception identity, callback internals
+or unconditional progress when admitted work never settles.
 
 `critical-section` is a proposal concept for lock regions, not a manifest
 kind. Callers substitute their own variable and sets, for example
@@ -2088,7 +2096,7 @@ with the scope file name.
 | `SR109` | Contract mismatch | A `bind` covering a site does not reference, through the declared kind instance, every non-optional action of the site's operation (`A`, `AEnabled` or `AApply`) and, for role `wait`, the wait predicate. Only binds of targets that declare an instance for the site's field are checked. |
 | `SR110` | Stale instance | An `instance` whose field is not a region field of a declared primitive type, whose ID is not of its target or is used by a bind, whose `kind_instance` is not the INSTANCE definition it precedes or does not instantiate the primitive's kind module, whose model expression does not parse, or a second instance of one field in one target. |
 | `SR111` | Unresolved instance receiver | A site's receiver is not a region field (a local, parameter, property, call result, field outside the region or an implicit `this`) and no `exclude` covers it. |
-| `SR118` | Synchronous wait probe | A site of a `wait` operation of an `admission-gate` primitive whose task is read through `IsCompleted`, `IsCompletedSuccessfully`, `IsFaulted`, `IsCanceled` or `Status`, and no `exclude` covers it. The kind signals the drain in the `Exit` or `Close` step that empties the gate, while an implementation completes the task just after, so such a check can observe a state the kind does not represent. Other library kinds complete their waits with their state change (a latch's state is its task), so reading their completion is an exact query and is not reported. |
+| `SR118` | Synchronous wait probe | A site of a `wait` operation of an `admission-gate` or `rundown-gate` primitive whose task is read through `IsCompleted`, `IsCompletedSuccessfully`, `IsFaulted`, `IsCanceled` or `Status`, and no `exclude` covers it. These kinds signal the drain in the operation that closes or empties the gate, while an implementation may complete the task just after, so such a check can observe a state the kind does not represent. Other library kinds complete their waits with their state change (a latch's state is its task), so reading their completion is an exact query and is not reported. |
 | `SR200` | Incomplete | The region and primitive sources do not compile with the project compiler profile, or a TLA+ target of the scope does not resolve through SANY or its annotations do not attach; the outcome is incomplete, not rejected. |
 
 The lock check follows region calls depth first, visiting each callee once per
@@ -2307,6 +2315,7 @@ instance's state:
 | `register` | `value` |
 | `latch`, `once` | `status` (string) |
 | `admission-gate` | `count` (int), `closed`, `signaled` (bool) |
+| `rundown-gate` | `active` (int), `closed`, `signaled`, `failed` (bool) |
 | `counting-resource` | `available`, `waiting` (queued waiters a grant can still reach; zero once closed), `granted` (int), `closed` (bool) |
 | `channel` | `items` (int, queue length), `completion` (string), `waiting` (bool) |
 | `cancellation-source` | `requested`, `disposed` (bool) |

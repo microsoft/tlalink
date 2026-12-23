@@ -79,6 +79,16 @@ internal static class VeilTests
             {
             }
         });
+        test("Veil inductive diagnostics preserve native theorem-generation failures", () =>
+        {
+            string detail = VeilBackend.FailureDetail("inductive", [
+                "Failed to build counterexample; exception: application type mismatch",
+                "Model.lean:10:0: error(lean.unknownIdentifier): Unknown constant `Demo.initializer_safe`"
+            ], "Model.lean:10:0: error(lean.unknownIdentifier): Unknown constant `Demo.initializer_safe`")!;
+            CoreTests.True(detail.Contains("theorem generation failed", StringComparison.Ordinal));
+            CoreTests.True(detail.Contains("missing-theorem diagnostic is secondary", StringComparison.Ordinal));
+            CoreTests.True(!detail.Contains("property is not inductive", StringComparison.Ordinal));
+        });
         test("Veil model-check reports a missing termination clause directly", () =>
         {
             File.Copy(Path.Combine(examples, "Lamp.cs"), Local("Lamp.cs"), true);

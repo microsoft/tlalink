@@ -10,8 +10,8 @@ namespace TlaLink;
 /// </summary>
 public static class Primitives
 {
-    internal static readonly string[] Kinds = ["register", "latch", "once", "admission-gate", "counting-resource",
-        "channel", "cancellation-source", "custom"];
+    internal static readonly string[] Kinds = ["register", "latch", "once", "admission-gate", "rundown-gate",
+        "counting-resource", "channel", "cancellation-source", "custom"];
     internal static readonly string[] Roles = ["create", "query", "acquire", "try-acquire", "release", "signal", "wait",
         "close", "complete", "enqueue", "dequeue", "pure"];
     internal static readonly string[] Guarantees = ["signals-async", "non-blocking", "fifo-waiters", "cancellable-wait"];
