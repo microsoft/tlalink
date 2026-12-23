@@ -155,7 +155,8 @@ Group related attachments by C# member and optionally inline bounded,
 one-level selected-source callee excerpts to review multi-step cleanup paths
 without repeatedly fetching the same code.
 Agents can load the focused [workspace CLI skills](AGENTS.md#agent-cli-skills)
-for source navigation, correspondence inspection and deliberate link maintenance.
+for source navigation, correspondence inspection, deliberate link maintenance
+and complete proof-campaign execution.
 
 ## What you do, and what the agent does
 
