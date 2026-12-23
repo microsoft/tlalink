@@ -1,0 +1,9 @@
+{
+  "schema_version": 4,
+  "kind": "veil-trace-analysis",
+  "scope": "counter-import-scope.json",
+  "target": "counter",
+  "sources": ["Counter.cs"],
+  "module": "Counter",
+  "state_limit": 100
+}

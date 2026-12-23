@@ -61,6 +61,7 @@ public static partial class ProjectWorkflow
                             stage.Kind == "synchronization" ? SynchronizationWorkflow.StageCapability :
                             stage.Kind == "csharp-regression" ? "selected console-harness assertions; observed compiler inputs and loaded entry binary; no model conformance" :
                             VeilChecks.IsStage(stage.Kind) ? VeilChecks.Boundary(stage.Kind) :
+                            stage.Kind == "veil-trace" ? "Complete finite native Veil graph and one causally matched C# execution; explicit hidden actions, no general refinement" :
                             stage.Kind == "dafny-verify" ? "native Dafny contracts and assumption audit; no C# correspondence or oracle execution" :
                             ApalacheInputs.IsStage(stage.Kind) ? "native Apalache " + stage.Kind + "; explicit typed safety scope; no TLC exhaustion, liveness or trace-matching claim" :
                             PInputs.IsStage(stage.Kind) ? "native P " + stage.Kind[2..] + "; explicit claim and approved configuration; no automatic C# refinement" :
@@ -161,7 +162,8 @@ public static partial class ProjectWorkflow
         Pin(ProjectInputs.Resolve(path, project.Requirements));
         Program.PinTool(pins);
         List<SelectedPrimitive> selectedPrimitives = Primitives.Select(path, project, scenarios.SelectMany(s => s.Stages));
-        bool needDafny = false, needJar = selectedPrimitives.Count > 0, needP = false, needApalache = false;
+        bool needDafny = false, needJar = selectedPrimitives.Any(p => Path.GetExtension(p.Module) == ".tla"),
+            needP = false, needApalache = false;
         List<(ApalacheAnalysis Config, int Timeout)> apalache = [];
         foreach (string reference in project.Compiler.References) Pin(ProjectInputs.Resolve(path, reference));
         foreach (var entry in scenarios.SelectMany(s => s.Stages.Select(stage => (Scenario: s.Id, Stage: stage))))
@@ -170,6 +172,11 @@ public static partial class ProjectWorkflow
             if (VeilChecks.IsStage(stage.Kind))
             {
                 VeilBackend.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
+                VeilBackend.PinTools(pins, stage.TimeoutSeconds);
+            }
+            if (stage.Kind == "veil-trace")
+            {
+                _ = VeilTraceBackend.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
                 VeilBackend.PinTools(pins, stage.TimeoutSeconds);
             }
             if (stage.Kind == "csharp-regression")
@@ -267,7 +274,8 @@ public static partial class ProjectWorkflow
                 project.Compiler.References.Select(p => ProjectInputs.Resolve(path, p)), project.Compiler.Defines,
                 project.Compiler.LanguageVersion, regionPins, project.Tools.Jar == null ? null :
                     (model, modulePath) => ParsedModel(model, timeout, modulePath), project.Tools.Jar == null ? null :
-                    (model, modulePath) => TlaBackend.Parse(model, ProjectInputs.Resolve(path, project.Tools.Jar.Path), timeout, modulePath));
+                    (model, modulePath) => TlaBackend.Parse(model, ProjectInputs.Resolve(path, project.Tools.Jar.Path), timeout, modulePath),
+                timeout: timeout);
             foreach (var pin in regionPins) Files.Pin(pins, pin.Key, pin.Value);
             analyzed.Add(new(role, stages, region));
         }
@@ -286,11 +294,27 @@ public static partial class ProjectWorkflow
             if (stageAssumptions.TemporalProperties.Count > 0 || stageAssumptions.Fairness.Count > 0 || stageAssumptions.Environments.Count > 0)
                 assumptions?.Add(stageAssumptions);
         }
+        foreach (var entry in scenarios.SelectMany(s => s.Stages.Where(stage => VeilChecks.IsStage(stage.Kind))
+            .Select(stage => (Scenario: s.Id, Stage: stage))))
+        {
+            StageAssumptions stageAssumptions = ModelAssumptions.AnalyzeVeil(entry.Scenario, entry.Stage,
+                VeilBackend.Load(ProjectInputs.Resolve(path, entry.Stage.Config!), pins), analyzed);
+            if (stageAssumptions.TemporalProperties.Count > 0 || stageAssumptions.Environments.Count > 0)
+                assumptions?.Add(stageAssumptions);
+        }
+        foreach (var entry in scenarios.SelectMany(s => s.Stages.Where(stage => stage.Kind == "veil-trace")
+            .Select(stage => (Scenario: s.Id, Stage: stage))))
+        {
+            StageAssumptions stageAssumptions = ModelAssumptions.AnalyzeVeilTrace(entry.Scenario, entry.Stage, analyzed);
+            if (stageAssumptions.Environments.Count > 0)
+                assumptions?.Add(stageAssumptions);
+        }
         if (assumptionIssues != null) assumptionIssues.AddRange(modelIssues);
         else if (modelIssues.Count > 0)
             throw new InputException(Enum.GetValues<ErrorCode>().First(c => c.Id() == modelIssues[0].Code),
                 string.Join("; ", modelIssues.Select(i => i.Code + ": " + i.Message)));
-        foreach (AnalysisStage stage in scenarios.SelectMany(s => s.Stages).Where(s => s.Primitives != null))
+        foreach (AnalysisStage stage in scenarios.SelectMany(s => s.Stages)
+            .Where(s => s.Primitives != null && (s.Kind is "tlc" or "trace")))
         {
             TlaDocument consumer = ParsedModel(ProjectInputs.Resolve(path, stage.Models![0]), stage.TimeoutSeconds,
                 Primitives.ModulePath(path, project, stage));
@@ -298,6 +322,48 @@ public static partial class ProjectWorkflow
                 if (!consumer.DependencyFingerprints.ContainsKey(module))
                     throw new InputException(ErrorCode.InvalidWorkflowInput,
                         "Consumer model must import the kind module of each primitive it uses: " + stage.Id + ": " + module);
+        }
+        foreach (AnalysisStage stage in scenarios.SelectMany(s => s.Stages)
+            .Where(s => s.Primitives != null && (VeilChecks.IsStage(s.Kind) || s.Kind == "veil-trace")))
+        {
+            string scopePath, targetId;
+            if (stage.Kind == "veil-trace")
+            {
+                VeilTraceAnalysis trace = VeilTraceBackend.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
+                (scopePath, targetId) = (trace.Scope, trace.Target);
+            }
+            else
+            {
+                VeilAnalysis analysis = VeilBackend.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
+                (scopePath, targetId) = (analysis.Scope, analysis.Target);
+            }
+            FormalTarget target = CorrespondenceInputs.Target(CorrespondenceInputs.Load(scopePath, pins),
+                targetId, "veil");
+            string model = target.Inputs[0];
+            string work = Directory.CreateTempSubdirectory("tlalink-veil-preflight-").FullName;
+            try
+            {
+                List<string> modules = VeilPrimitiveKinds.Prepare(scopePath,
+                    stage.Primitives!.SelectMany(p => p.Ids), work, pins, target.Inputs.Skip(1));
+                List<SelectedPrimitive> kinds = Primitives.Select(path, project, [stage]);
+                NativeLinkIndex links = VeilBackend.Index(model, work, stage.TimeoutSeconds, pins);
+                VeilPrimitiveNative native = VeilPrimitiveKinds.IndexModel(work, stage.TimeoutSeconds, pins);
+                if (modules.Any(m => !native.Imports.Contains(m, StringComparer.Ordinal)) ||
+                    native.Imports.Any(m => m is not ("Init" or "Veil") && !modules.Contains(m, StringComparer.Ordinal)) ||
+                    VeilPrimitiveInstances.Parse(model, Files.ReadPinned(model, pins), links.Spans)
+                        .Any(i => !kinds.Any(k => Path.GetFileNameWithoutExtension(k.Module) ==
+                            i.Instance.KindInstance && native.States.SingleOrDefault(s => s.Name == i.Instance.Model)
+                                is { } state && VeilPrimitiveInstances.TypeMatches(k.Primitive, i.Instance.KindInstance,
+                                    state, i.Instance.Index?.Count ?? 0))))
+                    throw new InputException(ErrorCode.InvalidWorkflowInput,
+                        "Veil primitive instances and imported kind modules do not match the selected stage: " + stage.Id);
+            }
+            finally
+            {
+                for (int retry = 0; ; retry++)
+                    try { Directory.Delete(work, true); break; }
+                    catch (IOException) when (OperatingSystem.IsWindows() && retry < 10) { Thread.Sleep(100); }
+            }
         }
         IntegratedInputs.CheckPins(pins);
         return pins;
@@ -342,6 +408,7 @@ public static partial class ProjectWorkflow
                 "--output", Path.Combine(output, "engine")]);
             Compiler();
         }
+        else if (stage.Kind == "veil-trace") return VeilTrace(path, project, stage, output, pins);
         else if (stage.Kind is "csharp-regression" or "dafny-verify")
         {
             arguments.Add(stage.Kind == "csharp-regression" ? "check-regression" : "check-dafny");
@@ -425,6 +492,7 @@ public static partial class ProjectWorkflow
             properties.Add(new XElement("DisableImplicitFrameworkDefines", "true"));
             properties.Add(new XElement("DefineConstants", string.Join(";", project.Compiler.Defines)));
         }
+
         XElement items = new("ItemGroup", instrument.GeneratedFiles.Keys.Where(p => Path.GetExtension(p) == ".cs")
             .Select(p => new XElement("Compile", new XAttribute("Include", p))));
         foreach (string reference in project.Compiler.References)
@@ -463,11 +531,74 @@ public static partial class ProjectWorkflow
         return result;
     }
 
+    private static IAnalysisResult VeilTrace(string path, AnalysisProject project, AnalysisStage stage,
+        string output, Dictionary<string, string> pins)
+    {
+        string config = ProjectInputs.Resolve(path, stage.Config!);
+        string generatedRoot = Path.Combine(output, "instrumented");
+        List<string> args = ["instrument-veil", "--annotation-version", project.AnnotationVersion.ToString(),
+            "--config", config, "--output", generatedRoot, "--timeout", stage.TimeoutSeconds.ToString()];
+        void Compiler(List<string> command)
+        {
+            foreach (string reference in project.Compiler.References)
+                command.AddRange(["--reference", ProjectInputs.Resolve(path, reference)]);
+            foreach (string define in project.Compiler.Defines ?? []) command.AddRange(["--define", define]);
+            command.AddRange(["--language-version", project.Compiler.LanguageVersion]);
+        }
+        Compiler(args);
+        JsonElement instrumentJson = InvokeCli(args, Path.Combine(output, "instrument"), stage.TimeoutSeconds * 4);
+        if (instrumentJson.GetProperty("kind").GetString() == "command-error")
+            return AnalysisDocuments.Deserialize<CommandFailure>(instrumentJson);
+        Files.RequireSchema(instrumentJson, "instrumentation-manifest");
+        InstrumentManifest instrument = AnalysisDocuments.Deserialize<InstrumentManifest>(instrumentJson);
+        foreach (var pin in instrument.Fingerprints) Files.Pin(pins, pin.Key, pin.Value);
+        string generated = Path.Combine(generatedRoot, "generated");
+        XElement properties = new("PropertyGroup", new XElement("OutputType", "Exe"), new XElement("TargetFramework", "net10.0"),
+            new XElement("LangVersion", "14"), new XElement("Nullable", "enable"), new XElement("AllowUnsafeBlocks", "true"),
+            new XElement("CheckForOverflowUnderflow", "false"), new XElement("EnableDefaultCompileItems", "false"));
+        if (project.Compiler.Defines != null)
+        {
+            properties.Add(new XElement("DisableImplicitFrameworkDefines", "true"));
+            properties.Add(new XElement("DefineConstants", string.Join(";", project.Compiler.Defines)));
+        }
+        XElement items = new("ItemGroup", instrument.GeneratedFiles.Keys.Where(p => Path.GetExtension(p) == ".cs")
+            .Select(p => new XElement("Compile", new XAttribute("Include", p))));
+        foreach (string reference in project.Compiler.References)
+            items.Add(new XElement("Reference", new XAttribute("Include", Path.GetFileNameWithoutExtension(reference)),
+                new XElement("HintPath", ProjectInputs.Resolve(path, reference))));
+        string executable = Path.Combine(generated, "Capture.csproj");
+        new XDocument(new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"), properties, items)).Save(executable);
+        string nuget = Path.Combine(generated, "NuGet.Config");
+        new XDocument(new XElement("configuration", new XElement("packageSources", new XElement("clear")))).Save(nuget);
+        Invoke(Executable("dotnet"), ["restore", executable, "--configfile", nuget, "--nologo", "-p:NuGetAudit=false"],
+            output, stage.TimeoutSeconds, "restore");
+        string trace = Path.Combine(output, "trace.json");
+        string execution = Path.Combine(output, "execution");
+        args = ["execute", "--manifest", Path.Combine(generated, "bindings.json"), "--project", executable,
+            "--trace", trace, "--output", execution, "--timeout", stage.TimeoutSeconds.ToString()];
+        foreach (string arg in stage.Arguments ?? []) args.AddRange(["--arg", arg]);
+        JsonElement receipt = InvokeCli(args, Path.Combine(output, "execute"), stage.TimeoutSeconds * 4);
+        if (receipt.GetProperty("kind").GetString() == "command-error")
+            return AnalysisDocuments.Deserialize<CommandFailure>(receipt);
+        Files.RequireSchema(receipt, "execution-receipt");
+        _ = AnalysisDocuments.Deserialize<ExecutionReceipt>(receipt);
+        args = ["validate-veil-trace", "--annotation-version", project.AnnotationVersion.ToString(),
+            "--config", config, "--manifest", Path.Combine(generated, "bindings.json"),
+            "--trace", trace, "--execution", Path.Combine(execution, "execution.json"),
+            "--output", Path.Combine(output, "engine"), "--timeout", stage.TimeoutSeconds.ToString()];
+        Compiler(args);
+        IAnalysisResult result = AnalysisDocuments.Read(InvokeCli(args, Path.Combine(output, "validate"),
+            stage.TimeoutSeconds * 4));
+        MergePins(result, pins);
+        return result;
+    }
+
     internal static string Outcome(string kind, IAnalysisResult result)
     {
         string? expectedKind = kind switch {
             "csharp-regression" => "csharp-regression-result", "dafny-verify" => "dafny-result",
             "tlc" => "tlc-result", "trace" => "trace-validation", "synchronization" => "synchronization-result", _ => null };
+        if (kind == "veil-trace") expectedKind = "veil-trace-result";
         if (expectedKind != null && result.Kind != expectedKind) return "incomplete";
         if (VeilChecks.IsStage(kind) && !AnalysisDocuments.MatchesStage(kind, result)) return "incomplete";
         if (ApalacheInputs.IsStage(kind) && result.Kind != "apalache-result") return "incomplete";

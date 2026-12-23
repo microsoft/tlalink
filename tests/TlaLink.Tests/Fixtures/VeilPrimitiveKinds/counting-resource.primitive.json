@@ -1,0 +1,13 @@
+{
+  "schema_version": 4,
+  "kind": "primitive",
+  "id": "counting-kind",
+  "type": "T:VeilKindExample.CountingClient",
+  "sources": [],
+  "primitive_kind": "counting-resource",
+  "operations": [
+    {"member": "M:VeilKindExample.CountingClient.Release", "role": "release", "actions": ["Release"], "precondition": "ReleaseEnabled"}
+  ],
+  "verification": {"scenarios": [], "inspection": "counting-inspection"},
+  "assumptions": [],
+  "limits": ["Capacity two and one named waiter; C# correspondence remains separate."]}

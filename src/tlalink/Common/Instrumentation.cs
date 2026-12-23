@@ -72,7 +72,7 @@ public static class Instrumentation
         Generate(scope, models, packet, output, null);
 
     internal static InstrumentManifest Generate(CSharpScope scope, List<ModelBinding> models, Packet packet, string output,
-        PrimitiveStateCapture? capture)
+        PrimitiveStateCapture? capture, bool nativeArgumentsOnly = false)
     {
         scope.RequireCompilable();
         if (packet.LinksStatus != "passed" || packet.Diagnostics.Any(d => d.Severity == "error" || d.Is(ErrorCode.UnboundModelEndpoint, ErrorCode.UncoveredStateWrite, ErrorCode.UnresolvedCompilation)))
@@ -149,6 +149,8 @@ public static class Instrumentation
             List<string> arguments = [], argumentTypes = [];
             if (tag.Options.TryGetValue("arguments", out string? argumentList))
             {
+                int argumentPosition = binding.Node is LocalDeclarationStatementSyntax && point is "commit" or "complete"
+                    ? binding.Node.Span.End : binding.Node.SpanStart;
                 if (binding.Capture?.Arguments is not { } declaredArguments ||
                     declaredArguments.Any(value => SyntaxFactory.ParseExpression(value).ContainsDiagnostics))
                     throw new InputException(ErrorCode.InvalidInstrumentation, "Each arguments array entry must be one complete C# expression.");
@@ -160,12 +162,12 @@ public static class Instrumentation
                 foreach (string expression in expressions)
                 {
                     ExpressionSyntax syntax = SyntaxFactory.ParseExpression(expression);
-                    ISymbol? symbol = binding.Semantics.GetSpeculativeSymbolInfo(binding.Node.SpanStart, syntax, SpeculativeBindingOption.BindAsExpression).Symbol;
+                    ISymbol? symbol = binding.Semantics.GetSpeculativeSymbolInfo(argumentPosition, syntax, SpeculativeBindingOption.BindAsExpression).Symbol;
                     if (syntax is not (LiteralExpressionSyntax or PrefixUnaryExpressionSyntax) &&
                         (syntax is not IdentifierNameSyntax || symbol is not (ILocalSymbol or IParameterSymbol)))
                         throw new InputException(ErrorCode.InvalidInstrumentation, "Action arguments capture locals, parameters or literals, not fields, getters, references or calls.");
-                    arguments.Add(Scalar(binding, expression, identity: false));
-                    ITypeSymbol? type = binding.Semantics.GetSpeculativeTypeInfo(binding.Node.SpanStart, syntax, SpeculativeBindingOption.BindAsExpression).Type;
+                    arguments.Add(Scalar(binding, expression, identity: false, argumentPosition));
+                    ITypeSymbol? type = binding.Semantics.GetSpeculativeTypeInfo(argumentPosition, syntax, SpeculativeBindingOption.BindAsExpression).Type;
                     argumentTypes.Add(type == null ? throw new InputException(ErrorCode.InvalidInstrumentation, "Unresolved action argument type.") : TypeName(type));
                 }
             }
@@ -174,6 +176,9 @@ public static class Instrumentation
             int identities = (action?.Arity ?? 0) - arguments.Count;
             if (action is not null && (identities is < 0 or > 3 || identities == 3 && entity == null))
                 throw new InputException(ErrorCode.InvalidInstrumentation, "Action arity must match 0..3 identity parameters followed by the declared scalar arguments.");
+            if (nativeArgumentsOnly && (identities != 0 || entity != null))
+                throw new InputException(ErrorCode.InvalidInstrumentation,
+                    "Veil action parameters must match captured typed arguments; actor and operation remain causal identities.");
             List<Observation> observed = [];
             List<string> values = [];
             ISymbol? guardSymbol = null;
@@ -194,6 +199,8 @@ public static class Instrumentation
                     ?? throw new InputException(ErrorCode.InvalidInstrumentation, "Missing model observation.");
                 if (observation.Arity != 0 && (observation.Arity != 1 || entity is null))
                     throw new InputException(ErrorCode.InvalidInstrumentation, "Model observations require zero arguments, or one entity argument with explicit entity capture.");
+                if (nativeArgumentsOnly && observation.Arity != 0)
+                    throw new InputException(ErrorCode.InvalidInstrumentation, "Veil state observations must be nullary scalar fields.");
                 if (observation.Tag.Options.TryGetValue("type", out string? modelType) && modelType != type)
                     throw new InputException(ErrorCode.InvalidInstrumentation, "Model/source observation type declarations disagree.");
                 string expression = field.IsStatic ? field.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ".@" + field.Name : "this.@" + field.Name;
@@ -334,7 +341,7 @@ public static class Instrumentation
     private static string RequiredIdentity(SourceBinding binding, string name) =>
         Scalar(binding, binding.Tag.Options.GetValueOrDefault(name) ?? throw new InputException(ErrorCode.InvalidInstrumentation, $"Executable step needs {name}."), identity: true);
 
-    private static string Scalar(SourceBinding binding, string expression, bool identity)
+    private static string Scalar(SourceBinding binding, string expression, bool identity, int? position = null)
     {
         ExpressionSyntax syntax = SyntaxFactory.ParseExpression(expression);
         if (syntax.ContainsDiagnostics || syntax.DescendantNodesAndSelf().Any(n => n is not (IdentifierNameSyntax or MemberAccessExpressionSyntax or ThisExpressionSyntax or LiteralExpressionSyntax or PrefixUnaryExpressionSyntax)))
@@ -343,8 +350,9 @@ public static class Instrumentation
             (unary.Kind() is not (SyntaxKind.UnaryMinusExpression or SyntaxKind.UnaryPlusExpression) ||
              unary.Operand is not LiteralExpressionSyntax literal || !literal.IsKind(SyntaxKind.NumericLiteralExpression)))
             throw new InputException(ErrorCode.InvalidInstrumentation, "Only signed numeric literals may use prefix operators.");
-        ITypeSymbol? type = binding.Semantics.GetSpeculativeTypeInfo(binding.Node.SpanStart, syntax, SpeculativeBindingOption.BindAsExpression).Type;
-        ISymbol? symbol = binding.Semantics.GetSpeculativeSymbolInfo(binding.Node.SpanStart, syntax, SpeculativeBindingOption.BindAsExpression).Symbol;
+        int location = position ?? binding.Node.SpanStart;
+        ITypeSymbol? type = binding.Semantics.GetSpeculativeTypeInfo(location, syntax, SpeculativeBindingOption.BindAsExpression).Type;
+        ISymbol? symbol = binding.Semantics.GetSpeculativeSymbolInfo(location, syntax, SpeculativeBindingOption.BindAsExpression).Symbol;
         if (identity && syntax is ThisExpressionSyntax)
         {
             if (type is not INamedTypeSymbol { TypeKind: TypeKind.Class, IsReferenceType: true })

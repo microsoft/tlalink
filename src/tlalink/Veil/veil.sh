@@ -17,10 +17,28 @@ case "$1" in
         LC_ALL=C sort -z | xargs -0 sha256sum
     } | sha256sum | cut -d' ' -f1
     ;;
-  index|inductive|temporal-proof|model-check|temporal-check)
+  kind-index|index|trace|inductive|temporal-proof|model-check|temporal-check)
     export LEAN_PATH="$veil/.lake/build/lib/lean"
     for d in "$veil"/.lake/packages/*/.lake/build/lib/lean; do LEAN_PATH="$LEAN_PATH:$d"; done
     export TLALINK_MODE="$1" TLALINK_PROPERTY="${2:-}"
+    if [[ -f primitive-modules.txt ]]; then
+      while IFS= read -r module; do
+        [[ "$module" =~ ^[A-Za-z_][A-Za-z0-9_]*$ && -f "$module.lean" ]] ||
+          { echo "Invalid selected Veil primitive module" >&2; exit 2; }
+        "$lean/bin/lean" --load-dynlib="$veil/.lake/packages/cvc5/.lake/build/lib/libcvc5_cvc5.so" \
+          -o "$module.olean" "$module.lean"
+      done < primitive-modules.txt
+      export LEAN_PATH=".:$LEAN_PATH"
+    fi
+    if [[ "$1" = kind-index ]]; then
+      [[ "$2" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { echo "Invalid Veil kind name" >&2; exit 2; }
+      [[ -s kind-operators.json ]] || { echo "Missing Veil kind operators" >&2; exit 2; }
+      export TLALINK_KIND_MODULE="$2" TLALINK_KIND_OPERATORS="$(cat kind-operators.json)"
+      "$lean/bin/lean" --load-dynlib="$veil/.lake/packages/cvc5/.lake/build/lib/libcvc5_cvc5.so" -o "$2.olean" "$2.lean"
+      export LEAN_PATH=".:$LEAN_PATH"
+      "$lean/bin/lean" --load-dynlib="$veil/.lake/packages/cvc5/.lake/build/lib/libcvc5_cvc5.so" Model.lean
+      exit 0
+    fi
     if [[ "${3:-interpreted}" = compiled ]]; then
       command -v clang >/dev/null || { echo "Compiled Veil requires clang in WSL" >&2; exit 2; }
       command -v ld.lld >/dev/null || { echo "Compiled Veil requires ld.lld in WSL" >&2; exit 2; }

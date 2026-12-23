@@ -1,0 +1,21 @@
+{
+  "schema_version": 4,
+  "kind": "acceptance-policy",
+  "project": "veil-primitive-gate",
+  "requirements": [{
+    "id": "gate-finite",
+    "scenario": "gate-kind",
+    "stage": "finite",
+    "expected": "passed",
+    "claim": "veil-finite-safety-deadlock",
+    "config_sha256": "db5132e304fbd4cdd2a8e141f19003609962bd7d8a7f5fd76bc35e0bc971f59f"
+  }, {
+    "id": "client-finite",
+    "scenario": "gate-client",
+    "stage": "finite",
+    "expected": "passed",
+    "claim": "veil-finite-safety-deadlock",
+    "config_sha256": "db5132e304fbd4cdd2a8e141f19003609962bd7d8a7f5fd76bc35e0bc971f59f",
+    "reviews": ["gate-inspection"]
+  }]
+}

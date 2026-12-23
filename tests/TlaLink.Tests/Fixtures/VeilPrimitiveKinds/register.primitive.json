@@ -1,0 +1,13 @@
+{
+  "schema_version": 4,
+  "kind": "primitive",
+  "id": "register-kind",
+  "type": "T:VeilKindExample.RegisterClient",
+  "sources": [],
+  "primitive_kind": "register",
+  "operations": [
+    {"member": "M:VeilKindExample.RegisterClient.TrySet(System.String)", "role": "signal", "actions": ["TrySet"], "precondition": "TrySetEnabled"}
+  ],
+  "verification": {"scenarios": [], "inspection": "register-inspection"},
+  "assumptions": [],
+  "limits": ["Model-only native kind check; C# correspondence remains separate."]}

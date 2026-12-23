@@ -1,0 +1,11 @@
+{
+  "schema_version": 4,
+  "kind": "correspondence-scope",
+  "annotation_version": 4,
+  "targets": [{
+    "id": "counter",
+    "language": "veil",
+    "inputs": ["CounterImported.lean", "CounterStep.lean"],
+    "required_bindings": ["counter::level", "counter::raise"]
+  }]
+}

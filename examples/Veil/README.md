@@ -56,3 +56,13 @@ on a disposable copy, then change `<` to `<=`. The counter change preserves
 the link but makes the old evidence stale. The guard change breaks the link.
 With a matching defective model the link resolves again, but Lean cannot prove
 preservation: from level 3 the defective action reaches 4.
+
+The [synthetic primitive gate](../../tests/TlaLink.Tests/Fixtures/VeilPrimitives/GateModel.lean)
+uses a shipped Veil-native kind, explicit model-owned instance and
+operation-site links. Its named premature-signal mutant rejects independently
+under Veil safety and the source-region operator-reference check. The
+[capture variant](../../tests/TlaLink.Tests/Fixtures/VeilPrimitives/GateTrace.lean)
+and [native trace controls](../../tests/TlaLink.Tests/VeilTraceTests.cs) check
+recorded C# events against a finite native graph and its primitive views.
+These checks leave source correspondence and human inspection distinct from
+model results.

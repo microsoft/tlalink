@@ -22,6 +22,9 @@ public abstract record CommandSummaryResult(string ResultKind)
 
 public sealed record FailureSummary(string? Command, string Status, List<Issue> Diagnostics)
     : CommandSummaryResult("command-error");
+public sealed record VeilTraceSummary(string Status, string Claim, string Directory, int EventCount,
+    int StateCount, List<string> HiddenActions, List<Issue> Diagnostics, string Boundary)
+    : CommandSummaryResult("veil-trace-result");
 public sealed record ToolchainRestoreSummary(string Status, string Directory, List<RestoredTool> Tools, string Boundary)
     : CommandSummaryResult("toolchain-restore-result");
 public sealed record RequirementSummary(string Id, string Status, List<string> Missing,

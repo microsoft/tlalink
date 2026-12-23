@@ -1,0 +1,10 @@
+{
+  "schema_version": 4,
+  "kind": "veil-analysis",
+  "mode": "model-check",
+  "scope": "scope.json",
+  "target": "gate",
+  "module": "GateModel",
+  "properties": ["bounded", "drainSignal"],
+  "sources": ["PermitGate.cs", "GateClient.cs"]
+}

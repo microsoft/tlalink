@@ -1,0 +1,10 @@
+{
+  "schema_version": 4,
+  "kind": "veil-analysis",
+  "mode": "model-check",
+  "scope": "scope-bad.json",
+  "target": "lamp",
+  "module": "BadHelperLamp",
+  "properties": ["bounded"],
+  "sources": ["../../../../examples/Veil/Lamp.cs"]
+}

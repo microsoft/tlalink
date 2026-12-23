@@ -1,0 +1,14 @@
+{
+  "schema_version": 4,
+  "kind": "correspondence-scope",
+  "annotation_version": 4,
+  "targets": [{
+    "id": "gate",
+    "language": "veil",
+    "inputs": ["WrongGateTrace.lean"],
+    "required_bindings": ["gate::enter", "gate::exit", "gate::close"]
+  }],
+  "synchronization": {
+    "primitives": ["primitive.json"]
+  }
+}

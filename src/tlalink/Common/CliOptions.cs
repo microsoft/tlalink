@@ -4,7 +4,8 @@ public sealed class CliOptions
 {
     internal static readonly string[] AnnotationCommands = [
         "links", "inspect-source", "inspect", "check", "review", "instrument", "validate-trace",
-        "inspect-integrated", "verify-integrated", "test-integrated", "check-veil"];
+        "inspect-integrated", "verify-integrated", "test-integrated", "check-veil",
+        "instrument-veil", "validate-veil-trace"];
     private readonly Dictionary<string, List<string>> values = [];
     public string Command { get; }
     public string? Action { get; }
@@ -40,6 +41,10 @@ public sealed class CliOptions
             ["read-dafny"] = ["result", "current", "format"],
             ["check-veil"] = ["config", "reference", "define", "language-version", "output", "timeout", "format"],
             ["read-veil"] = ["result", "current", "format"],
+            ["instrument-veil"] = ["config", "reference", "define", "language-version", "output", "timeout", "format"],
+            ["validate-veil-trace"] = ["config", "manifest", "trace", "execution", "reference", "define",
+                "language-version", "output", "timeout", "format"],
+            ["read-veil-trace"] = ["result", "current", "format"],
             ["check-regression"] = ["config", "output", "timeout", "format"],
             ["read-regression"] = ["result", "current", "format"],
             ["check-apalache"] = ["config", "apalache", "jar", "output", "timeout", "format"],

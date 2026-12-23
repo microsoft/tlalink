@@ -784,13 +784,24 @@ Windows. It does not need TLC, a JDK or a TLA+ input. Analysis never runs Lake
 setup. Only elaborate trusted models: Lean commands can execute code, including
 during link inspection. Neither the model nor its toolchain is sandboxed.
 
-Use one self-contained `.lean` file per `veil` scope target, with a nonempty
+Use one root `.lean` file per `veil` scope target, with a nonempty
 `required_bindings` list. Start with `module` and `public import Veil` on the
 first two lines, declare one `veil module`, set `veil.smt.trust false`, and
 finish with `#gen_spec`, any interactive proofs, and `end Name` on its own
 last line. Use ordinary `/- @link ... -/` comments immediately before native
-declarations. Use `links set` with the unqualified endpoint name. No `capture`,
-hidden actions, imported user modules or TLC primitives are supported.
+declarations. Use `links set` with the unqualified endpoint name. The target
+`inputs` list places the root first and any explicitly selected `.lean`
+imports afterward in dependency order; use both `public meta import` and
+`public import` for helpers used by executable actions. Native import auditing
+rejects unexpected axioms and unsafe declarations, but elaboration still runs
+trusted code without a sandbox. Primitive-kind imports also come from the
+scope's declared manifests. Imported `.lean` basenames are unique ASCII
+module identifiers; the native workspace flattens their authored paths.
+Undeclared Lean imports and TLA+
+kind modules are not accepted as Veil dependencies. Imported helpers supply
+model behavior, not additional C# binding endpoints; root declarations own
+`@link` annotations. Capture and hidden actions
+require the separate trace workflow below.
 
 `check-veil --annotation-version 4 --config <file> --output <new-directory>`
 accepts `--timeout`, `--language-version`, repeated `--reference` and `--define`.
@@ -848,10 +859,86 @@ Never infer progress from a stability theorem, a vacuous implication or a model
 with no infinite executions. Inspect a saved result with `read-veil --result <result.json>
 --current true`. A missing obligation, unexpected axiom, timeout or failed
 elaboration is incomplete, not evidence of a reachable violation.
+Imported pure helpers can require an explicit `prove_veil_invariant_goal`
+to discharge a preservation theorem; a finite model-check pass does not
+substitute for that missing inductive goal.
 
 The separate native test selection is `dotnet run --project
 .\tests\TlaLink.Tests\TlaLink.Tests.csproj -- . --veil`. It requires the
 explicit setup in the example's README, not just the core .NET SDK.
+
+#### Veil C# execution matching
+
+The schema-4 `veil-trace-analysis` config selects a `scope`, `target`, explicit
+C# `sources`, one native `module`, optional finite `parameters`, and a
+`state_limit` (1..100000). Its commands reuse the C# compiler context and
+execution receipts of the TLA+ trace workflow:
+
+```powershell
+.\TlaLink.ps1 instrument-veil --config <veil-trace-analysis.json> --output <new-instrumentation-dir>
+.\TlaLink.ps1 validate-veil-trace --config <veil-trace-analysis.json> --manifest <instrumentation-dir>\generated\bindings.json --trace <trace.json> --execution <execution-dir>\execution.json --output <new-validation-dir>
+.\TlaLink.ps1 read-veil-trace --result <validation-dir>\result.json --current true
+```
+
+Use actual new outputs and the manifest/trace/execution paths returned by
+`instrument-veil` and `execute`; the placeholders above describe argument
+roles, not preexisting artifacts. The
+[synthetic gate fixture](tests/TlaLink.Tests/Fixtures/VeilPrimitives/GateTrace.lean)
+and [native test](tests/TlaLink.Tests/VeilTraceTests.cs) exercise a complete
+execution. Model-owned `capture` records select typed
+scalar arguments and observations at a validated C# statement. Hidden model
+actions need explicit scope reasons. Native Veil exports one complete finite
+state graph; the matcher searches one persistent trajectory respecting recorded
+causal predecessors, pre/post observations and enabled hidden actions. An
+incomplete graph, unsupported capture, changed binary/compiler inputs or
+unmatched execution is never a successful witness. A matching run proves
+existence of one finite causal witness, not general C# refinement or liveness.
+`read-veil-trace` checks archived inputs and native graph consistency without
+rerunning Lean or granting review. See the
+[trace semantics](DESIGN.md#causal-trace-matching) for the shared limits.
+
+#### Veil synchronization primitives
+
+The existing schema-4 `primitive` manifest, `synchronization.region` and
+stage `primitives` uses also apply to Veil stages. A standard kind selects
+the shipped Lean helper `TlaLink<Kind>.lean` instead of its TLA+ module;
+a `custom` Veil primitive selects a `.lean` `module`. Explicit `depends_on`
+kind modules compile before their consumer. Each helper defines atomic
+kind-state transitions and named `view<Field>` projections. Only scalar views
+can participate in trace snapshots. Authored models
+use `public meta import` **and** `public import` for each selected helper.
+Only these pinned kind imports and the target's explicitly listed helper
+inputs are admitted; a Veil kind is not a translated TLA+ proof.
+
+For a region field `F:...gate`, annotate the corresponding Veil state
+declaration with an `instance` whose `field` is the Roslyn ID,
+`kind_instance` names the imported helper module, and `model` names that
+state field. For owner-indexed instances, `index` declares bound names and
+the Veil state field is a function returning the helper's state type; Lean
+checks the function arity and result type. The source-owner/index relation
+still needs review, not merely a matching declaration.
+Each region operation site must be covered by a model-owned `bind` of that
+instance's target or an explicit exclusion. The region checker resolves the
+C# receiver and selector through Roslyn, checks the Veil state type and
+import through Lean, and checks the bound action's elaborated references to
+the required kind helpers. A reference does **not** establish that the
+helper is applied in the right order with the right arguments or that the
+C# operation refines it. Keep a multi-step wait, callback or cleanup in
+distinct visible phases; citing every helper in one action does not make
+those phases atomic. Verification scenarios and a current human
+inspection remain separate support requirements.
+
+When `state_mapping` is declared, Veil trace capture snapshots the mapped
+C# primitive under its declared `state_lock` after a bound site. Lean
+computes the corresponding native `view<Field>` values in every graph state;
+the matcher compares typed scalars along one causal path. A concurrent
+snapshot may observe interference after the action and can reject a real
+execution; it is not an exact post-state or a new proof of C# atomicity.
+Views must fit the trace scalar contract (signed-64-bit-compatible integers,
+booleans or strings); missing and non-scalar values are incomplete.
+Indexed owner instances do not have a supported trace identity for their
+index and are rejected by `instrument-veil`, as with the TLA+ trace profile.
+Use separate correspondence scopes for TLA+ and Veil primitive instances.
 
 ### Using Apalache with TLA+
 
