@@ -1,0 +1,24 @@
+{
+  "schema_version": 4,
+  "kind": "acceptance-policy",
+  "project": "synthetic-gate-overlap",
+  "requirements": [
+    {
+      "id": "gate-kind-finite",
+      "scenario": "gate-kind",
+      "stage": "finite",
+      "expected": "passed",
+      "claim": "veil-finite-safety-deadlock",
+      "config_sha256": "EE74DEE3CF0A83714814DC11A04E294EA78F4ED6902B19EB5AA7021D4898360E"
+    },
+    {
+      "id": "overlap-witness",
+      "scenario": "overlap",
+      "stage": "record",
+      "expected": "passed",
+      "claim": "veil-finite-causal-trace",
+      "bindings": ["gate::enter", "gate::exit", "gate::close"],
+      "config_sha256": "C4DFA68D3D83413D1982FFF0C7C5F06AB5FA25026B7029A2364AA52C59A2A5BC"
+    }
+  ]
+}

@@ -6,7 +6,8 @@ using TlaLink.Runtime;
 namespace TlaLink;
 
 public sealed record VeilTraceAnalysis(int SchemaVersion, string Kind, string Scope, string Target,
-    List<string> Sources, string Module, Dictionary<string, string>? Parameters = null, int StateLimit = 10000);
+    List<string> Sources, string Module, Dictionary<string, string>? Parameters = null, int StateLimit = 10000,
+    int ProductStateLimit = VeilTraceMatching.DefaultProductStateLimit);
 
 public sealed record VeilTraceResult(int SchemaVersion, string Kind, string Status, string Claim,
     string Directory, string Config, string ConfigSha256, int TimeoutSeconds, string Model,
@@ -16,6 +17,7 @@ public sealed record VeilTraceResult(int SchemaVersion, string Kind, string Stat
     : IAnalysisResult, IArtifactEvidence
 {
     public List<VeilViewMapping> Views { get; init; } = [];
+    public VeilTraceMatch? Matching { get; init; }
 }
 
 public sealed record VeilViewMapping(string Instance, string KindInstance, string Model, string PrimitiveKind,
@@ -30,6 +32,12 @@ internal static class VeilTraceBackend
         "primitive-lock edges, general C# refinement and fairness remain outside this claim.";
     private const string RejectionMessage = "No complete causal Veil witness exists in the finite native graph.";
     private static InputException Invalid(string message) => new(ErrorCode.InvalidTrace, message);
+    private static string Rejection(VeilTraceMatch matching) =>
+        RejectionMessage + (matching.Frontier is { } f
+            ? " Selected frontier: event " + f.ReadyEvent + " (" + f.Binding + " / " + f.Action +
+              "), " + f.Reason + "; compared " + f.Comparisons.Count + " values" +
+              (f.OmittedComparisons > 0 ? " (+" + f.OmittedComparisons + " omitted)" : "") + "."
+            : "");
 
     internal static VeilTraceAnalysis Load(string path, Dictionary<string, string> pins)
     {
@@ -52,7 +60,8 @@ internal static class VeilTraceBackend
             string.IsNullOrWhiteSpace(config.Module) || string.IsNullOrWhiteSpace(config.Target) ||
             string.IsNullOrWhiteSpace(config.Scope) || config.Sources.Count is < 1 or > 1000 ||
             config.Sources.Any(string.IsNullOrWhiteSpace) ||
-            config.StateLimit is < 1 or > 100000 || config.Parameters?.Any(p =>
+            config.StateLimit is < 1 or > 100000 ||
+            config.ProductStateLimit is < 1 or > 1000000 || config.Parameters?.Any(p =>
                 !System.Text.RegularExpressions.Regex.IsMatch(p.Key, @"\A[A-Za-z_][A-Za-z_0-9]*\z") ||
                 !System.Text.RegularExpressions.Regex.IsMatch(p.Value, @"\A(true|false|0|[1-9][0-9]*|Fin [1-9][0-9]*)\z")) == true)
             throw Invalid("Veil trace requires an explicit module, source list, finite parameters and state limit.");
@@ -290,7 +299,7 @@ internal static class VeilTraceBackend
     internal static int Run(CliOptions options)
     {
         if (options.Command == "read-veil-trace")
-            return StageEvidence.Read<VeilTraceResult>(options, "veil-trace-result", Validate);
+            return Read(options);
         string path = FilePaths.Full(options.Required("config"));
         Dictionary<string, string> pins = new(FilePaths.Comparer);
         VeilTraceAnalysis config = Load(path, pins);
@@ -367,20 +376,54 @@ internal static class VeilTraceBackend
             throw Invalid("Veil trace manifest differs from the pinned model and source correspondence.");
         Dictionary<string, VeilDeclaration> actions = extracted.Native.Declarations
             .Where(d => d.Kind == "action").ToDictionary(d => d.Name, StringComparer.Ordinal);
-        bool witness = VeilTraceMatching.Match(extracted.Graph, bindings, trace, actions, hiddenActions, options.Timeout);
-        string status = witness ? "conforms" : "rejected";
-        if (!witness) issues.Add(new(ErrorCode.TraceRejected, RejectionMessage));
+        VeilTraceMatch matching = VeilTraceMatching.Search(extracted.Graph, bindings, trace, actions,
+            hiddenActions, options.Timeout, config.ProductStateLimit);
+        string status = matching.Status;
+        if (status == "rejected") issues.Add(new(ErrorCode.TraceRejected, Rejection(matching)));
+        if (status == "incomplete")
+            issues.Add(new(ErrorCode.WorkflowStageFailed,
+                "Veil trace product search incomplete (" + matching.IncompleteReason + "); explored " +
+                matching.ExploredStates + ", queued " + matching.QueuedStates + " of " +
+                matching.ProductStateLimit + " states."));
         VeilTraceResult result = new(Schema.Version, "veil-trace-result", status,
-            witness ? "veil-finite-causal-trace" : "not-established", output, path, pins[path],
+            status == "conforms" ? "veil-finite-causal-trace" : "not-established", output, path, pins[path],
             options.Timeout, model, manifestPath, tracePath, executionPath, trace.Events.Length,
             extracted.Graph.States.Count, indexed.Declarations.Select(d => d.Binding.Id).Order(StringComparer.Ordinal).ToList(),
             trace.Events.Select(e => bindings.Events.Single(b => b.Model == e.Model && b.Step == e.Step).Binding)
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList(),
             hiddenActions.Order(StringComparer.Ordinal).ToList(), pins, StageEvidence.Seal(output, pins), issues,
-            Boundary) { Views = views };
+            Boundary) { Views = views, Matching = matching };
         Files.WriteNew(Path.Combine(output, "result.json"), result);
         ProjectWorkflow.Render(result, options);
-        return witness ? 0 : 1;
+        return status switch { "conforms" => 0, "rejected" => 1, _ => 2 };
+    }
+
+    private static int Read(CliOptions options)
+    {
+        bool current = options.Get("current", "false") switch {
+            "true" => true, "false" => false,
+            _ => throw Invalid("--current must be true or false.")
+        };
+        string file = FilePaths.Full(options.Required("result")), directory = Path.GetDirectoryName(file)!;
+        VeilTraceResult result = ProjectInputs.Read<VeilTraceResult>(file);
+        if (result.SchemaVersion != Schema.Version || result.Kind != "veil-trace-result")
+            throw Invalid("Expected current veil-trace-result.");
+        List<Issue> issues = StageEvidence.Validate(result, directory, current);
+        if (!issues.Any(i => i.Is(ErrorCode.WorkflowProvenanceInconsistent)))
+            issues.AddRange(Validate(result, directory, current));
+        bool incomplete = issues.Any(i => i.Is(ErrorCode.WorkflowStageFailed) &&
+            i.Message.StartsWith("Veil archived product search incomplete", StringComparison.Ordinal));
+        bool inconsistent = issues.Any(i => i.Is(ErrorCode.WorkflowStageInconsistent,
+            ErrorCode.WorkflowProvenanceInconsistent));
+        bool stale = issues.Any(i => i.Is(ErrorCode.WorkflowEvidenceStale));
+        ProjectWorkflow.Render(new StageEvidenceInspection(Schema.Version, "stage-evidence-inspection",
+            issues.Any(i => i.Is(ErrorCode.WorkflowProvenanceInconsistent)) ? "inconsistent" : "consistent",
+            inconsistent ? "inconsistent" : incomplete ? "incomplete" : "consistent",
+            !current ? "not-checked" : stale ? "stale" : "current",
+            result.Status, "not-evaluated", issues,
+            "Independent archive, native-result and bounded product-witness consistency; incomplete replay is not " +
+            "archive inconsistency, acceptance, authentication or general C# refinement."), options);
+        return inconsistent ? 1 : incomplete || stale ? 2 : issues.Any(i => i.Severity == "error") ? 1 : 0;
     }
 
     internal static List<Issue> Validate(VeilTraceResult result, string directory, bool current)
@@ -456,8 +499,6 @@ internal static class VeilTraceBackend
                 if (tools["tool:veil-linux"] != result.Fingerprints["tool:veil-linux"])
                     return [new(ErrorCode.WorkflowEvidenceStale, "Veil native installation changed.")];
             }
-            bool witness = VeilTraceMatching.Match(graph, manifest, trace, actions, hidden, result.TimeoutSeconds);
-            string status = witness ? "conforms" : "rejected";
             if (result.SchemaVersion != Schema.Version || result.Kind != "veil-trace-result" ||
                 result.ConfigSha256 != result.Fingerprints[result.Config] ||
                 config.SchemaVersion != Schema.Version || config.Kind != "veil-trace-analysis" ||
@@ -471,13 +512,12 @@ internal static class VeilTraceBackend
                 native.Declarations.Any(d => d.Kind is "trusted" or "assumption" or "state_constraint" or "other") ||
                 native.Declarations.Count(d => d.Kind == "initializer") != 1 ||
                 native.Module != config.Module || result.EventCount != trace.Events.Length ||
-                result.StateCount != graph.States.Count || result.Status != status ||
-                result.Claim != (witness ? "veil-finite-causal-trace" : "not-established") ||
+                result.StateCount != graph.States.Count || result.Matching == null ||
+                result.Matching.ProductStateLimit != config.ProductStateLimit ||
+                result.Matching.ExploredStates < 0 || result.Matching.QueuedStates < result.Matching.ExploredStates ||
+                result.Matching.QueuedStates > config.ProductStateLimit ||
                 result.Boundary != Boundary ||
                 manifest.Fingerprints.Any(p => result.Fingerprints.GetValueOrDefault(p.Key) != p.Value) ||
-                result.Diagnostics.Count(d => d == new Issue(ErrorCode.TraceRejected, RejectionMessage)) != (witness ? 0 : 1) ||
-                result.Diagnostics.Count(d => d.Is(ErrorCode.TraceRejected)) != (witness ? 0 : 1) ||
-                result.Diagnostics.Any(d => d.Severity == "error" && !d.Is(ErrorCode.TraceRejected)) ||
                 !result.Bindings.SequenceEqual(links.Declarations.Select(d => d.Binding.Id).Order(StringComparer.Ordinal)) ||
                 result.Bindings.Any(id => !resolved.ContainsKey(id)) ||
                 !result.ObservedBindings.SequenceEqual(trace.Events.Select(e =>
@@ -516,6 +556,35 @@ internal static class VeilTraceBackend
                 !FilePaths.Comparer.Equals(ProjectInputs.Resolve(
                     ProjectInputs.Resolve(result.Config, config.Scope), target.Inputs[0]), result.Model))
                 return [new(ErrorCode.WorkflowStageInconsistent, "Veil trace evidence contradicts the archived graph, trace or correspondence.")];
+            if (result.Status == "incomplete" && result.Matching.Status == "incomplete" &&
+                result.Matching.IncompleteReason == "deadline")
+            {
+                if (result.Claim != "not-established" || result.Matching.Witness.Count != 0 ||
+                    result.Matching.Frontier != null ||
+                    result.Diagnostics.Count(d => d.Is(ErrorCode.WorkflowStageFailed)) != 1)
+                    return [new(ErrorCode.WorkflowStageInconsistent,
+                        "Veil trace deadline receipt has contradictory status or diagnostics.")];
+                return [new(ErrorCode.WorkflowStageFailed,
+                    "Veil archived product search incomplete (recorded deadline); historical execution cannot " +
+                    "be upgraded by a later replay.")];
+            }
+            VeilTraceMatch matched = VeilTraceMatching.Search(graph, manifest, trace, actions, hidden,
+                result.TimeoutSeconds, config.ProductStateLimit);
+            if (matched.Status == "incomplete")
+                return [new(ErrorCode.WorkflowStageFailed,
+                    "Veil archived product search incomplete (" + matched.IncompleteReason + "); explored " +
+                    matched.ExploredStates + ", queued " + matched.QueuedStates + " of " +
+                    matched.ProductStateLimit + " states.")];
+            if (JsonSerializer.Serialize(matched, Files.Json) != JsonSerializer.Serialize(result.Matching, Files.Json) ||
+                matched.Status == "conforms" &&
+                    !VeilTraceMatching.ValidateWitness(graph, manifest, trace, actions, hidden, result.Matching) ||
+                result.Status != matched.Status ||
+                result.Claim != (matched.Status == "conforms" ? "veil-finite-causal-trace" : "not-established") ||
+                result.Diagnostics.Count(d => d == new Issue(ErrorCode.TraceRejected, Rejection(matched))) !=
+                    (matched.Status == "rejected" ? 1 : 0) ||
+                result.Diagnostics.Any(d => d.Severity == "error" && !d.Is(ErrorCode.TraceRejected)))
+                return [new(ErrorCode.WorkflowStageInconsistent,
+                    "Veil trace result or persisted witness differs from the archived causal product graph.")];
             return [];
         }
         catch (Exception error) when (error is InputException or JsonException or KeyNotFoundException or

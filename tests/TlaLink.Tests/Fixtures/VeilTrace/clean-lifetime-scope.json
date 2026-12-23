@@ -1,0 +1,11 @@
+{
+  "schema_version": 4,
+  "annotation_version": 4,
+  "kind": "correspondence-scope",
+  "targets": [{
+    "id": "clean",
+    "language": "veil",
+    "inputs": ["CleanLifetime.lean"],
+    "required_bindings": ["clean::dispose", "clean::abort"]
+  }]
+}

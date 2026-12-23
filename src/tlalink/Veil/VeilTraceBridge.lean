@@ -1,14 +1,22 @@
 #gen_executable
 
 open Lean in
-def tlalinkExportGraph {σ κ : Type} [Inhabited σ] [BEq σ] [ToJson σ] [ToJson κ]
+def tlalinkExportGraph {σ κ : Type} [Inhabited σ] [BEq σ] [Hashable σ] [ToJson σ] [ToJson κ]
     (initial : List σ) (successors : σ → List (κ × σ) × Bool)
     (projectViews : σ → Json) (limit : Nat) : IO Json := do
   let mut states : Array σ := #[]
+  let mut stateIds : Std.HashMap σ Nat := {}
   let mut initialIds : Array Nat := #[]
   for state in initial do
-    let id := (states.toList.findIdx? (· == state)).getD states.size
-    if id == states.size then states := states.push state
+    let id ← match stateIds[state]? with
+      | some id =>
+        if !(states[id]! == state) then throw (IO.userError "Veil state interning violates native equality")
+        pure id
+      | none =>
+        let id := states.size
+        states := states.push state
+        stateIds := stateIds.insert state id
+        pure id
     initialIds := initialIds.push id
   let mut transitions : Array Json := #[]
   let mut views : Array Json := #[]
@@ -20,13 +28,22 @@ def tlalinkExportGraph {σ κ : Type} [Inhabited σ] [BEq σ] [ToJson σ] [ToJso
     let (next, hasFailures) := successors state
     if hasFailures then throw (IO.userError "Veil trace does not support reachable assertion failures")
     for (label, post) in next do
-      let id := (states.toList.findIdx? (· == post)).getD states.size
-      if id == states.size then states := states.push post
+      let id ← match stateIds[post]? with
+        | some id =>
+          if !(states[id]! == post) then throw (IO.userError "Veil state interning violates native equality")
+          pure id
+        | none =>
+          let id := states.size
+          states := states.push post
+          stateIds := stateIds.insert post id
+          pure id
       transitions := transitions.push <| Json.mkObj [
         ("from", toJson index), ("to", toJson id), ("label", toJson label)]
       if transitions.size > 1000000 then
         throw (IO.userError "Veil graph exceeds the supported transition limit")
     index := index + 1
+  if stateIds.size != states.size then
+    throw (IO.userError "Veil state interning is incomplete")
   return Json.mkObj [
     ("initials", toJson initialIds), ("states", toJson (states.map toJson)),
     ("views", toJson views),

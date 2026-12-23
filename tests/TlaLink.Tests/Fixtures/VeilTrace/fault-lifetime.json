@@ -1,0 +1,9 @@
+{
+  "schema_version": 4,
+  "kind": "veil-trace-analysis",
+  "scope": "fault-lifetime-scope.json",
+  "target": "fault",
+  "sources": ["LifetimeSubject.cs", "FaultLifetimeHost.cs"],
+  "module": "FaultLifetime",
+  "state_limit": 20
+}

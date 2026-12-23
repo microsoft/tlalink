@@ -1,0 +1,9 @@
+{
+  "schema_version": 4,
+  "kind": "veil-trace-analysis",
+  "scope": "clean-lifetime-scope.json",
+  "target": "clean",
+  "sources": ["LifetimeSubject.cs", "CleanLifetimeHost.cs"],
+  "module": "CleanLifetime",
+  "state_limit": 20
+}

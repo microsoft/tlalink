@@ -1,0 +1,49 @@
+{
+  "schema_version": 4,
+  "annotation_version": 4,
+  "kind": "analysis-project",
+  "id": "synthetic-gate-overlap",
+  "tools": {},
+  "compiler": {
+    "target_framework": "net10.0",
+    "language_version": "14",
+    "nullable": "enable",
+    "checked": false,
+    "allow_unsafe": true,
+    "references": []
+  },
+  "requirements": "gate-overlap-requirements.json",
+  "review_directory": "reviews",
+  "scenarios": [
+    {
+      "id": "gate-kind",
+      "stages": [{
+        "id": "finite",
+        "kind": "veil-model-check",
+        "config": "gate-overlap-check.json",
+        "timeout_seconds": 120,
+        "primitives": [{"scope": "gate-overlap-scope.json", "ids": ["permit-gate"]}]
+      }]
+    },
+    {
+      "id": "overlap",
+      "stages": [{
+        "id": "record",
+        "kind": "veil-trace",
+        "config": "gate-overlap.json",
+        "timeout_seconds": 120,
+        "primitives": [{"scope": "gate-overlap-scope.json", "ids": ["permit-gate"]}]
+      }]
+    }
+  ],
+  "check_obligations": [
+    {"id": "gate-kind-safety", "kind": "safety", "scenario": "gate-kind", "requirements": ["gate-kind-finite"]},
+    {"id": "gate-kind-deadlock", "kind": "deadlock", "scenario": "gate-kind", "requirements": ["gate-kind-finite"]}
+  ],
+  "obligations": [{
+    "id": "gate-inspection",
+    "claim": "The synthetic gate source follows the imported admission-gate kind.",
+    "inputs": ["PermitGate.cs", "GateClient.cs", "GateOverlap.lean", "overlap-primitive.json"],
+    "assumptions": ["Each successful admission is eventually released by its worker."]
+  }]
+}
