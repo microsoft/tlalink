@@ -56,6 +56,21 @@ For each important claim:
 
 Never weaken a property, hide an action or invent causality to make a stage pass.
 
+### Reduce state only through a justified abstraction
+
+1. Measure the detailed baseline: reachable states, edges, artifact size and bounds.
+2. Define `alpha : DetailedState → ReducedState` and an action mapping.
+3. Prove initial-state correspondence, forward simulation and safety-property
+   preservation. Prove backward simulation only when claiming equivalence.
+4. Keep fairness/liveness mapping separate unless explicitly proved.
+5. Rerun a named broken control and representative causal trace on the reduced model.
+
+Removing a functionally redundant field may reduce storage without reducing
+reachable states. Aggregating symmetric identities into counts can reduce states.
+An inductive theorem can replace enumeration for its property, but does not
+automatically prove the reduced model equivalent to the detailed model. Record
+state counts and theorem/review boundaries separately.
+
 ## 4. Use one project workflow
 
 Declare explicit compiler context, scenarios, stage dependencies, requirements,
