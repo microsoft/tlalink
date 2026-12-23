@@ -22,6 +22,7 @@ internal static class PrimitiveStateMapping
         ["latch"] = [("status", "string")],
         ["once"] = [("status", "string")],
         ["admission-gate"] = [("count", "int"), ("closed", "bool"), ("signaled", "bool")],
+        ["rundown-gate"] = [("active", "int"), ("closed", "bool"), ("signaled", "bool"), ("failed", "bool")],
         ["counting-resource"] = [("available", "int"), ("waiting", "int"), ("granted", "int"), ("closed", "bool")],
         ["channel"] = [("items", "int"), ("completion", "string"), ("waiting", "bool")],
         ["cancellation-source"] = [("requested", "bool"), ("disposed", "bool")]

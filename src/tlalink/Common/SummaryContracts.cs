@@ -59,7 +59,10 @@ public sealed record AcceptanceSummary(string Project, string Scenario, string E
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, int>? Omitted { get; init; }
     public List<string> ChangedReviewInputs { get; init; } = [];
+    [JsonIgnore]
     public WorkflowPolicyReassessment? PolicyReassessment { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PolicyReassessmentStatus { get; init; }
     public List<WorkflowNextStep> NextSteps { get; init; } = [];
     public List<StageAssumptions> Assumptions { get; init; } = [];
 }

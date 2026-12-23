@@ -19,13 +19,13 @@ public static class Program
         }
         string root = FilePaths.Full(args.FirstOrDefault() ?? Path.Combine(AppContext.BaseDirectory, @"..\..\..\..\.."));
         string[] testArguments = args.Skip(1).ToArray();
-        string[] selections = ["--core", "--trace", "--apalache", "--p", "--diagnostics", "--integrated", "--workflow", "--evidence", "--primitives", "--symbols", "--links", "--frontend", "--veil", "--veil-trace", "--veil-scale"];
+        string[] selections = ["--core", "--trace", "--apalache", "--p", "--diagnostics", "--integrated", "--workflow", "--evidence", "--primitives", "--symbols", "--links", "--frontend", "--veil", "--veil-kinds", "--veil-trace", "--veil-scale"];
         if (testArguments.Length > 2 ||
             testArguments.Count(a => a.StartsWith("--", StringComparison.Ordinal)) > 1 ||
             testArguments.Count(a => !a.StartsWith("--", StringComparison.Ordinal)) > 1 ||
             testArguments.Any(a => a.StartsWith("--", StringComparison.Ordinal) && !selections.Contains(a)))
         {
-            Console.Error.WriteLine("Usage: TlaLink.Tests [root [report.json] [--core|--trace|--apalache|--p|--diagnostics|--integrated|--workflow|--evidence|--primitives|--symbols|--links|--frontend|--veil|--veil-trace|--veil-scale]]");
+            Console.Error.WriteLine("Usage: TlaLink.Tests [root [report.json] [--core|--trace|--apalache|--p|--diagnostics|--integrated|--workflow|--evidence|--primitives|--symbols|--links|--frontend|--veil|--veil-kinds|--veil-trace|--veil-scale]]");
             return 2;
         }
         string? selection = testArguments.SingleOrDefault(a => a.StartsWith("--", StringComparison.Ordinal));
@@ -138,6 +138,11 @@ public static class Program
                     PrimitiveManifestTests.RegisterRegion(Test, root, directory);
                 });
                 Suite("primitive-kinds-native", directory => PrimitiveKindTests.RegisterNative(Test, root, directory));
+                return Finish();
+            }
+            if (selection == "--veil-kinds")
+            {
+                Suite("veil-kinds-native", directory => VeilKindTests.RegisterNative(Test, root, directory));
                 return Finish();
             }
             if (selection == "--evidence")

@@ -92,7 +92,9 @@ public static class Program
             }
             CSharpScope source = CSharpScope.Parse(Files.Discover(options.Many("source"), ".cs"),
                 options.Many("reference"), options.Has("define") ? options.Many("define") : null,
-                languageVersion: options.Get("language-version", CSharpLanguages.Default));
+                languageVersion: options.Get("language-version", CSharpLanguages.Default),
+                assemblyName: options.Command == "instrument" ? options.Optional("assembly-name") : null,
+                publicKey: options.Command == "instrument" ? options.Optional("public-key") : null);
             source.ApplyCorrespondence(correspondence!);
             source.SelectedTargets = new(StringComparer.Ordinal) { alias! };
             PrimitiveStateCapture? capture = options.Command == "instrument"
@@ -100,6 +102,16 @@ public static class Program
             models.BindSources(source, correspondence!, alias);
             Packet packet = Review.Build(options.Command, source, models.Bindings, models.Diagnostics, models.Fingerprints,
                 options.Command == "review" ? options.Required("step") : null, models.Inventory);
+            if (options.Command == "instrument" && options.Optional("assembly-name") is string assemblyName)
+            {
+                ProjectInputs.RequireAssemblyName(assemblyName);
+                packet.Fingerprints["compiler:assembly_name"] = assemblyName;
+            }
+            if (options.Command == "instrument" && options.Optional("public-key") is string publicKey)
+            {
+                ProjectInputs.RequirePublicKey(options.Optional("assembly-name"), publicKey);
+                packet.Fingerprints["compiler:public_key"] = publicKey.ToLowerInvariant();
+            }
             if (options.Optional("baseline") is string baseline) Baseline(baseline, packet);
             if (options.Optional("snapshot") is string snapshot) Files.WriteNew(snapshot, packet);
             if (options.Command == "instrument")

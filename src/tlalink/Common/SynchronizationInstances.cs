@@ -58,7 +58,7 @@ public static partial class SynchronizationRegion
 
         // Kinds whose wait signal follows the state change in the implementation but shares its step in the kind. Other kinds'
         // waits complete with their state change (a latch is its task), so a completion read is an exact state query.
-        private static readonly string[] MergedSignalKinds = ["admission-gate"];
+        private static readonly string[] MergedSignalKinds = ["admission-gate", "rundown-gate"];
 
         private static readonly string[] CompletionProperties = ["IsCompleted", "IsCompletedSuccessfully", "IsFaulted", "IsCanceled", "Status"];
 

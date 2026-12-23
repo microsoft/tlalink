@@ -2,6 +2,9 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $arguments = @($args)
+if ($arguments.Count -gt 0 -and $arguments -notcontains '--format') {
+    $arguments += @('--format', 'summary')
+}
 $project = Join-Path $PSScriptRoot 'src\tlalink\TlaLink.csproj'
 . (Join-Path $PSScriptRoot 'scripts\DotNet-Toolchain.ps1')
 $provision = Test-TlaLinkAutoProvision

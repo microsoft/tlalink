@@ -1,0 +1,110 @@
+---
+name: tlalink-run-proof-campaign
+description: 'Design and run a repeatable TlaLink campaign for a concrete C# safety, deadlock or progress risk, including controls, causal traces, reassessment and evidence reporting.'
+---
+
+# Run a proof campaign
+
+Use this for end-to-end proof work. For individual operations use:
+
+- [source navigation](../tlalink-source-navigation/SKILL.md)
+- [correspondence inspection](../tlalink-inspect-correspondence/SKILL.md)
+- [link maintenance](../tlalink-maintain-links/SKILL.md)
+
+The authoritative contracts remain [project workflow](../../../REFERENCE.md#project-workflow),
+[checker selection](../../../REFERENCE.md#choosing-tools-and-checkers) and
+[agent safeguards](../../../AGENTS.md).
+
+## 1. Define one risk
+
+State:
+
+- one observable failure: corruption, lost failure, early cleanup, deadlock,
+  unbounded wait or protocol-order violation;
+- the selected C# scope and environment/interface boundary;
+- separate safety, deadlock and progress obligations;
+- required scheduler, peer, callback and external-I/O fairness.
+
+Do not inspect below a declared boundary and then assume stronger behavior.
+
+## 2. Select the smallest checker
+
+| Need | Typical stage |
+|---|---|
+| Inductive invariant | `veil-inductive`, Dafny or supported invariant induction |
+| Lifecycle/interleaving defect | `veil-model-check`, TLC or P |
+| Finite deadlock freedom | `veil-model-check`, TLC or exhaustive P |
+| Conditional eventual progress | `veil-temporal-proof` or another explicitly fair temporal checker |
+| One C# execution has a model witness | `veil-trace` or TLC `trace` |
+
+Finite exploration is not induction. A finite trace is not liveness or general
+refinement.
+
+## 3. Author evidence and a control
+
+For each important claim:
+
+1. Preserve distinct source phases such as admission, publication, callback,
+   settlement, owner removal, join and completion.
+2. Add schema-4 model-owned selectors using IDs returned by `symbols`.
+3. Add a named broken-model control and require its exact diagnostic.
+4. Give finite model checks exactly one termination clause. Use
+   `termination false` when every stuck state is a deadlock.
+5. Add only justified support invariants. A missing action/property preservation
+   obligation means the property is not inductive as authored.
+6. Keep human correspondence reviews pending.
+
+Never weaken a property, hide an action or invent causality to make a stage pass.
+
+## 4. Use one project workflow
+
+Declare explicit compiler context, scenarios, stage dependencies, requirements,
+config hashes, check obligations and review obligations. Keep generated runs in
+new ignored output directories.
+
+```powershell
+.\TlaLink.ps1 doctor --project <project> --scenario <scenario>
+.\TlaLink.ps1 plan --project <project> --scenario <scenario>
+.\TlaLink.ps1 run --project <project> --scenario <scenario> --output <new-run>
+.\TlaLink.ps1 accept --project <project> --run <new-run>
+```
+
+The launcher defaults to bounded summary output. Read its outcome, diagnostic,
+evidence path and next action first. Use `--format json` or native logs only
+when the summary omits a fact needed for the next decision.
+
+`run` treats an expected rejection control as completed. Only `accept` evaluates
+requirements and reviews.
+
+## 5. Add a causal trace when useful
+
+- Use a deterministic host that calls the real implementation.
+- Build product binaries through the consumer's supported build.
+- Put generated standalone capture output outside managed product build trees.
+- Record task/queue/handoff causes that instrumentation cannot infer.
+- Require a complete trace, execution receipt, model witness and archived read.
+
+For an authorized strong-named `InternalsVisibleTo` seam:
+
+```json
+{
+  "assembly_name": "Synthetic.FriendCapture",
+  "public_key": "<hexadecimal strong-name public key>"
+}
+```
+
+TlaLink applies and verifies this public identity in Roslyn, the delay-signed
+capture and archived evidence. Never request or embed a private key.
+
+## 6. Handle and report results
+
+- Exit `0`: pass or requested witness.
+- Exit `1`: completed rejection or unsatisfied acceptance.
+- Exit `2`: incomplete input, tool, execution or evidence.
+
+If a concise diagnostic still requires unrelated log reconstruction, improve
+TlaLink with a focused public regression instead of adding a consumer workaround.
+
+Report the risk/boundary, native outcome and bounds, control result, C# replay
+result, archive currentness, acceptance/reviews, assumptions and remaining
+uncaptured behavior. Do not collapse them into a generic “verified” claim.

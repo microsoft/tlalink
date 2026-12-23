@@ -116,12 +116,30 @@ internal static class VeilBackend
         if (run.ExitCode != 0 || !File.Exists(output))
         {
             string log = Path.Combine(work, mode + ".log");
-            string? detail = File.ReadLines(log).FirstOrDefault(line =>
+            List<string> lines = File.ReadLines(log).ToList();
+            string? detail = lines.FirstOrDefault(line =>
                 line.Contains(": error", StringComparison.Ordinal) || line.StartsWith("error:", StringComparison.Ordinal));
+            detail = FailureDetail(mode, lines, detail);
             throw new InputException(ErrorCode.WorkflowStageFailed,
                 $"Veil {mode} incomplete{(detail == null ? "" : ": " + detail.Trim())}; see {log}");
         }
         return ProjectInputs.Read<VeilNative>(output);
+    }
+
+    internal static string? FailureDetail(string mode, IReadOnlyList<string> lines, string? detail)
+    {
+        if (mode != "inductive") return detail;
+        string? generation = lines.FirstOrDefault(line =>
+            line.Contains("Failed to build counterexample", StringComparison.Ordinal));
+        if (generation != null)
+            return "Native Veil theorem generation failed before preservation obligations were emitted; " +
+                "a later missing-theorem diagnostic is secondary. Native detail: " + generation.Trim();
+        if (detail?.Contains("lean.unknownIdentifier", StringComparison.Ordinal) == true &&
+            detail.Contains("Unknown constant", StringComparison.Ordinal))
+            return "Veil did not generate a selected action/property preservation obligation. " +
+                "The property is not inductive for that action as authored; strengthen a valid support invariant " +
+                "or correct the transition. Native detail: " + detail.Trim();
+        return detail;
     }
 
     internal static NativeLinkIndex Index(string model, string work, int timeout, Dictionary<string, string> pins) =>
@@ -222,14 +240,32 @@ internal static class VeilBackend
     {
         var declarations = native.Declarations;
         VeilChecks.Validate(a);
-        if (native.Module != a.Module || declarations.Count(d => d.Kind == "initializer") != 1 ||
-            !declarations.Any(d => d.Kind == "action") ||
-            declarations.Any(d => d.Kind is "trusted" or "other" or "assumption" or "state_constraint") ||
-            a.Mode == "model-check" && declarations.Count(d => d.Kind == "termination") != 1 ||
-            (a.Temporal ? declarations.Count(d => d.Kind == "temporal" && d.Name == a.Properties.Single()) != 1 :
-                !declarations.Where(d => d.Kind == "safety").Select(d => d.Name).Order(StringComparer.Ordinal)
-                .SequenceEqual(a.Properties.Order(StringComparer.Ordinal))))
-            throw Invalid("Veil module, safety selection or unsupported trusted/unchecked clause.");
+        if (native.Module != a.Module)
+            throw Invalid($"Veil module is '{native.Module}', but the config selects '{a.Module}'.");
+        if (declarations.Count(d => d.Kind == "initializer") != 1)
+            throw Invalid("Veil analysis requires exactly one generated initializer.");
+        if (!declarations.Any(d => d.Kind == "action"))
+            throw Invalid("Veil analysis requires at least one action.");
+        List<string> unsupported = declarations.Where(d => d.Kind is "trusted" or "other" or "assumption" or "state_constraint")
+            .Select(d => $"{d.Kind}:{d.Name}").ToList();
+        if (unsupported.Count > 0)
+            throw Invalid("Veil analysis rejects trusted, unchecked, assumption or state-constraint declarations: " +
+                string.Join(", ", unsupported));
+        if (a.Mode == "model-check" && declarations.Count(d => d.Kind == "termination") != 1)
+            throw Invalid("Veil model-check requires exactly one explicit termination clause; use 'termination false' when every stuck state is a deadlock.");
+        if (a.Temporal)
+        {
+            if (declarations.Count(d => d.Kind == "temporal" && d.Name == a.Properties.Single()) != 1)
+                throw Invalid("Veil temporal config must select exactly one declared temporal property.");
+        }
+        else
+        {
+            List<string> declared = declarations.Where(d => d.Kind == "safety").Select(d => d.Name)
+                .Order(StringComparer.Ordinal).ToList();
+            if (!declared.SequenceEqual(a.Properties.Order(StringComparer.Ordinal)))
+                throw Invalid("Veil safety selection must exactly match declared safety properties. Declared: " +
+                    string.Join(", ", declared) + "; selected: " + string.Join(", ", a.Properties.Order(StringComparer.Ordinal)));
+        }
         if (a.Search)
         {
             if (native.Proofs.Count != 0) throw Invalid("Unexpected proofs on a finite search.");

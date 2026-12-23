@@ -77,9 +77,11 @@ internal static class VeilTraceBackend
 
     private static (List<ModelBinding> Models, List<Issue> Issues, CSharpScope Source) Bind(
         VeilTraceAnalysis config, CorrespondenceConfiguration scope, NativeLinkIndex links,
-        Dictionary<string, string> pins, IEnumerable<string> references, IEnumerable<string>? defines, string language)
+        Dictionary<string, string> pins, IEnumerable<string> references, IEnumerable<string>? defines, string language,
+        string? assemblyName, string? publicKey)
     {
-        CSharpScope source = CSharpScope.Parse(config.Sources, references, defines, languageVersion: language);
+        CSharpScope source = CSharpScope.Parse(config.Sources, references, defines,
+            languageVersion: language, assemblyName: assemblyName, publicKey: publicKey);
         source.RequireCompilable();
         List<Issue> issues = [];
         List<string> required = CorrespondenceInputs.Target(scope, config.Target, "veil").RequiredBindings!;
@@ -134,7 +136,7 @@ internal static class VeilTraceBackend
     private static List<VeilViewMapping> PrepareViews(
         VeilTraceAnalysis config, CorrespondenceConfiguration scope, string model, string work,
         Dictionary<string, string> pins, int timeout, IEnumerable<string> references,
-        IEnumerable<string>? defines, string language)
+        IEnumerable<string>? defines, string language, string? assemblyName, string? publicKey)
     {
         List<string> declared = scope.Synchronization?.Primitives ?? [];
         if (declared.Count == 0) return [];
@@ -146,7 +148,8 @@ internal static class VeilTraceBackend
         NativeLinkIndex native = VeilBackend.Index(model, work, timeout, pins);
         List<VeilPrimitiveInstance> instances = VeilPrimitiveInstances.Parse(model,
             Files.ReadPinned(model, pins), native.Spans);
-        CSharpScope source = CSharpScope.Parse(config.Sources, references, defines, languageVersion: language);
+        CSharpScope source = CSharpScope.Parse(config.Sources, references, defines,
+            languageVersion: language, assemblyName: assemblyName, publicKey: publicKey);
         source.RequireCompilable();
         PrimitiveStateCapture? capture = PrimitiveStateCapture.LoadVeil(config.Scope, scope, instances, source);
         foreach (var pin in source.Fingerprints) Files.Pin(pins, pin.Key, pin.Value);
@@ -314,7 +317,8 @@ internal static class VeilTraceBackend
             List<VeilViewMapping> instrumentViews = PrepareViews(config, scope, model, Path.Combine(output, "preflight"),
                 pins, options.Timeout, options.Many("reference"),
                 options.Has("define") ? options.Many("define") : null,
-                options.Get("language-version", CSharpLanguages.Default));
+                options.Get("language-version", CSharpLanguages.Default),
+                options.Optional("assembly-name"), options.Optional("public-key"));
             var native = VeilBackend.ExportGraph(model, Path.Combine(output, "native"), options.Timeout,
                 pins, config.Parameters, config.StateLimit, Projection(instrumentViews),
                 scope.Synchronization?.Primitives is { Count: > 0 } || target.Inputs.Count > 1 ? config.Scope : null);
@@ -325,12 +329,23 @@ internal static class VeilTraceBackend
             _ = Hidden(target, native.Native, links);
             var (models, bindingIssues, source) = Bind(config, scope, links, pins, options.Many("reference"),
                 options.Has("define") ? options.Many("define") : null,
-                options.Get("language-version", CSharpLanguages.Default));
+                options.Get("language-version", CSharpLanguages.Default),
+                options.Optional("assembly-name"), options.Optional("public-key"));
             List<VeilPrimitiveInstance> instances = VeilPrimitiveInstances.Parse(model,
                 Files.ReadPinned(model, pins), links.Spans);
             PrimitiveStateCapture? capture = PrimitiveStateCapture.LoadVeil(config.Scope, scope,
                 instances, source);
             foreach (var pin in capture?.Pins ?? []) Files.Pin(pins, pin.Key, pin.Value);
+            if (options.Optional("assembly-name") is string assemblyName)
+            {
+                ProjectInputs.RequireAssemblyName(assemblyName);
+                pins["compiler:assembly_name"] = assemblyName;
+            }
+            if (options.Optional("public-key") is string publicKey)
+            {
+                ProjectInputs.RequirePublicKey(options.Optional("assembly-name"), publicKey);
+                pins["compiler:public_key"] = publicKey.ToLowerInvariant();
+            }
             Packet packet = Review.Build("instrument-veil", source, models, bindingIssues, pins, inventory: links.Spans.Select(s => s.Endpoint));
             InstrumentManifest manifest = Instrumentation.Generate(source, models, packet,
                 Path.Combine(output, "generated"), capture, nativeArgumentsOnly: true);
@@ -351,7 +366,8 @@ internal static class VeilTraceBackend
         List<VeilViewMapping> views = PrepareViews(config, scope, model, Path.Combine(output, "preflight"),
             pins, options.Timeout, options.Many("reference"),
             options.Has("define") ? options.Many("define") : null,
-            options.Get("language-version", CSharpLanguages.Default));
+            options.Get("language-version", CSharpLanguages.Default),
+            options.Optional("assembly-name"), options.Optional("public-key"));
         RequireSnapshots(bindings, views);
         var extracted = VeilBackend.ExportGraph(model, output, options.Timeout, pins, config.Parameters,
             config.StateLimit, Projection(views),
@@ -367,7 +383,8 @@ internal static class VeilTraceBackend
         HashSet<string> hiddenActions = Hidden(target, extracted.Native, indexed);
         var (matched, issues, _) = Bind(config, scope, indexed, pins, options.Many("reference"),
             options.Has("define") ? options.Many("define") : null,
-            options.Get("language-version", CSharpLanguages.Default));
+            options.Get("language-version", CSharpLanguages.Default),
+            options.Optional("assembly-name"), options.Optional("public-key"));
         if (issues.Any(i => i.Severity == "error") ||
             bindings.Events.Any(e => e.Model != config.Target || !matched.Any(m =>
                 m.Tag.Kind == "step" && m.Tag.Identity == e.Step && m.Endpoint.Name == e.Operator &&

@@ -32,6 +32,7 @@ public static class Execution
         Dictionary<string, string> inputs = observed.CompileInputs, references = observed.References;
         Dictionary<string, string> context = observed.CompilerContext;
         CheckContext(manifest, context);
+        CheckIdentity(manifest, observed.Binary);
         foreach (var generated in manifest.GeneratedFiles)
             if (!inputs.TryGetValue(generated.Key, out string? hash) || hash != generated.Value)
                 throw new InputException(ErrorCode.InvalidExecution, "Generated input was not compiled exactly: " + generated.Key);
@@ -65,6 +66,7 @@ public static class Execution
             throw new InputException(ErrorCode.InvalidExecution, "Receipt does not bind this manifest and trace.");
         InstrumentManifest instrument = Instrumentation.ReadManifest(manifest);
         CheckContext(instrument, receipt.CompilerContext);
+        CheckIdentity(instrument, receipt.Binary);
         foreach (var generated in instrument.GeneratedFiles)
             if (!receipt.CompileInputs.TryGetValue(generated.Key, out string? value) || value != generated.Value)
                 throw new InputException(ErrorCode.InvalidExecution, "Receipt is missing exact generated compile input.");
@@ -84,8 +86,23 @@ public static class Execution
         string Normalize(string value) => string.Join(",", value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct().Order(StringComparer.Ordinal));
         if (context.GetValueOrDefault("TargetFramework") != "net10.0" || context.GetValueOrDefault("LangVersion") is not ("14" or "14.0") ||
             context.GetValueOrDefault("Nullable") != "enable" ||
+            manifest.Fingerprints.TryGetValue("compiler:assembly_name", out string? assemblyName) &&
+                context.GetValueOrDefault("AssemblyName") != assemblyName ||
             Normalize(context.GetValueOrDefault("Defines", "")) != Normalize(manifest.Fingerprints.GetValueOrDefault("compiler:defines", "")))
-            throw new InputException(ErrorCode.InvalidExecution, "Actual target/language/nullable/defines differ from the explicit Roslyn context: " + JsonSerializer.Serialize(context, Files.Json));
+            throw new InputException(ErrorCode.InvalidExecution, "Actual target/language/nullable/defines/assembly identity differ from the explicit Roslyn context: " + JsonSerializer.Serialize(context, Files.Json));
+    }
+
+    private static void CheckIdentity(InstrumentManifest manifest, string binary)
+    {
+        if (!manifest.Fingerprints.TryGetValue("compiler:public_key", out string? expected))
+        {
+            return;
+        }
+
+        byte[] actual = System.Reflection.AssemblyName.GetAssemblyName(binary).GetPublicKey() ?? [];
+        if (!Convert.ToHexString(actual).Equals(expected, StringComparison.OrdinalIgnoreCase))
+            throw new InputException(ErrorCode.InvalidExecution,
+                "The captured entry binary strong-name public key differs from the explicit compiler context.");
     }
 
     private static void Check(Dictionary<string, string> hashes) => ObservedExecution.Check(hashes);

@@ -6,12 +6,13 @@ namespace TlaLink;
 public sealed record ToolPin(string Path, string Sha256);
 public sealed record ProjectTools(ToolPin? Dafny = null, ToolPin? Jar = null, ToolPin? P = null, ToolPin? Apalache = null);
 public sealed record CompilerProfile(string TargetFramework, string LanguageVersion, string Nullable,
-    bool Checked, bool AllowUnsafe, List<string>? Defines, List<string> References)
+    bool Checked, bool AllowUnsafe, List<string>? Defines, List<string> References,
+    string? AssemblyName = null, string? PublicKey = null)
 {
     [JsonConstructor]
     public CompilerProfile(string targetFramework, string languageVersion, string nullable,
         bool @checked, bool allowUnsafe, List<string> references)
-        : this(targetFramework, languageVersion, nullable, @checked, allowUnsafe, null, references) { }
+        : this(targetFramework, languageVersion, nullable, @checked, allowUnsafe, null, references, null, null) { }
 }
 public sealed record AnalysisStage(string Id, string Kind, List<string> DependsOn, int TimeoutSeconds,
     string? Bindings = null, List<string>? Sources = null, List<string>? Models = null,
@@ -90,6 +91,22 @@ public static class ProjectInputs
 
     public static string Resolve(string project, string path) => FilePaths.Full(path, Path.GetDirectoryName(project)!);
 
+    internal static void RequireAssemblyName(string? value)
+    {
+        if (value != null && (string.IsNullOrWhiteSpace(value) ||
+            value.Any(c => !(char.IsLetterOrDigit(c) || c is '.' or '_' or '-'))))
+            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                "assembly_name must be a nonempty simple assembly identity using letters, digits, dot, underscore or hyphen.");
+    }
+
+    internal static void RequirePublicKey(string? assemblyName, string? value)
+    {
+        if (value != null && (assemblyName == null || value.Length < 32 || (value.Length & 1) != 0 ||
+            value.Any(c => !char.IsAsciiHexDigit(c))))
+            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                "public_key requires assembly_name and an even-length hexadecimal strong-name public key.");
+    }
+
     private static void VeilPrimitiveUses(string projectPath, AnalysisStage stage, string scopePath)
     {
         CorrespondenceConfiguration scope = CorrespondenceInputs.Load(scopePath, new(FilePaths.Comparer));
@@ -110,6 +127,8 @@ public static class ProjectInputs
             throw new InputException(ErrorCode.InvalidWorkflowInput, "Expected the current analysis-project schema.");
         Id(project.Id);
         CompilerProfile compiler = project.Compiler;
+        RequireAssemblyName(compiler.AssemblyName);
+        RequirePublicKey(compiler.AssemblyName, compiler.PublicKey);
         if (compiler.TargetFramework != "net10.0" || !CSharpLanguages.Supported(compiler.LanguageVersion) ||
             compiler.Nullable != "enable" || compiler.Checked || !compiler.AllowUnsafe || compiler.Defines is { Count: 0 })
             throw new InputException(ErrorCode.WorkflowPrerequisiteMissing, "Supported compiler profile is net10.0, C# 8 or 14, nullable enable, unchecked, unsafe enabled.");

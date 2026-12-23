@@ -44,6 +44,7 @@ format. [REFERENCE.md](REFERENCE.md) remains authoritative for command contracts
 | [tlalink-source-navigation](.github/skills/tlalink-source-navigation/SKILL.md) | Finding Roslyn IDs, inspecting C# members or following references/callers/callees with explicit compiler context |
 | [tlalink-inspect-correspondence](.github/skills/tlalink-inspect-correspondence/SKILL.md) | Reading model/C# pairs, selecting useful context/captures/calls, or filtering/paging inspection output without edits |
 | [tlalink-maintain-links](.github/skills/tlalink-maintain-links/SKILL.md) | Creating, updating, checking, removing or explicitly migrating model-owned connections |
+| [tlalink-run-proof-campaign](.github/skills/tlalink-run-proof-campaign/SKILL.md) | Designing and running a repeatable safety/deadlock/progress campaign with controls, causal traces, evidence reassessment and explicit review boundaries |
 
 Skill examples are independently synthetic public material. Private package
 recipes and generated reports stay in their ignored package; do not copy them

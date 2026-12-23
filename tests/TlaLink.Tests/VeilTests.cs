@@ -79,6 +79,26 @@ internal static class VeilTests
             {
             }
         });
+        test("Veil inductive diagnostics preserve native theorem-generation failures", () =>
+        {
+            string detail = VeilBackend.FailureDetail("inductive", [
+                "Failed to build counterexample; exception: application type mismatch",
+                "Model.lean:10:0: error(lean.unknownIdentifier): Unknown constant `Demo.initializer_safe`"
+            ], "Model.lean:10:0: error(lean.unknownIdentifier): Unknown constant `Demo.initializer_safe`")!;
+            CoreTests.True(detail.Contains("theorem generation failed", StringComparison.Ordinal));
+            CoreTests.True(detail.Contains("missing-theorem diagnostic is secondary", StringComparison.Ordinal));
+            CoreTests.True(!detail.Contains("property is not inductive", StringComparison.Ordinal));
+        });
+        test("Veil model-check reports a missing termination clause directly", () =>
+        {
+            File.Copy(Path.Combine(examples, "Lamp.cs"), Local("Lamp.cs"), true);
+            string model = File.ReadAllText(Path.Combine(examples, "Lamp.lean"))
+                .Replace("termination [full] level = 3\n", "", StringComparison.Ordinal);
+            File.WriteAllText(Local("Lamp.lean"), model);
+            string incomplete = Prove("lamp-check", "missing-termination", 2);
+            CoreTests.Equal(true, incomplete.Contains(
+                "model-check requires exactly one explicit termination clause", StringComparison.Ordinal));
+        });
         test("Veil gate links exclude accounting and prove three critical sections", () =>
         {
             string pairs = Run(0, ["links", "inspect", .. Links("gate"), "--section", "source",
@@ -132,6 +152,7 @@ internal static class VeilTests
             Run(0, ["links", "check", .. Links("lamp")]);
             string incomplete = Prove("lamp", "false-model", 2);
             CoreTests.Equal(true, incomplete.Contains("raiseLevel_bounded", StringComparison.Ordinal));
+            CoreTests.Equal(true, incomplete.Contains("property is not inductive", StringComparison.Ordinal));
             CoreTests.Equal(true, File.ReadAllText(Local(Path.Combine("false-model", "inductive.log"))).Contains("raiseLevel_bounded"));
         });
     }

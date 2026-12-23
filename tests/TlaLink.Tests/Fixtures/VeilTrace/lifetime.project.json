@@ -10,6 +10,7 @@
     "nullable": "enable",
     "checked": false,
     "allow_unsafe": true,
+    "assembly_name": "TlaLink.VeilTrace.LifetimeCapture",
     "references": []
   },
   "requirements": "lifetime-requirements.json",
