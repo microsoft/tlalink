@@ -258,6 +258,17 @@ internal static class VeilPrimitiveTests
                 """);
             LeanVerificationResult rejected = LeanVerification.Run(config, Path.Combine(directory, "rejected"), 120);
             CoreTests.Equal("incomplete", rejected.Status);
+            File.WriteAllText(Path.Combine(directory, "Proof.lean"), """
+                module
+                public import Veil
+                namespace Proof
+                axiom untrusted : True
+                theorem answer : True := untrusted
+                end Proof
+                """);
+            LeanVerificationResult axiom = LeanVerification.Run(config, Path.Combine(directory, "axiom"), 120);
+            CoreTests.Equal("rejected", axiom.Status);
+            CoreTests.True(axiom.Diagnostics.Any(diagnostic => diagnostic.Is(ErrorCode.LeanUnexpectedAxiom)));
         });
 
         test("Veil primitive index rejects untrusted imported kind definitions", () =>

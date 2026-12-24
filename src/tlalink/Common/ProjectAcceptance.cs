@@ -106,10 +106,12 @@ public static class ProjectAcceptance
             !run.Stages.Select(s => s.Id).Order().SequenceEqual(scenario.Stages.Select(s => s.Id).Order()))
             Error(ErrorCode.WorkflowExecutionIncomplete, "The run does not contain exactly the declared stages.");
         if (run.Fingerprints.Count == 0 || run.Artifacts.Count == 0) Error(ErrorCode.WorkflowProvenanceInconsistent, "Missing run provenance.");
-        if (run.Fingerprints.ContainsKey("tool:tlalink-sha256") &&
-            run.Fingerprints.GetValueOrDefault("tool:execution-semantics") != Program.ExecutionSemantics)
-            Error(ErrorCode.WorkflowEvidenceStale,
-                "Run execution semantics differ from this TlaLink version; collect fresh evidence.");
+        if (run.Fingerprints.ContainsKey("tool:tlalink-sha256"))
+            foreach (AnalysisStage stage in scenario.Stages)
+                if (run.Fingerprints.GetValueOrDefault(ExecutionSemantics.Key(stage.Kind)) !=
+                    ExecutionSemantics.Version(stage.Kind))
+                    Error(ErrorCode.WorkflowEvidenceStale,
+                        "Run execution semantics differ for " + stage.Kind + "; collect fresh evidence.");
         foreach (var pin in run.Fingerprints.Where(p => FilePaths.IsAbsolute(p.Key)))
         {
             string archived = SafePath(directory, Path.Combine("inputs", pin.Value));

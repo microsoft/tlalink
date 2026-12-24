@@ -183,6 +183,7 @@ public static partial class ProjectWorkflow
         foreach (var entry in scenarios.SelectMany(s => s.Stages.Select(stage => (Scenario: s.Id, Stage: stage))))
         {
             AnalysisStage stage = entry.Stage;
+            pins[ExecutionSemantics.Key(stage.Kind)] = ExecutionSemantics.Version(stage.Kind);
             if (VeilChecks.IsStage(stage.Kind))
             {
                 VeilBackend.Load(ProjectInputs.Resolve(path, stage.Config!), pins);

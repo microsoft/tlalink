@@ -7,8 +7,6 @@ namespace TlaLink;
 
 public static class Program
 {
-    public const string ExecutionSemantics = "1";
-
     public static int Main(string[] args)
     {
         CliOptions? options = null;
@@ -138,7 +136,6 @@ public static class Program
     {
         string assembly = typeof(Program).Assembly.Location;
         pins["tool:tlalink-sha256"] = Files.Hash(assembly);
-        pins["tool:execution-semantics"] = ExecutionSemantics;
         string[] tools = [typeof(Microsoft.CodeAnalysis.Compilation).Assembly.Location,
             typeof(Microsoft.CodeAnalysis.CSharp.CSharpCompilation).Assembly.Location];
         foreach (string tool in tools) Files.Pin(pins, tool, Files.Hash(tool));
