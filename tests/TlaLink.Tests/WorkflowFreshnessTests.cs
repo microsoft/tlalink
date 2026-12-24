@@ -468,6 +468,17 @@ public static class WorkflowFreshnessTests
             Save(f.ProjectPath, f.Project with {
                 Compiler = f.Project.Compiler with { Defines = ["LATER_EXECUTION_CHANGE"] }
             });
+            test("stage-specific execution semantics invalidate only incompatible evidence", () =>
+            {
+                Fixture f = Create(work, "stage-semantics");
+                f.Run.Fingerprints["tool:tlalink-sha256"] = new('a', 64);
+                f.Run.Fingerprints[ExecutionSemantics.Key("inputs")] = "obsolete";
+                Save(Path.Combine(f.RunDirectory, "run.json"), f.Run);
+                var result = f.Evaluate();
+                CoreTests.Equal("stale", result.Report.CurrentApplicability);
+                CoreTests.True(result.Report.Diagnostics.Any(d =>
+                    d.Is(ErrorCode.WorkflowEvidenceStale) && d.Message.Contains("inputs", StringComparison.Ordinal)));
+            });
             var result = f.Evaluate();
             CoreTests.Equal("stale", result.Report.CurrentApplicability);
             CoreTests.True(result.Report.Diagnostics.Any(d => d.Is(ErrorCode.WorkflowEvidenceStale)));

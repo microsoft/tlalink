@@ -61,8 +61,10 @@ public sealed partial class CSharpScope
         Dictionary<string, string> sourcePins = new(FilePaths.Comparer);
         Dictionary<string, string> texts = paths.ToDictionary(p => p, p => Files.ReadPinned(p, sourcePins), FilePaths.Comparer);
         List<SyntaxTree> trees = paths.Select(p => CSharpSyntaxTree.ParseText(SourceText.From(texts[p]), parse, p)).Cast<SyntaxTree>().ToList();
+        string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
         string[] framework = includeFrameworkReferences ? ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")
-            ?? throw new InputException("Cannot establish .NET framework references.")).Split(Path.PathSeparator) : [];
+            ?? throw new InputException("Cannot establish .NET framework references.")).Split(Path.PathSeparator)
+            .Where(path => FilePaths.Comparer.Equals(Path.GetDirectoryName(path), runtime)).ToArray() : [];
         string[] referencePaths = framework.Concat(references ?? []).Select(FilePaths.Full).Distinct(FilePaths.Comparer).ToArray();
         CSharpCompilationOptions compilationOptions = new(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true,
             nullableContextOptions: nullable);
