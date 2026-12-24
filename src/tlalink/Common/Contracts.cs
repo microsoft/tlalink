@@ -167,8 +167,10 @@ public static class Files
         path = FilePaths.Full(path);
         // Output files are new by contract, but their containing directory need not exist yet.
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        // Serializing before creating the file means a value that cannot be written leaves no partial document.
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json);
         using FileStream file = new(path, FileMode.CreateNew, FileAccess.Write);
-        JsonSerializer.Serialize(file, value, Json);
+        file.Write(bytes);
     }
 
     public static Place At(string path, string text, int start, int end)

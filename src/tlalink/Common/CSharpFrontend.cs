@@ -122,9 +122,8 @@ public sealed partial class CSharpScope
         }
         foreach (Diagnostic error in compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error))
         {
-            FileLinePositionSpan place = error.Location.GetLineSpan();
             result.Diagnostics.Add(new(ErrorCode.UnresolvedCompilation, $"Unresolved compilation context: {error.Id}: {error.GetMessage()}",
-                new(place.Path, place.StartLinePosition.Line + 1, place.EndLinePosition.Line + 1, place.StartLinePosition.Character + 1)));
+                SourcePlace(error.Location)));
         }
         result.ValidateDispositionIds();
         return result;
@@ -134,6 +133,17 @@ public sealed partial class CSharpScope
     {
         List<Diagnostic> errors = Compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         if (errors.Count != 0) throw new InputException(ErrorCode.UnresolvedInstrumentation, "Instrumentation requires a resolved compilation: " + string.Join("; ", errors.Take(8)));
+    }
+
+    /// <summary>
+    /// The source span of a compiler diagnostic, or null for diagnostics without a source location
+    /// (for example an unreadable metadata reference).
+    /// </summary>
+    internal static Place? SourcePlace(Location location)
+    {
+        if (!location.IsInSource) return null;
+        FileLinePositionSpan span = location.GetLineSpan();
+        return new(span.Path, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1, span.StartLinePosition.Character + 1);
     }
 
     public static string SymbolId(ISymbol symbol) => symbol.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)

@@ -172,6 +172,19 @@ public static class SynchronizationRegionTests
             File.WriteAllText(Path.Combine(directory, "Connection.cs"), "class Broken {");
             CoreTests.Equal(2, TestCli.Run(["check-synchronization", "--scope", Path.Combine(directory, "scope.json")]).Code);
         });
+        test("check-synchronization reports location-free compiler errors as complete incomplete results", () =>
+        {
+            // A reference that is not metadata yields compiler errors without a source span; the
+            // synchronization result must still serialize with SR200 diagnostics and no file location.
+            string directory = Copy(work, "region-metadata");
+            string reference = Path.Combine(directory, "NotMetadata.dll");
+            File.WriteAllText(reference, "not a PE image");
+            var response = TestCli.Run(["check-synchronization", "--scope", Path.Combine(directory, "scope.json"), "--reference", reference]);
+            CoreTests.Equal(2, response.Code);
+            SynchronizationResult result = (SynchronizationResult)AnalysisDocuments.Parse(response.Json);
+            CoreTests.True(result.Status == "incomplete" && result.Diagnostics.Count > 0 &&
+                result.Diagnostics.All(d => d.Code == "SR200") && result.Diagnostics.Any(d => d.Location == null));
+        });
         test("a synchronization stage runs without a model checker and its receipt is accepted", () =>
         {
             string directory = Copy(work, "region-workflow");

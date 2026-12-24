@@ -190,10 +190,9 @@ public static partial class SynchronizationRegion
             {
                 foreach (Diagnostic error in errors.Take(100))
                 {
-                    FileLinePositionSpan span = error.Location.GetLineSpan();
-                    issues.Add(new(ErrorCode.SynchronizationRegionIncomplete, Path.GetFileName(span.Path) + ":" +
-                        (span.StartLinePosition.Line + 1) + ": " + error.Id + ": " + error.GetMessage(),
-                        new(span.Path, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1, span.StartLinePosition.Character + 1)));
+                    Place? place = CSharpScope.SourcePlace(error.Location);
+                    issues.Add(new(ErrorCode.SynchronizationRegionIncomplete, (place == null ? "" :
+                        Path.GetFileName(place.Path) + ":" + place.Line + ": ") + error.Id + ": " + error.GetMessage(), place));
                 }
                 return Report("incomplete", regionPrimitives, regionEnvironments);
             }

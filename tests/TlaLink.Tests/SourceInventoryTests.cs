@@ -155,6 +155,22 @@ public static class SourceInventoryTests
             CoreTests.Equal(2, TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", path,
                 "--nullable", "guess"]).Code);
         });
+        test("compiler errors without a source location serialize as location-free diagnostics", () =>
+        {
+            // An unreadable metadata reference produces Roslyn errors with no source span; the incomplete
+            // inventory must still be complete JSON that reports those errors without a file location.
+            string path = Path.Combine(directory, "Plain.cs");
+            File.WriteAllText(path, "class Plain {}");
+            string reference = Path.Combine(directory, "NotMetadata.dll");
+            File.WriteAllText(reference, "not a PE image");
+            var response = TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", path, "--reference", reference]);
+            CoreTests.Equal(2, response.Code);
+            using JsonDocument document = JsonDocument.Parse(response.Json);
+            CoreTests.Equal("incomplete", document.RootElement.GetProperty("status").GetString());
+            JsonElement[] unresolved = [.. document.RootElement.GetProperty("diagnostics").EnumerateArray()
+                .Where(d => d.GetProperty("code").GetString() == "TL202")];
+            CoreTests.True(unresolved.Length > 0 && unresolved.All(d => d.GetProperty("location").ValueKind == JsonValueKind.Null));
+        });
         test("review-only invocation links identify callbacks without inheriting their creation lock", () =>
         {
             string path = Path.Combine(directory, "Callbacks.cs");

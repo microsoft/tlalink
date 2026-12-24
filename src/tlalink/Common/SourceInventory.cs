@@ -140,12 +140,7 @@ public static class SourceInventory
         List<Issue> diagnostics = [.. scope.Diagnostics];
         List<SourceMember> members = [];
         foreach (Diagnostic error in scope.Compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error))
-        {
-            FileLinePositionSpan location = error.Location.GetLineSpan();
-            diagnostics.Add(new(ErrorCode.UnresolvedCompilation.Id(), "error", error.ToString(),
-                error.Location.IsInSource ? new(location.Path, location.StartLinePosition.Line + 1,
-                    location.EndLinePosition.Line + 1, location.StartLinePosition.Character + 1) : null));
-        }
+            diagnostics.Add(new(ErrorCode.UnresolvedCompilation.Id(), "error", error.ToString(), CSharpScope.SourcePlace(error.Location)));
         foreach (SyntaxTree tree in scope.Compilation.SyntaxTrees)
         {
             SemanticModel semantics = scope.Compilation.GetSemanticModel(tree);
