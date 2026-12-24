@@ -250,7 +250,8 @@ public static class Primitives
         if (paths.Any(p => !File.Exists(p)))
             throw Invalid("Primitive sources must be existing, explicitly listed C# files: " + item.Primitive.Id);
         return CSharpScope.Parse(paths, project.Compiler.References.Select(p => ProjectInputs.Resolve(projectPath, p)),
-            project.Compiler.Defines, languageVersion: project.Compiler.LanguageVersion, annotations: false);
+            project.Compiler.Defines, includeFrameworkReferences: project.Compiler.IncludeFrameworkReferences,
+            languageVersion: project.Compiler.LanguageVersion, annotations: false);
     }
 
     internal static List<PrimitiveResolution> Inspect(string projectPath, AnalysisProject project,

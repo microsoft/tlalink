@@ -261,7 +261,8 @@ public static partial class ProjectWorkflow
                 project.Compiler.References.Select(p => ProjectInputs.Resolve(path, p)), project.Compiler.Defines,
                 project.Compiler.LanguageVersion, regionPins, project.Tools.Jar == null ? null :
                     (model, modulePath) => ParsedModel(model, timeout, modulePath), project.Tools.Jar == null ? null :
-                    (model, modulePath) => TlaBackend.Parse(model, ProjectInputs.Resolve(path, project.Tools.Jar.Path), timeout, modulePath));
+                    (model, modulePath) => TlaBackend.Parse(model, ProjectInputs.Resolve(path, project.Tools.Jar.Path), timeout, modulePath),
+                project.Compiler.IncludeFrameworkReferences);
             foreach (var pin in regionPins) Files.Pin(pins, pin.Key, pin.Value);
             analyzed.Add(new(role, stages, region));
         }
@@ -325,7 +326,8 @@ public static partial class ProjectWorkflow
         }
         void Compiler()
         {
-            arguments.AddRange(["--language-version", project.Compiler.LanguageVersion]);
+            arguments.AddRange(["--language-version", project.Compiler.LanguageVersion,
+                "--framework-references", project.Compiler.FrameworkReferences]);
             Scope("--reference", project.Compiler.References);
             foreach (string define in project.Compiler.Defines ?? []) arguments.AddRange(["--define", define]);
         }

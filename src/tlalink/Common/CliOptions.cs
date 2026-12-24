@@ -76,6 +76,8 @@ public sealed class CliOptions
         if (Command is "links" or "symbols" or "inspect-source" or "inspect" or "check" or "review" or "instrument" or
             "inspect-integrated" or "verify-integrated" or "test-integrated" or "inspect-p" or "check-p")
             options = [.. options, "language-version"];
+        if (Command is "check-synchronization" or "inspect-integrated" or "verify-integrated" or "test-integrated" or "inspect-p" or "check-p")
+            options = [.. options, "framework-references"];
         HashSet<string> repeated = ["source", "model", "reference", "define", "arg", "evidence", "capture", "module-path"];
         if (Command == "toolchain") repeated.Add("tool");
         if (Command == "report") repeated.Add("run");

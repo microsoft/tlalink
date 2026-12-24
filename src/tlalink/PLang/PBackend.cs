@@ -83,6 +83,7 @@ public static class PBackend
         {
             CSharpScope source = CSharpScope.Parse(config.Sources, options.Many("reference"),
                 options.Has("define") ? options.Many("define") : null,
+                includeFrameworkReferences: CSharpLanguages.IncludeFrameworkReferences(options),
                 languageVersion: options.Get("language-version", CSharpLanguages.Default));
             if (config.Configuration != null) source.ApplyCorrespondence(config.Configuration);
             packet.Dispositions.AddRange(source.Dispositions);

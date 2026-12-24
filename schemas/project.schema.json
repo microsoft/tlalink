@@ -178,6 +178,13 @@
                   "null"
                 ]
               }
+            },
+            "framework_references": {
+              "type": "string",
+              "enum": [
+                "implicit",
+                "explicit"
+              ]
             }
           },
           "required": [

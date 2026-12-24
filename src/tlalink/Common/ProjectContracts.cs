@@ -12,6 +12,24 @@ public sealed record CompilerProfile(string TargetFramework, string LanguageVers
     public CompilerProfile(string targetFramework, string languageVersion, string nullable,
         bool @checked, bool allowUnsafe, List<string> references)
         : this(targetFramework, languageVersion, nullable, @checked, allowUnsafe, null, references) { }
+
+    /// <summary>
+    /// <c>implicit</c> adds the running runtime's framework assemblies to <see cref="References"/>; <c>explicit</c>
+    /// compiles against <see cref="References"/> only, for contexts that supply their own framework reference pack.
+    /// </summary>
+    public string FrameworkReferences { get; init; } = "implicit";
+
+    [JsonIgnore]
+    public bool IncludeFrameworkReferences => FrameworkReferences == "implicit";
+
+    /// <summary>Rejects unknown framework-reference modes and explicit mode without references.</summary>
+    public void ValidateFrameworkReferences(ErrorCode code)
+    {
+        if (CSharpLanguages.IncludeFrameworkReferences(FrameworkReferences) == null)
+            throw new InputException(code, "Compiler framework_references must be implicit or explicit.");
+        if (!IncludeFrameworkReferences && References.Count == 0)
+            throw new InputException(code, "Explicit compiler framework_references require compiler references.");
+    }
 }
 public sealed record AnalysisStage(string Id, string Kind, List<string> DependsOn, int TimeoutSeconds,
     string? Bindings = null, List<string>? Sources = null, List<string>? Models = null,
@@ -99,6 +117,7 @@ public static class ProjectInputs
         if (compiler.TargetFramework != "net10.0" || !CSharpLanguages.Supported(compiler.LanguageVersion) ||
             compiler.Nullable != "enable" || compiler.Checked || !compiler.AllowUnsafe || compiler.Defines is { Count: 0 })
             throw new InputException(ErrorCode.WorkflowPrerequisiteMissing, "Supported compiler profile is net10.0, C# 8 or 14, nullable enable, unchecked, unsafe enabled.");
+        compiler.ValidateFrameworkReferences(ErrorCode.WorkflowPrerequisiteMissing);
         AcceptancePolicy policy = Read<AcceptancePolicy>(Resolve(path, project.Requirements));
         if (policy.SchemaVersion != Schema.Version || policy.Kind != "acceptance-policy" || policy.Project != project.Id)
             throw new InputException(ErrorCode.InvalidWorkflowInput, "Acceptance policy schema/kind/project mismatch.");
@@ -212,6 +231,8 @@ public static class ProjectInputs
                         throw new InputException(ErrorCode.InvalidWorkflowInput, "TLC/trace stages require one root model and config.");
                     if (stage.Kind == "trace" && stage.Sources is not { Count: > 0 })
                         throw new InputException(ErrorCode.InvalidWorkflowInput, "Trace stages require copied executable sources including their harness.");
+                    if (stage.Kind is "trace" or "oracle" && !compiler.IncludeFrameworkReferences)
+                        throw new InputException(ErrorCode.InvalidWorkflowInput, "Trace and oracle stages execute C# on the implicit .NET 10 framework; explicit framework_references are unsupported: " + stage.Id);
                     if (stage.Kind == "trace")
                     {
                         if (stage.Scope == null || stage.Target == null)

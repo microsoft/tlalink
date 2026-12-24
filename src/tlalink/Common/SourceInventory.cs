@@ -55,12 +55,7 @@ public static class SourceInventory
             "enable" => NullableContextOptions.Enable, "disable" => NullableContextOptions.Disable,
             _ => throw new InputException(ErrorCode.UnresolvedCompilation, "--nullable must be enable or disable.")
         };
-        bool framework = options.Get("framework-references", "implicit") switch {
-            "implicit" => true, "explicit" => false,
-            _ => throw new InputException(ErrorCode.UnresolvedCompilation, "--framework-references must be implicit or explicit.")
-        };
-        if (!framework && options.Many("reference").Count == 0)
-            throw new InputException(ErrorCode.UnresolvedCompilation, "Explicit framework references require --reference paths.");
+        bool framework = CSharpLanguages.IncludeFrameworkReferences(options);
         string language = options.Get("language-version", CSharpLanguages.Default);
         CSharpScope scope = CSharpScope.Parse(paths, options.Many("reference"),
             options.Has("define") ? options.Many("define") : null, nullable, framework, language, annotations);

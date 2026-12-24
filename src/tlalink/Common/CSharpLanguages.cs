@@ -26,6 +26,22 @@ public static class CSharpLanguages
     public static bool Matches(string? observed, string requested) =>
         Observed(observed, out string canonical) && canonical == requested;
 
+    /// <summary>
+    /// Parses a framework-reference mode: <c>implicit</c> adds the running runtime's framework assemblies,
+    /// <c>explicit</c> compiles against the supplied references only. Other values yield null.
+    /// </summary>
+    public static bool? IncludeFrameworkReferences(string? mode) => mode switch { "implicit" => true, "explicit" => false, _ => null };
+
+    /// <summary>Reads <c>--framework-references</c>; explicit mode requires at least one <c>--reference</c>.</summary>
+    internal static bool IncludeFrameworkReferences(CliOptions options)
+    {
+        bool include = IncludeFrameworkReferences(options.Get("framework-references", "implicit"))
+            ?? throw new InputException(ErrorCode.UnresolvedCompilation, "--framework-references must be implicit or explicit.");
+        if (!include && options.Many("reference").Count == 0)
+            throw new InputException(ErrorCode.UnresolvedCompilation, "Explicit framework references require --reference paths.");
+        return include;
+    }
+
     public static string Archived(Dictionary<string, string> pins)
     {
         if (!pins.TryGetValue("tool:csharp-context", out string? text))

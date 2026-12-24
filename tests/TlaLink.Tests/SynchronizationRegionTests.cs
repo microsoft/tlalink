@@ -260,6 +260,51 @@ public static class SynchronizationRegionTests
                 CoreTests.True(failure.Code == 2 && failure.Json.Contains("\"command-error\"", StringComparison.Ordinal));
             }
         });
+        test("project compiler profiles with explicit framework references compile against their references only", () =>
+        {
+            // A project whose references are a complete framework closure selects explicit framework references; the
+            // synchronization child compiles without the host's implicit assemblies, and invalid or unsupported selections fail.
+            string directory = Copy(work, "region-explicit-framework");
+            string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+            List<string> framework = [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+                .Where(p => FilePaths.Comparer.Equals(Path.GetDirectoryName(p), runtime)).Distinct(FilePaths.Comparer)];
+            string path = Path.Combine(directory, "project.json");
+            ProjectAuthoring Project(CompilerProfile compiler, params StageAuthoring[] stages) =>
+                new(Schema.Version, "analysis-project", "region-project", new(), compiler, "requirements.json",
+                    [new("region", [new("connection", "synchronization", TimeoutSeconds: 60, Scope: "scope.json"), .. stages])],
+                    "reviews", AnnotationVersion: Markup.Version);
+            CompilerProfile explicitFramework = new("net10.0", "14", "enable", false, true, framework) { FrameworkReferences = "explicit" };
+            Files.WriteNew(path, Project(explicitFramework));
+            Files.WriteNew(Path.Combine(directory, "requirements.json"), new AcceptancePolicy(Schema.Version, "acceptance-policy", "region-project", [
+                new("connection-checked", "region", "connection", "passed")]));
+            string run = Path.Combine(directory, "runs", "region");
+            CoreTests.Equal(0, TestCli.Run(["run", "--project", path, "--scenario", "region", "--output", run]).Code);
+            CoreTests.Equal("passed", ProjectInputs.Read<WorkflowRun>(Path.Combine(run, "run.json")).Stages.Single().Outcome);
+            List<string> arguments = ProjectInputs.Read<CommandArguments>(
+                Directory.EnumerateFiles(run, "command.arguments.json", SearchOption.AllDirectories).Single()).Arguments;
+            CoreTests.Equal("explicit", arguments[arguments.IndexOf("--framework-references") + 1]);
+            SynchronizationResult result = ProjectInputs.Read<SynchronizationResult>(
+                Directory.EnumerateFiles(run, "result.json", SearchOption.AllDirectories).Single());
+            CSharpCompilerContext context = JsonSerializer.Deserialize<CSharpCompilerContext>(result.Fingerprints["tool:csharp-context"], Files.Json)!;
+            List<string> compiled = JsonSerializer.Deserialize<List<string>>(result.Fingerprints["tool:csharp-references"], Files.Json)!;
+            CoreTests.True(!context.IncludeFrameworkReferences);
+            CoreTests.Equal(string.Join("\n", framework.Select(FilePaths.Full).Order(StringComparer.Ordinal)),
+                string.Join("\n", compiled.Order(StringComparer.Ordinal)));
+            CoreTests.Equal(0, TestCli.Run(["accept", "--project", path, "--run", run]).Code);
+            string jar = Path.Combine(directory, "unused.jar");
+            File.WriteAllText(jar, "pinned but not launched");
+            foreach (ProjectAuthoring invalid in new[] {
+                Project(explicitFramework with { References = [] }),
+                Project(explicitFramework with { FrameworkReferences = "host" }),
+                Project(explicitFramework, new StageAuthoring("trace", "trace", TimeoutSeconds: 60, Sources: ["Connection.cs"], Models: ["Connection.tla"],
+                    Config: "Connection.cfg", Scope: "scope.json", Target: "connection")) with { Tools = new(Jar: new(jar, Files.Hash(jar))) } })
+            {
+                string candidate = Path.Combine(directory, "invalid-" + Guid.NewGuid().ToString("N") + ".json");
+                Files.WriteNew(candidate, invalid);
+                var failure = TestCli.Run(["doctor", "--project", candidate]);
+                CoreTests.True(failure.Code == 2 && failure.Json.Contains("framework_references", StringComparison.Ordinal));
+            }
+        });
     }
 
     public static void RegisterNative(Action<string, Action> test, string root, string work)
