@@ -27,12 +27,12 @@ public static class IntegratedTests
                 Correspondences = models ? manifest.Correspondences : [], Scope = "scope.json"
             };
         }
-        (int Code, JsonElement Result) Run(string directory, IntegratedManifest manifest, string command = "test-integrated",
+        (int Code, JsonElement Result) Run(string directory, IntegratedManifest manifest, string command = "test",
             string? baseline = null, string languageVersion = "14")
         {
             string path = Path.Combine(directory, "bindings.json");
             BindingFixtures.WriteIntegrated(path, manifest, dafny);
-            List<string> args = [command, "--annotation-version", "4", "--bindings", path, "--dafny", dafny, "--output", Path.Combine(directory, "result"),
+            List<string> args = ["integrated", command, "--annotation-version", "4", "--bindings", path, "--dafny", dafny, "--output", Path.Combine(directory, "result"),
                 "--jar", jar, "--timeout", "60"];
             if (baseline != null) args.AddRange(["--baseline", baseline]);
             args.AddRange(["--language-version", languageVersion]);
@@ -177,7 +177,7 @@ public static class IntegratedTests
             string directory = NewDirectory("source-premises");
             File.WriteAllText(Path.Combine(directory, "Notification.cs"), SourceObligationTests.Fixture);
             File.WriteAllText(Path.Combine(directory, "Claim.dfy"), "lemma Claim() ensures 1 == 1 {}");
-            var (code, packet) = Run(directory, SourceObligationTests.Manifest("Notification.cs"), "verify-integrated");
+            var (code, packet) = Run(directory, SourceObligationTests.Manifest("Notification.cs"), "verify");
             CoreTests.Equal(0, code);
             Status(packet, "source_obligations_status", "passed");
             Status(packet, "proof_status", "verified"); Status(packet, "audit_status", "passed");
@@ -202,7 +202,7 @@ public static class IntegratedTests
             string directory = NewDirectory("reference-premises");
             File.WriteAllText(Path.Combine(directory, "Memo.cs"), ReferenceObligationTests.Fixture);
             File.WriteAllText(Path.Combine(directory, "Claim.dfy"), "lemma Claim() ensures 1 == 1 {}");
-            var (code, packet) = Run(directory, ReferenceObligationTests.Manifest("Memo.cs"), "verify-integrated");
+            var (code, packet) = Run(directory, ReferenceObligationTests.Manifest("Memo.cs"), "verify");
             CoreTests.Equal(0, code);
             Status(packet, "source_obligations_status", "passed");
             Status(packet, "proof_status", "verified"); Status(packet, "coverage_status", "requires-review");
@@ -242,7 +242,7 @@ public static class IntegratedTests
                 File.WriteAllText(Path.Combine(directory, "Notification.cs"), SourceObligationTests.Fixture.Replace(
                     "if (this.flag.Raise()) { OnRaised(); }", body, StringComparison.Ordinal));
                 File.WriteAllText(Path.Combine(directory, "Claim.dfy"), "lemma Claim() ensures 1 == 1 {}");
-                var (code, packet) = Run(directory, SourceObligationTests.Manifest("Notification.cs"), "inspect-integrated");
+                var (code, packet) = Run(directory, SourceObligationTests.Manifest("Notification.cs"), "inspect");
                 CoreTests.Equal(unsupported ? 2 : 1, code);
                 Status(packet, "source_obligations_status", unsupported ? "incomplete" : "rejected");
                 Status(packet, "proof_status", "not-run"); Status(packet, "audit_status", "not-run");
@@ -351,7 +351,7 @@ public static class IntegratedTests
             File.AppendAllText(Path.Combine(directory, "Decisions.dfy"), "\nlemma Identity(x: int) ensures x == x { }\n");
             var (code, packet) = Run(directory, manifest with {
                 Bindings = [manifest.Bindings[0] with { Dafny = "Identity", Adapter = null, Cases = [] }]
-            }, "inspect-integrated");
+            }, "inspect");
             CoreTests.Equal(0, code); Status(packet, "proof_status", "not-run"); Status(packet, "conformance_status", "not-run");
         });
         test("integrated documentation IDs disambiguate overloaded source methods", () =>
@@ -363,7 +363,7 @@ public static class IntegratedTests
             DafnyBinding binding = manifest.Bindings.Single(b => b.Id == "decisions-spec::boolean-function") with {
                 Source = "M:Decisions.Invert(System.Boolean,System.Boolean@)", Adapter = null
             };
-            var (code, packet) = Run(directory, manifest with { Bindings = [binding] }, "inspect-integrated");
+            var (code, packet) = Run(directory, manifest with { Bindings = [binding] }, "inspect");
             CoreTests.Equal(0, code); Status(packet, "links_status", "passed");
         });
         test("integrated case type coercion and unsupported ghost execution are blocked", () =>
@@ -401,7 +401,7 @@ public static class IntegratedTests
         test("integrated archived baseline detects changed included source", () =>
         {
             string directory = NewDirectory("baseline"); var manifest = Example(directory);
-            var (code, _) = Run(directory, manifest, "inspect-integrated");
+            var (code, _) = Run(directory, manifest, "inspect");
             CoreTests.Equal(0, code);
             File.AppendAllText(Path.Combine(directory, "Decisions.dfy"), "\n// reviewed input changed\n");
             string baseline = Path.Combine(directory, "result", "result.json");

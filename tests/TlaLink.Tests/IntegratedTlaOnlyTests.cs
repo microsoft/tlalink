@@ -89,9 +89,9 @@ public static class IntegratedTlaOnlyTests
         test("TLA-only manifests reject proof and oracle commands rather than reporting vacuous success", () =>
         {
             string directory = Fixture("tla-only-commands");
-            foreach (string command in new[] { "verify-integrated", "test-integrated" })
+            foreach (string command in new[] { "verify", "test" })
             {
-                var response = TestCli.Run([command, "--annotation-version", "4", "--bindings",
+                var response = TestCli.Run(["integrated", command, "--annotation-version", "4", "--bindings",
                     Path.Combine(directory, "bindings.json"), "--jar", jar, "--output", Path.Combine(directory, command)]);
                 CoreTests.Equal(2, response.Code);
                 CoreTests.True(response.Json.Contains("require selected Dafny bindings", StringComparison.Ordinal));

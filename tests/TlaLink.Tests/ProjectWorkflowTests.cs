@@ -203,9 +203,9 @@ public static class ProjectWorkflowTests
                     CoreTests.True(report.RootElement.GetProperty("check_coverage").EnumerateArray()
                         .All(o => o.GetProperty("status").GetString() == "mapped"));
                 Save(path, mapped with { CheckObligations = [new("completion", "progress", "lanes", [])] });
-                foreach (string command in new[] { "doctor" })
+                foreach (string command in new[] { "check" })
                 {
-                    var missing = TestCli.Run([command, "--project", path, "--scenario", "lanes"]);
+                    var missing = TestCli.Run(["project", command, "--project", path, "--scenario", "lanes"]);
                     CoreTests.Equal(2, missing.Code);
                     CoreTests.True(missing.Json.Contains("No required check is mapped.", StringComparison.Ordinal));
                 }

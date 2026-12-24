@@ -14,7 +14,7 @@ public static class IntegrationTests
         string scope = Path.Combine(area, "scope.json");
         File.Copy(Path.Combine(root, "examples", "demo-scope.json"), scope);
         string jar = TestTools.Jar(root);
-        string[] Common(string command) => [command, "--annotation-version", "4", "--source", source,
+        string[] Common(string command) => ["tla", command, "--annotation-version", "4", "--source", source,
             "--scope", scope, "--target", "demo", "--model", model, "--jar", jar];
         (int Code, string Json) Call(string[] args, int expected)
         {
