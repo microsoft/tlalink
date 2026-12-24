@@ -256,6 +256,9 @@ public static class CoreTests
             CSharpScope scope = CSharpScope.Parse([source]);
             True(!scope.Fingerprints.ContainsKey(typeof(TlaLink.Program).Assembly.Location));
             True(scope.Fingerprints.ContainsKey(typeof(object).Assembly.Location));
+            File.WriteAllText(source, "using TlaLink; public sealed class RuntimeConsumer { public void Record() => TraceRuntime.Record(\"x\", \"y\", \"z\"); }");
+            CSharpScope consumer = CSharpScope.Parse([source]);
+            True(consumer.Fingerprints.ContainsKey(typeof(TlaLink.Program).Assembly.Location));
         });
         test("UTF16BE", () =>
         {
