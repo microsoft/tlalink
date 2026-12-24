@@ -2394,6 +2394,14 @@ default; declare `origin: "agent"` for agent inspection and record with
 cannot discharge human obligations. Origins and reviewer identities are
 assertions, not authentication.
 
+A Veil-only primitive inspection indexes its pinned Lean kind module and does
+not require an unrelated TLA+ JAR. An inspection selecting any TLA+ kind module
+requires the project's pinned JAR. A primitive verification scenario cannot
+require the inspection that depends on its accepted receipt; preflight rejects
+that cycle and identifies the requirement. Use a separate correspondence
+obligation for the verification scenario, then record primitive inspection
+with the accepted scenario receipt.
+
 Changing a primitive's sources, manifest, scope, kind module or compiler
 context makes its inspection stale. Changing an input of a verification run
 makes that re-evaluation fail. Either withdraws support until the primitive is

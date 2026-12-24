@@ -411,15 +411,24 @@ public static class Primitives
                 FilePaths.IsAbsolute(p.Key) ? ReviewPath(projectPath, p.Key) : p.Key, p.Value)).ToList()));
         if (validate)
         {
-            string jar = ProjectInputs.Resolve(projectPath, project.Tools.Jar?.Path
-                ?? throw Invalid("Primitive inspections require a pinned TLA+ JAR."));
-            if (!Files.Hash(jar).Equals(project.Tools.Jar!.Sha256, StringComparison.OrdinalIgnoreCase))
-                throw Invalid("Primitive inspection JAR differs from the project tool pin.");
-            Inspect(projectPath, project, selected, pins, (model, path) => TlaBackend.Parse(model, jar, 60, path));
+            string? jar = null;
+            if (selected.Any(item => Path.GetExtension(item.Module).Equals(".tla", StringComparison.OrdinalIgnoreCase)))
+            {
+                jar = ProjectInputs.Resolve(projectPath, project.Tools.Jar?.Path
+                    ?? throw Invalid("A primitive inspection with a TLA+ kind module requires a pinned TLA+ JAR."));
+                if (!Files.Hash(jar).Equals(project.Tools.Jar!.Sha256, StringComparison.OrdinalIgnoreCase))
+                    throw Invalid("Primitive inspection JAR differs from the project tool pin.");
+            }
+            Inspect(projectPath, project, selected, pins, (model, path) => jar == null
+                ? throw Invalid("A TLA+ primitive kind module was selected without a pinned TLA+ JAR.")
+                : TlaBackend.Parse(model, jar, 60, path));
             Program.PinTool(pins);
-            Files.Pin(pins, jar, Files.Hash(jar));
-            string adapter = Path.Combine(AppContext.BaseDirectory, "TlaIndex.java");
-            Files.Pin(pins, adapter, Files.Hash(adapter));
+            if (jar != null)
+            {
+                Files.Pin(pins, jar, Files.Hash(jar));
+                string adapter = Path.Combine(AppContext.BaseDirectory, "TlaIndex.java");
+                Files.Pin(pins, adapter, Files.Hash(adapter));
+            }
         }
         foreach (SelectedPrimitive item in selected)
         {

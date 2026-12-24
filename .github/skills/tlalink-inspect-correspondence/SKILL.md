@@ -182,21 +182,34 @@ These options never introduce fault injection, scheduling hooks or execution.
    Follow the exact commands and receipt paths in
    [Veil C# execution matching](../../../REFERENCE.md#veil-c-execution-matching).
    Revisit `accept` with the independent requirements; a changed review input
-   requires renewed human review, not carried-forward approval.
+   requires renewed review by the obligation's declared origin, not
+   carried-forward approval.
 
 The optional matcher checks **C# run to finite model**, not model
 counterexample to C# replay. State uncaptured causality, hidden actions,
-snapshot interference, rejected/incomplete outcomes and pending human
-correspondence separately.
+snapshot interference, rejected/incomplete outcomes and outstanding review
+decisions separately.
 
 ## Return a focused review
 
 State the selected binding/member, structural result, relevant source/model
 behavior, selector risks and outstanding semantic questions. Keep native checker
-outcomes, current applicability, acceptance and human review separate.
+outcomes, current applicability, acceptance and declared review status separate.
+
+For routine source/model correspondence, use an agent-origin obligation and
+record a reasoned decision supported by the inspection output and any relevant
+controls or traces. Escalate a separate human-origin obligation only for an
+unresolved product intent, trust-boundary, fairness or residual-risk decision;
+do not ask a person to repeat the detailed correspondence inspection.
+Before returning an outstanding question, inspect implementation callers,
+competing accesses, contracts, cleanup and available tests or traces that can
+answer it. Return the resulting implementation finding, decision, evidence
+summary and confidence in the campaign report. Use the claim-card format from
+the proof-campaign skill only when a genuinely unresolved decision requires
+human authority.
 
 Use `--format markdown --output <new-file>` for a requested reusable report,
 or JSON for structured consumption. Reports can contain source; keep private
 reports inside the private package. Never insert copied C# into maintained
 models, treat an inspection as an acceptance receipt, claim general refinement,
-or record an agent as the required human reviewer.
+or record an agent as the reviewer of a human-origin obligation.

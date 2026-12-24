@@ -167,7 +167,7 @@ internal static class VeilPrimitiveTests
             CoreTests.Equal(true, diagnostics.EnumerateArray().Any(d => d.GetProperty("code").GetString() == "SR109"));
         });
 
-        test("Veil primitive project preflight needs no TLA JAR and keeps human review pending", () =>
+        test("Veil primitive project preflight needs no TLA JAR and keeps agent review pending", () =>
         {
             string project = Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilPrimitives", "project.json");
             var result = TestCli.Run(["doctor", "--project", project, "--scenario", "gate-client", "--format", "summary"]);
@@ -191,6 +191,46 @@ internal static class VeilPrimitiveTests
             CoreTests.Equal("accepted", packet.RootElement.GetProperty("acceptance_status").GetString()!);
             CoreTests.Equal("pending", packet.RootElement.GetProperty("primitives")[0]
                 .GetProperty("inspection_status").GetString()!);
+        });
+
+        test("Veil-only primitive inspection needs no TLA JAR and unlocks its caller", () =>
+        {
+            string directory = Path.Combine(work, "veil-primitive-review-" + Guid.NewGuid().ToString("N"));
+            StageEvidenceTests.Copy(Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilPrimitives"), directory);
+            string project = Path.Combine(directory, "project.json");
+            string verification = Path.Combine(directory, "verification-run");
+            CoreTests.Equal(0, TestCli.Run(["run", "--project", project, "--scenario", "gate-kind",
+                "--output", verification, "--format", "summary"]).Code);
+            string receipt = Path.Combine(directory, "verification.acceptance.json");
+            CoreTests.Equal(0, TestCli.Run(["accept", "--project", project, "--run", verification,
+                "--output", receipt, "--format", "summary"]).Code);
+            CoreTests.Equal(0, TestCli.Run(["record-review", "--project", project,
+                "--obligation", "gate-inspection", "--origin", "agent", "--reviewer", "synthetic-test-agent",
+                "--rationale", "Synthetic Veil-only primitive inspection.", "--evidence",
+                Path.Combine(directory, "PermitGate.cs"), "--evidence", receipt, "--format", "summary"]).Code);
+            string caller = Path.Combine(directory, "caller-run");
+            CoreTests.Equal(0, TestCli.Run(["run", "--project", project, "--scenario", "gate-client",
+                "--output", caller, "--format", "summary"]).Code);
+            CoreTests.Equal(0, TestCli.Run(["accept", "--project", project, "--run", caller,
+                "--format", "summary"]).Code);
+        });
+
+        test("primitive verification cannot require the inspection it establishes", () =>
+        {
+            string directory = Path.Combine(work, "veil-primitive-review-cycle-" + Guid.NewGuid().ToString("N"));
+            StageEvidenceTests.Copy(Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilPrimitives"), directory);
+            string requirements = Path.Combine(directory, "requirements.json");
+            AcceptancePolicy policy = ProjectInputs.Read<AcceptancePolicy>(requirements);
+            policy = policy with {
+                Requirements = policy.Requirements.Select(requirement => requirement.Id == "gate-finite"
+                    ? requirement with { Reviews = ["gate-inspection"] }
+                    : requirement).ToList()
+            };
+            File.WriteAllText(requirements, System.Text.Json.JsonSerializer.Serialize(policy, ProjectInputs.Json));
+            var result = TestCli.Run(["doctor", "--project", Path.Combine(directory, "project.json"),
+                "--scenario", "gate-kind", "--format", "summary"]);
+            CoreTests.Equal(1, result.Code);
+            CoreTests.True(result.Json.Contains("cannot require its own inspection", StringComparison.Ordinal));
         });
 
         test("Veil primitive index rejects untrusted imported kind definitions", () =>
