@@ -9,14 +9,105 @@ public sealed class CliOptions
     private readonly Dictionary<string, List<string>> values = [];
     public string Command { get; }
     public string? Action { get; }
+    public string DisplayCommand { get; }
     public CliOptions(string[] args)
     {
-        if (args.Length == 0) throw new InputException("Usage: TlaLink <toolchain|links|symbols|prepare-sources|check-prepared-sources|report|gc|expand|project-schema|doctor|plan|run|check-stage|accept|explain|inspect-source|inspect|check|review|inputs|instrument|execute|validate-trace|check-regression|read-regression|check-dafny|read-dafny|check-apalache|read-apalache|inspect-integrated|verify-integrated|test-integrated|read-integrated> [--option value ...]");
-        Command = args[0];
+        if (args.Length == 0) throw new InputException("Usage: TlaLink <project|campaign|evidence|source|links|tla|veil|dafny|apalache|p|regression|integrated|synchronization|toolchain> <action> [--option value ...]");
+        int optionStart = 1;
+        if (args[0] == "project")
+        {
+            Action = args.Length > 1 ? args[1] : throw new InputException(
+                "Usage: project <check|run|accept|review|report|expand|schema|check-stage> [--option value ...].");
+            Command = Action switch {
+                "check" => "doctor",
+                "run" => "run",
+                "accept" => "accept",
+                "review" => "record-review",
+                "report" => "report",
+                "expand" => "expand",
+                "schema" => "project-schema",
+                "check-stage" => "check-stage",
+                _ => throw new InputException("Unknown project action: " + Action)
+            };
+            optionStart = 2;
+        }
+        else if (args[0] == "campaign")
+        {
+            Action = args.Length > 1 ? args[1] : throw new InputException(
+                "Usage: campaign report --manifest <campaign.json> --output <report.md>.");
+            Command = Action == "report" ? "campaign-report" :
+                throw new InputException("Unknown campaign action: " + Action);
+            optionStart = 2;
+        }
+        else if (args[0] == "evidence")
+        {
+            Action = RequireAction(args, "evidence <report|gc>");
+            Command = Action switch { "report" => "report", "gc" => "gc",
+                _ => throw new InputException("Unknown evidence action: " + Action) };
+            optionStart = 2;
+        }
+        else if (args[0] == "source")
+        {
+            Action = RequireAction(args, "source <inspect|symbols|prepare|check-prepared>");
+            Command = Action switch {
+                "inspect" => "inspect-source", "symbols" => "symbols",
+                "prepare" => "prepare-sources", "check-prepared" => "check-prepared-sources",
+                _ => throw new InputException("Unknown source action: " + Action)
+            };
+            optionStart = 2;
+            if (Action == "symbols")
+            {
+                Action = args.Length > 2 && args[2] is "find" or "show" or "resolve" or
+                    "references" or "callers" or "callees" or "describe" ? args[2] :
+                    throw new InputException(ErrorCode.InvalidSymbolQuery,
+                        "Usage: source symbols <find|show|resolve|references|callers|callees|describe> --source <file>.");
+                optionStart = 3;
+            }
+        }
+        else if (args[0] == "tla")
+        {
+            Action = RequireAction(args, "tla <inspect|check|review|inputs|instrument|execute|validate-trace>");
+            Command = Action switch {
+                "inspect" => "inspect", "check" => "check", "review" => "review", "inputs" => "inputs",
+                "instrument" => "instrument", "execute" => "execute", "validate-trace" => "validate-trace",
+                _ => throw new InputException("Unknown tla action: " + Action)
+            };
+            optionStart = 2;
+        }
+        else if (args[0] == "veil")
+        {
+            Action = RequireAction(args, "veil <check|read|instrument|validate-trace|read-trace>");
+            Command = Action switch {
+                "check" => "check-veil", "read" => "read-veil", "instrument" => "instrument-veil",
+                "validate-trace" => "validate-veil-trace", "read-trace" => "read-veil-trace",
+                _ => throw new InputException("Unknown veil action: " + Action)
+            };
+            optionStart = 2;
+        }
+        else if (args[0] is "dafny" or "apalache" or "p" or "regression" or "integrated" or "synchronization")
+        {
+            string group = args[0];
+            Action = RequireAction(args, group + " <action>");
+            Command = (group, Action) switch {
+                ("dafny", "check") => "check-dafny", ("dafny", "read") => "read-dafny",
+                ("apalache", "check") => "check-apalache", ("apalache", "read") => "read-apalache",
+                ("p", "inspect") => "inspect-p", ("p", "check") => "check-p", ("p", "read") => "read-p",
+                ("regression", "check") => "check-regression", ("regression", "read") => "read-regression",
+                ("integrated", "inspect") => "inspect-integrated", ("integrated", "verify") => "verify-integrated",
+                ("integrated", "test") => "test-integrated", ("integrated", "read") => "read-integrated",
+                ("synchronization", "check") => "check-synchronization",
+                _ => throw new InputException("Unknown " + group + " action: " + Action)
+            };
+            optionStart = 2;
+        }
+        else Command = args[0];
+        if (args[0] is not ("project" or "campaign" or "evidence" or "source" or "links" or "tla" or "veil" or
+            "dafny" or "apalache" or "p" or "regression" or "integrated" or "synchronization" or "toolchain"))
+            throw new InputException("Commands use a task namespace; run TlaLink without arguments for the namespace list.");
         if (Command == "toolchain")
             Action = args.Length > 1 && args[1] == "restore" ? args[1] :
                 throw new InputException("Usage: toolchain restore [--directory <cache>] [--tool <id> ...] [--offline true|false] [--exclusive true|false].");
-        if (Command == "symbols")
+        if (Command == "symbols" && args[0] != "source")
             Action = args.Length > 1 && args[1] is "find" or "show" or "resolve" or
                 "references" or "callers" or "callees" or "describe" ? args[1] :
                 throw new InputException(ErrorCode.InvalidSymbolQuery, "Usage: symbols <find|show|resolve|references|callers|callees|describe> --source <file> [--option value ...].");
@@ -29,6 +120,7 @@ public sealed class CliOptions
             ["prepare-sources"] = ["manifest", "output", "timeout", "format"],
             ["check-prepared-sources"] = ["result", "format"],
             ["report"] = ["manifest", "project", "run", "source-report", "source-inventory", "output", "format"],
+            ["campaign-report"] = ["manifest", "output", "format"],
             ["inspect-source"] = ["source", "reference", "define", "output", "format", "nullable", "framework-references", "regression-result"],
             ["symbols"] = ["source", "reference", "define", "output", "format", "nullable", "framework-references", "regression-result", "name", "id", "file", "line", "column"],
             ["links"] = ["scope", "target", "source", "reference", "define", "nullable", "framework-references",
@@ -56,12 +148,10 @@ public sealed class CliOptions
             ["expand"] = ["project", "output", "format"],
             ["project-schema"] = ["output", "format"],
             ["doctor"] = ["project", "scenario", "format"],
-            ["plan"] = ["project", "scenario", "format"],
             ["run"] = ["project", "scenario", "output", "format", "fresh"],
             ["check-stage"] = ["project", "scenario", "stage", "fingerprint", "workers", "max-heap-mib", "timeout", "format"],
             ["accept"] = ["project", "run", "output", "format"],
-            ["explain"] = ["project", "run", "output", "format"],
-            ["record-review"] = ["project", "obligation", "reviewer", "rationale", "disposition", "evidence", "origin", "format"],
+            ["record-review"] = ["project", "obligation", "reviewer", "rationale", "disposition", "evidence", "origin", "selection", "format"],
             ["inspect"] = ["source", "model", "reference", "define", "jar", "timeout", "format"],
             ["check"] = ["source", "model", "reference", "define", "jar", "timeout", "format", "baseline", "snapshot"],
             ["review"] = ["source", "model", "reference", "define", "jar", "timeout", "format", "step", "baseline", "snapshot"],
@@ -88,7 +178,8 @@ public sealed class CliOptions
         if (Command == "report") repeated.Add("run");
         if (Command == "links" && Action == "inspect")
             repeated.UnionWith(["binding", "endpoint", "symbol", "syntax", "source-file", "kind", "status", "capture-point", "section"]);
-        for (int i = Command is "symbols" or "links" or "toolchain" ? 2 : 1; i < args.Length; i += 2)
+        if (Command is "links" or "toolchain") optionStart = 2;
+        for (int i = optionStart; i < args.Length; i += 2)
         {
             if (!args[i].StartsWith("--", StringComparison.Ordinal) || i + 1 >= args.Length) throw new InputException("Options require --name value.");
             string name = args[i][2..];
@@ -97,6 +188,9 @@ public sealed class CliOptions
             if (!values.TryGetValue(name, out List<string>? list)) values[name] = list = [];
             list.Add(args[i + 1]);
         }
+        if (args[0] == "report" && Has("project"))
+            throw new InputException("Project reports use `project report`; top-level `report` renders an authored evidence manifest.");
+        DisplayCommand = args[0] + " " + Action;
         if (Get("format", "json") is not ("json" or "text" or "summary") &&
             !(Command == "links" && Action == "inspect" && Get("format", "json") == "markdown"))
             throw new InputException("Format must be json, text or summary; links inspect also accepts markdown.");
@@ -115,4 +209,7 @@ public sealed class CliOptions
     public bool Has(string name) => values.ContainsKey(name);
     public int Timeout => int.Parse(Get("timeout", "30"), System.Globalization.CultureInfo.InvariantCulture);
     public int AnnotationVersion => int.TryParse(Optional("annotation-version"), out int version) ? version : 0;
+
+    private static string RequireAction(string[] args, string usage) =>
+        args.Length > 1 ? args[1] : throw new InputException("Usage: " + usage + " [--option value ...].");
 }

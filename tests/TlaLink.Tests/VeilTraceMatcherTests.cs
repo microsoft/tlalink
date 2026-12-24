@@ -176,7 +176,7 @@ internal static class VeilTraceMatcherTests
                 Matching = new("conforms", 41, 41, 1000, steps, null, null)
             };
             var summary = (VeilTraceSummary)CommandSummary.Create(result,
-                new CliOptions(["validate-veil-trace"]));
+                new CliOptions(["veil", "validate-trace"]));
             CoreTests.Equal(32, summary.Matching!.Witness.Count);
             CoreTests.Equal(8, summary.Matching.OmittedWitnessSteps);
             CoreTests.Equal(41, summary.Matching.ExploredStates);

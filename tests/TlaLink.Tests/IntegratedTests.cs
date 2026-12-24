@@ -54,7 +54,7 @@ public static class IntegratedTests
             CoreTests.Equal("CSharp8", packet.GetProperty("execution").GetProperty("compiler_context")
                 .GetProperty("language_version").GetString());
             CoreTests.Equal(0, IntegratedEvidence.Validate(packet).Count);
-            CoreTests.Equal(0, TestCli.Run(["read-integrated", "--result",
+            CoreTests.Equal(0, TestCli.Run(["integrated", "read", "--result",
                 Path.Combine(directory, "result", "result.json"), "--current", "true"]).Code);
         });
 
@@ -85,24 +85,24 @@ public static class IntegratedTests
             Files.WriteNew(manifest, new IntegratedManifest(Schema.Version, ["Counter.cs"], [],
                 [new("counter::increment", "", "", null, [])], [], []) { Scope = "scope.json" });
             string output = Path.Combine(directory, "result");
-            var inspection = TestCli.Run(["inspect-integrated", "--annotation-version", "4", "--bindings", manifest,
+            var inspection = TestCli.Run(["integrated", "inspect", "--annotation-version", "4", "--bindings", manifest,
                 "--dafny", dafny, "--output", output, "--language-version", "8"]);
             if (inspection.Code != 0) throw new InvalidOperationException(inspection.Json);
             JsonElement packet = ProjectInputs.Read<JsonElement>(Path.Combine(output, "result.json"));
             CoreTests.Equal(1, packet.GetProperty("links").GetArrayLength());
             CoreTests.Equal(0, IntegratedEvidence.Validate(packet, Path.Combine(output, "inputs")).Count);
-            CoreTests.Equal(0, TestCli.Run(["read-integrated", "--result",
+            CoreTests.Equal(0, TestCli.Run(["integrated", "read", "--result",
                 Path.Combine(output, "result.json"), "--current", "true"]).Code);
             File.WriteAllText(source, "public static class ArchiveCounter { public static void Changed() {} }");
-            CoreTests.Equal(0, TestCli.Run(["read-integrated", "--result", Path.Combine(output, "result.json")]).Code);
-            CoreTests.Equal(2, TestCli.Run(["read-integrated", "--result",
+            CoreTests.Equal(0, TestCli.Run(["integrated", "read", "--result", Path.Combine(output, "result.json")]).Code);
+            CoreTests.Equal(2, TestCli.Run(["integrated", "read", "--result",
                 Path.Combine(output, "result.json"), "--current", "true"]).Code);
             File.WriteAllText(shared, Files.Read(shared).Replace("M:UnselectedImplementation.Reset",
                 "M:ArchiveCounter.Missing", StringComparison.Ordinal));
             Files.WriteNew(Path.Combine(directory, "selected-missing.json"),
                 new IntegratedManifest(Schema.Version, ["Counter.cs"], [],
                     [new("counter::unselected", "", "", null, [])], [], []) { Scope = "scope.json" });
-            CoreTests.True(TestCli.Run(["inspect-integrated", "--annotation-version", "4", "--bindings",
+            CoreTests.True(TestCli.Run(["integrated", "inspect", "--annotation-version", "4", "--bindings",
                 Path.Combine(directory, "selected-missing.json"), "--dafny", dafny,
                 "--output", Path.Combine(directory, "missing-result")]).Code != 0);
         });
@@ -112,7 +112,7 @@ public static class IntegratedTests
             string directory = NewDirectory("async-gate-lifetime");
             AsyncGateFixture fixture = AsyncGateFixtures.Copy(directory, "balanced");
             string output = Path.Combine(directory, "result");
-            var response = TestCli.Run(["verify-integrated", "--annotation-version", "4", "--bindings", fixture.ManifestPath,
+            var response = TestCli.Run(["integrated", "verify", "--annotation-version", "4", "--bindings", fixture.ManifestPath,
                 "--dafny", dafny, "--output", output, "--language-version", "8"]);
             if (response.Code != 0) throw new InvalidOperationException(response.Json);
             JsonElement packet = ProjectInputs.Read<JsonElement>(Path.Combine(output, "result.json"));
@@ -121,7 +121,7 @@ public static class IntegratedTests
             CoreTests.True(packet.GetProperty("source_obligations")[0].GetProperty("async_gate")
                 .GetProperty("boundary").GetString()!.Contains("release attempt", StringComparison.Ordinal));
             CoreTests.Equal(0, IntegratedEvidence.Validate(packet, Path.Combine(output, "inputs")).Count);
-            CoreTests.Equal(0, TestCli.Run(["read-integrated", "--result",
+            CoreTests.Equal(0, TestCli.Run(["integrated", "read", "--result",
                 Path.Combine(output, "result.json"), "--current", "true"]).Code);
             var forged = System.Text.Json.Nodes.JsonNode.Parse(packet.GetRawText())!.AsObject();
             forged["source_obligations"]![0]!.AsObject().Remove("async_gate");
@@ -129,7 +129,7 @@ public static class IntegratedTests
                 CoreTests.True(IntegratedEvidence.Validate(changed.RootElement).Count > 0);
             AsyncGateFixture missing = AsyncGateFixtures.Copy(Path.Combine(directory, "missing-release"), "missing-release");
             string rejectedOutput = Path.Combine(missing.Directory, "result");
-            var rejected = TestCli.Run(["verify-integrated", "--annotation-version", "4", "--bindings", missing.ManifestPath,
+            var rejected = TestCli.Run(["integrated", "verify", "--annotation-version", "4", "--bindings", missing.ManifestPath,
                 "--dafny", dafny, "--output", rejectedOutput, "--language-version", "8"]);
             CoreTests.Equal(1, rejected.Code);
             using JsonDocument rejection = JsonDocument.Parse(rejected.Json);
@@ -161,7 +161,7 @@ public static class IntegratedTests
                 new IntegratedManifest(Schema.Version, ["Callback.cs"], [],
                     [new("proof::callback", "", "", null, [])], [], []) { Scope = "scope.json" });
             string output = Path.Combine(directory, "result");
-            var response = TestCli.Run(["inspect-integrated", "--annotation-version", "4",
+            var response = TestCli.Run(["integrated", "inspect", "--annotation-version", "4",
                 "--bindings", Path.Combine(directory, "bindings.json"), "--dafny", dafny, "--output", output]);
             if (response.Code != 0) throw new InvalidOperationException(response.Json);
             JsonElement packet = ProjectInputs.Read<JsonElement>(Path.Combine(output, "result.json"));
@@ -169,7 +169,7 @@ public static class IntegratedTests
             CoreTests.Equal("InvocationExpression", link.Implementation.Name);
             CoreTests.True(link.Specification.Ghost);
             CoreTests.Equal("not-run", packet.GetProperty("conformance_status").GetString());
-            CoreTests.Equal(0, TestCli.Run(["read-integrated", "--result", Path.Combine(output, "result.json")]).Code);
+            CoreTests.Equal(0, TestCli.Run(["integrated", "read", "--result", Path.Combine(output, "result.json")]).Code);
         });
 
         test("integrated source obligations retain structural evidence without approving correspondence", () =>
@@ -184,7 +184,7 @@ public static class IntegratedTests
             Status(packet, "coverage_status", "requires-review"); Status(packet, "conformance_status", "not-run");
             CoreTests.Equal(4, packet.GetProperty("source_obligations").GetArrayLength());
             CoreTests.Equal(0, IntegratedEvidence.Validate(packet).Count);
-            CoreTests.Equal(0, TestCli.Run(["read-integrated", "--result",
+            CoreTests.Equal(0, TestCli.Run(["integrated", "read", "--result",
                 Path.Combine(directory, "result", "result.json"), "--current", "true"]).Code);
             var forged = System.Text.Json.Nodes.JsonNode.Parse(packet.GetRawText())!;
             forged["source_obligations"]![0]!["status"] = "rejected";
@@ -207,7 +207,7 @@ public static class IntegratedTests
             Status(packet, "source_obligations_status", "passed");
             Status(packet, "proof_status", "verified"); Status(packet, "coverage_status", "requires-review");
             CoreTests.Equal(5, packet.GetProperty("source_obligations").GetArrayLength());
-            CoreTests.Equal(0, TestCli.Run(["read-integrated", "--result",
+            CoreTests.Equal(0, TestCli.Run(["integrated", "read", "--result",
                 Path.Combine(directory, "result", "result.json"), "--current", "true"]).Code);
         });
         test("project acceptance checks source premises against the run-level input archive", () =>
@@ -224,9 +224,9 @@ public static class IntegratedTests
             Files.WriteNew(Path.Combine(directory, "requirements.json"), new AcceptancePolicy(Schema.Version,
                 "acceptance-policy", "notification", [new("proof", "premises", "proof", "passed")]));
             string output = Path.Combine(directory, "run");
-            var execution = TestCli.Run(["run", "--project", project, "--scenario", "premises", "--output", output]);
+            var execution = TestCli.Run(["project", "run", "--project", project, "--scenario", "premises", "--output", output]);
             if (execution.Code != 0) throw new InvalidOperationException(execution.Json);
-            var acceptance = TestCli.Run(["accept", "--project", project, "--run", output]);
+            var acceptance = TestCli.Run(["project", "accept", "--project", project, "--run", output]);
             if (acceptance.Code != 0) throw new InvalidOperationException(acceptance.Json);
             using JsonDocument document = JsonDocument.Parse(acceptance.Json);
             Status(document.RootElement, "archive_status", "consistent");
@@ -267,14 +267,14 @@ public static class IntegratedTests
             foreach (var pin in packet.GetProperty("fingerprints").EnumerateObject().Where(p => Path.IsPathFullyQualified(p.Name)))
                 CoreTests.Equal(pin.Value.GetString(), Files.Hash(Path.Combine(directory, "result", "inputs", pin.Value.GetString()!)));
             string result = Path.Combine(directory, "result", "result.json");
-            CoreTests.Equal(0, TestCli.Run(["read-integrated", "--result", result, "--current", "true"]).Code);
+            CoreTests.Equal(0, TestCli.Run(["integrated", "read", "--result", result, "--current", "true"]).Code);
             File.AppendAllText(Path.Combine(directory, "Decisions.cs"), "\n// changed after capture\n");
-            var stale = TestCli.Run(["read-integrated", "--result", result, "--current", "true"]);
+            var stale = TestCli.Run(["integrated", "read", "--result", result, "--current", "true"]);
             CoreTests.Equal(2, stale.Code); CoreTests.True(stale.Json.Contains("DF302", StringComparison.Ordinal));
-            CoreTests.Equal(0, TestCli.Run(["read-integrated", "--result", result]).Code);
+            CoreTests.Equal(0, TestCli.Run(["integrated", "read", "--result", result]).Code);
             string hash = packet.GetProperty("fingerprints").GetProperty(Path.Combine(directory, "Decisions.cs")).GetString()!;
             File.AppendAllText(Path.Combine(directory, "result", "inputs", hash), "tampered");
-            var corrupt = TestCli.Run(["read-integrated", "--result", result]);
+            var corrupt = TestCli.Run(["integrated", "read", "--result", result]);
             CoreTests.Equal(1, corrupt.Code); CoreTests.True(corrupt.Json.Contains("DF301", StringComparison.Ordinal));
         });
         test("integrated mutation is rejected for oracle mismatch, not a build failure", () =>
@@ -393,7 +393,7 @@ public static class IntegratedTests
             string directory = NewDirectory("schema");
             string manifest = Path.Combine(directory, "bindings.json");
             File.WriteAllText(manifest, """{"schema_version":1,"schema_version":1}""");
-            var result = TestCli.Run(["inspect-integrated", "--annotation-version", "4", "--bindings", manifest, "--dafny", dafny,
+            var result = TestCli.Run(["integrated", "inspect", "--annotation-version", "4", "--bindings", manifest, "--dafny", dafny,
                 "--output", Path.Combine(directory, "result")]);
             CoreTests.Equal(2, result.Code);
             CoreTests.True(result.Json.Contains("duplicate", StringComparison.OrdinalIgnoreCase));
@@ -406,7 +406,7 @@ public static class IntegratedTests
             File.AppendAllText(Path.Combine(directory, "Decisions.dfy"), "\n// reviewed input changed\n");
             string baseline = Path.Combine(directory, "result", "result.json");
             string second = Path.Combine(directory, "second.json"); Files.WriteNew(second, manifest);
-            var result = TestCli.Run(["inspect-integrated", "--annotation-version", "4", "--bindings", Path.Combine(directory, "bindings.json"),
+            var result = TestCli.Run(["integrated", "inspect", "--annotation-version", "4", "--bindings", Path.Combine(directory, "bindings.json"),
                 "--dafny", dafny, "--output", Path.Combine(directory, "second-result"), "--baseline", baseline]);
             CoreTests.Equal(2, result.Code); CoreTests.True(result.Json.Contains("DF030", StringComparison.Ordinal));
         });

@@ -202,7 +202,8 @@ public static class ProjectReport
             ["Producing hosts, build projects and reviewer identities are trusted, not authenticated.", .. sourceReport?.Assumptions ?? []],
             [.. gaps, .. sourceReport?.Gaps ?? []], sourceReport?.SourceInventories);
         Files.WriteNew(manifestPath, manifest);
-        return EvidenceReport.Run(new(["report", "--manifest", manifestPath, "--output", output, "--format", options.Get("format", "json")]));
+        return EvidenceReport.Run(new(["evidence", "report", "--manifest", manifestPath,
+            "--output", output, "--format", options.Get("format", "json")]));
     }
 
     /// <summary>

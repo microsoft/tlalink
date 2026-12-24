@@ -17,7 +17,7 @@ case "$1" in
         LC_ALL=C sort -z | xargs -0 sha256sum
     } | sha256sum | cut -d' ' -f1
     ;;
-  kind-index|index|trace|inductive|temporal-proof|model-check|temporal-check)
+  kind-index|index|trace|inductive|temporal-proof|model-check|temporal-check|verify)
     export LEAN_PATH="$veil/.lake/build/lib/lean"
     for d in "$veil"/.lake/packages/*/.lake/build/lib/lean; do LEAN_PATH="$LEAN_PATH:$d"; done
     export TLALINK_MODE="$1" TLALINK_PROPERTY="${2:-}"
@@ -29,6 +29,27 @@ case "$1" in
           -o "$module.olean" "$module.lean"
       done < primitive-modules.txt
       export LEAN_PATH=".:$LEAN_PATH"
+    fi
+    if [[ "$1" = verify ]]; then
+      [[ "$2" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { echo "Invalid Lean module name" >&2; exit 2; }
+      while IFS= read -r source; do
+        source="${source%$'\r'}"
+        [[ "$source" =~ ^[A-Za-z_][A-Za-z0-9_]*\.lean$ && -f "$source" ]] ||
+          { echo "Invalid Lean proof source" >&2; exit 2; }
+        "$lean/bin/lean" -DwarningAsError=true \
+          --load-dynlib="$veil/.lake/packages/cvc5/.lake/build/lib/libcvc5_cvc5.so" \
+          -o "${source%.lean}.olean" "$source"
+        export LEAN_PATH=".:$LEAN_PATH"
+      done < sources.txt
+      { cat "$2.lean"; while IFS= read -r theorem; do
+          theorem="${theorem%$'\r'}"
+          [[ "$theorem" =~ ^[A-Za-z_][A-Za-z0-9_.]*$ ]] || { echo "Invalid theorem name" >&2; exit 2; }
+          printf '#check %s\n#print axioms %s\n' "$theorem" "$theorem"
+        done < theorems.txt; } > TheoremAudit.lean
+      "$lean/bin/lean" -DwarningAsError=true \
+        --load-dynlib="$veil/.lake/packages/cvc5/.lake/build/lib/libcvc5_cvc5.so" \
+        TheoremAudit.lean > theorem-audit.log
+      exit 0
     fi
     if [[ "$1" = kind-index ]]; then
       [[ "$2" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { echo "Invalid Veil kind name" >&2; exit 2; }

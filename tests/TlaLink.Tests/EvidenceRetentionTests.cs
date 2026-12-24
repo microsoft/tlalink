@@ -119,7 +119,9 @@ public static class EvidenceRetentionTests
             string relative = @"store\evidence\run.json";
             var review = f.Review(relative);
             Files.WriteNew(Path.Combine(accepted, "receipt.json"),
-                AcceptanceSummaryTests.Packet(reviews: [new("review", "stale", review)]) with { Project = "synthetic" });
+                AcceptanceSummaryTests.Packet(reviews: [
+                    new("review", "stale", review, "Synthetic retained review.", null)
+                ]) with { Project = "synthetic" });
             f.Old();
             f.Pins([new(@"store\accepted", "retained receipt")]);
             GcPlan plan = f.Plan();
@@ -171,7 +173,7 @@ public static class EvidenceRetentionTests
             })
             {
                 File.WriteAllText(f.Policy, json);
-                var result = TestCli.Run(["gc", "--store", f.Store, "--pins", f.Policy]);
+                var result = TestCli.Run(["evidence", "gc", "--store", f.Store, "--pins", f.Policy]);
                 Equal(2, result.Code);
             }
         });
@@ -182,7 +184,7 @@ public static class EvidenceRetentionTests
             f.Pins([]);
             string output = Path.Combine(f.Root, "plan.json");
             string before = f.Snapshot();
-            var result = TestCli.Run(["gc", "--store", f.Store, "--pins", f.Policy, "--output", output, "--format", "summary"]);
+            var result = TestCli.Run(["evidence", "gc", "--store", f.Store, "--pins", f.Policy, "--output", output, "--format", "summary"]);
             Equal(0, result.Code);
             using var summary = JsonDocument.Parse(result.Json);
             Equal("gc-plan", summary.RootElement.GetProperty("result_kind").GetString());
@@ -194,10 +196,10 @@ public static class EvidenceRetentionTests
             Equal(1, full.RootElement.GetProperty("counts").GetProperty("candidates").GetInt32());
             True(full.RootElement.TryGetProperty("fingerprints", out _));
             Equal(before, f.Snapshot());
-            Equal(2, TestCli.Run(["gc", "--store", f.Store, "--pins", f.Policy, "--output", output]).Code);
+            Equal(2, TestCli.Run(["evidence", "gc", "--store", f.Store, "--pins", f.Policy, "--output", output]).Code);
             foreach (string option in new[] { "--apply", "--delete", "--force" })
-                Equal(2, TestCli.Run(["gc", "--store", f.Store, "--pins", f.Policy, option, "true"]).Code);
-            Equal(2, TestCli.Run(["gc", "--store", f.Store, "--pins", f.Policy, "--output", Path.Combine(f.Store, "plan.json")]).Code);
+                Equal(2, TestCli.Run(["evidence", "gc", "--store", f.Store, "--pins", f.Policy, option, "true"]).Code);
+            Equal(2, TestCli.Run(["evidence", "gc", "--store", f.Store, "--pins", f.Policy, "--output", Path.Combine(f.Store, "plan.json")]).Code);
         });
         test("GC validates grace hours and supports text presentation", () => {
             var f = new Fixture(work);
@@ -205,8 +207,8 @@ public static class EvidenceRetentionTests
             f.Old();
             f.Pins([]);
             foreach (string value in new[] { "-1", "87601", "1.5", "abc" })
-                Equal(2, TestCli.Run(["gc", "--store", f.Store, "--pins", f.Policy, "--grace-hours", value]).Code);
-            var result = TestCli.Run(["gc", "--store", f.Store, "--pins", f.Policy, "--format", "text"]);
+                Equal(2, TestCli.Run(["evidence", "gc", "--store", f.Store, "--pins", f.Policy, "--grace-hours", value]).Code);
+            var result = TestCli.Run(["evidence", "gc", "--store", f.Store, "--pins", f.Policy, "--format", "text"]);
             Equal(0, result.Code);
             True(result.Json.Contains("candidate:", StringComparison.Ordinal));
             True(result.Json.Contains("deletion not authorized", StringComparison.Ordinal));
@@ -220,12 +222,12 @@ public static class EvidenceRetentionTests
             try
             {
                 Environment.CurrentDirectory = f.Root;
-                var result = TestCli.Run(["gc", "--store", @".\store", "--pins", @".\retention.json"]);
+                var result = TestCli.Run(["evidence", "gc", "--store", @".\store", "--pins", @".\retention.json"]);
                 Equal(0, result.Code);
                 using var document = JsonDocument.Parse(result.Json);
                 Equal(1, document.RootElement.GetProperty("counts").GetProperty("retained").GetInt32());
                 Directory.CreateDirectory(Path.Combine(f.Root, "plans"));
-                Equal(0, TestCli.Run(["gc", "--store", @".\store", "--pins", @".\retention.json",
+                Equal(0, TestCli.Run(["evidence", "gc", "--store", @".\store", "--pins", @".\retention.json",
                     "--output", @".\plans\.\plan.json"]).Code);
                 True(File.Exists(Path.Combine(f.Root, "plans", "plan.json")));
             }
@@ -294,7 +296,7 @@ public static class EvidenceRetentionTests
                 Equal(0, plan.Counts.Candidates);
                 True(plan.Diagnostics.Any(d => d.Message.Contains("Reparse", StringComparison.Ordinal)));
                 Throws(() => EvidenceGarbageCollection.Plan(alias, f.Policy, 24, f.Now));
-                Equal(2, TestCli.Run(["gc", "--store", f.Store, "--pins", f.Policy, "--output", Path.Combine(alias, "plan.json")]).Code);
+                Equal(2, TestCli.Run(["evidence", "gc", "--store", f.Store, "--pins", f.Policy, "--output", Path.Combine(alias, "plan.json")]).Code);
                 True(!File.Exists(Path.Combine(f.Store, "plan.json")));
                 True(Directory.Exists(outside));
             }
@@ -311,11 +313,11 @@ public static class EvidenceRetentionTests
             f.Pins([]);
             string plan = f.SavePlan();
             string before = f.Snapshot();
-            Equal(2, TestCli.Run(["gc", "--apply", plan, "--output", Path.Combine(f.Root, "refused.json")]).Code);
-            Equal(2, TestCli.Run(["gc", "--apply", plan, "--exclusive", "true"]).Code);
-            Equal(2, TestCli.Run(["gc", "--apply", plan, "--exclusive", "true", "--store", f.Store,
+            Equal(2, TestCli.Run(["evidence", "gc", "--apply", plan, "--output", Path.Combine(f.Root, "refused.json")]).Code);
+            Equal(2, TestCli.Run(["evidence", "gc", "--apply", plan, "--exclusive", "true"]).Code);
+            Equal(2, TestCli.Run(["evidence", "gc", "--apply", plan, "--exclusive", "true", "--store", f.Store,
                 "--output", Path.Combine(f.Root, "refused.json")]).Code);
-            Equal(2, TestCli.Run(["gc", "--exclusive", "true", "--store", f.Store, "--pins", f.Policy]).Code);
+            Equal(2, TestCli.Run(["evidence", "gc", "--exclusive", "true", "--store", f.Store, "--pins", f.Policy]).Code);
             Equal(before, f.Snapshot());
         });
         test("GC understands authoritative SANY library metadata without treating URIs as filepaths", () => {
@@ -344,7 +346,7 @@ public static class EvidenceRetentionTests
             f.Pins([]);
             File.Delete(input);
             string output = Path.Combine(f.Root, "full-plan.json");
-            var result = TestCli.Run(["gc", "--store", f.Store, "--pins", f.Policy, "--output", output, "--format", "summary"]);
+            var result = TestCli.Run(["evidence", "gc", "--store", f.Store, "--pins", f.Policy, "--output", output, "--format", "summary"]);
             Equal(2, result.Code);
             using var summary = JsonDocument.Parse(result.Json);
             Equal(10, summary.RootElement.GetProperty("entries").GetArrayLength());
@@ -605,7 +607,7 @@ public static class EvidenceRetentionTests
             Equal(2, f.Apply(f.SavePlan()).Code);
             Equal(before, f.Snapshot());
             string summary = Path.Combine(f.Root, "summary.json");
-            File.WriteAllText(summary, TestCli.Run(["gc", "--store", f.Store, "--pins", f.Policy, "--format", "summary"]).Json);
+            File.WriteAllText(summary, TestCli.Run(["evidence", "gc", "--store", f.Store, "--pins", f.Policy, "--format", "summary"]).Json);
             Equal(2, f.Apply(summary).Code);
         });
         test("GC apply rejects forged outside-store candidates and output inside the store", () => {
@@ -615,7 +617,7 @@ public static class EvidenceRetentionTests
             f.Pins([]);
             string before = f.Snapshot();
             string plan = f.SavePlan();
-            Equal(2, TestCli.Run(["gc", "--apply", plan, "--exclusive", "true", "--output", Path.Combine(f.Store, "receipt.json")]).Code);
+            Equal(2, TestCli.Run(["evidence", "gc", "--apply", plan, "--exclusive", "true", "--output", Path.Combine(f.Store, "receipt.json")]).Code);
             GcPlan original = ProjectInputs.Read<GcPlan>(plan);
             string outside = Directory.CreateDirectory(Path.Combine(f.Root, "store-other")).FullName;
             File.WriteAllText(plan, JsonSerializer.Serialize(original with {
@@ -785,7 +787,7 @@ public static class EvidenceRetentionTests
             return path;
         }
         public (int Code, string Json) Apply(string plan) =>
-            TestCli.Run(["gc", "--apply", plan, "--exclusive", "true", "--output", Receipt, "--format", "summary"]);
+            TestCli.Run(["evidence", "gc", "--apply", plan, "--exclusive", "true", "--output", Receipt, "--format", "summary"]);
         public string Snapshot() => string.Join("\n", Directory.GetFiles(Store, "*", SearchOption.AllDirectories)
             .Order(FilePaths.Comparer).Select(p => p + ":" + Files.Hash(p)));
     }

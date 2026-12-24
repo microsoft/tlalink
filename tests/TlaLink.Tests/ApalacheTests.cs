@@ -131,7 +131,7 @@ public static class ApalacheTests
             string configPath = Path.Combine(directory, Files.HashText(text) + ".json");
             if (!File.Exists(configPath)) File.WriteAllText(configPath, text);
             string output = Path.Combine(directory, Guid.NewGuid().ToString("N"));
-            var result = TestCli.Run(["check-apalache", "--config", configPath, "--apalache", jar, "--jar", sany,
+            var result = TestCli.Run(["apalache", "check", "--config", configPath, "--apalache", jar, "--jar", sany,
                 "--output", output, "--timeout", "60"]);
             if (result.Code != expected) throw new InvalidOperationException(result.Json + "\n" +
                 string.Join("\n", Directory.GetFiles(output, "*.log").Select(File.ReadAllText)));
@@ -219,19 +219,19 @@ public static class ApalacheTests
         {
             string output = boundedRun ??= Run(Analysis(model), 0);
             string result = Path.Combine(output, "result.json");
-            CoreTests.Equal(0, TestCli.Run(["read-apalache", "--result", result]).Code);
+            CoreTests.Equal(0, TestCli.Run(["apalache", "read", "--result", result]).Code);
             string before = Files.Read(model);
             try
             {
                 File.AppendAllText(model, "\n");
-                CoreTests.Equal(0, TestCli.Run(["read-apalache", "--result", result]).Code);
-                CoreTests.Equal(2, TestCli.Run(["read-apalache", "--result", result, "--current", "true"]).Code);
+                CoreTests.Equal(0, TestCli.Run(["apalache", "read", "--result", result]).Code);
+                CoreTests.Equal(2, TestCli.Run(["apalache", "read", "--result", result, "--current", "true"]).Code);
             }
             finally { File.WriteAllText(model, before); }
             ApalachePacket packet = ProjectInputs.Read<ApalachePacket>(result);
             packet.Claim = "inductive-invariants";
             File.WriteAllText(result, JsonSerializer.Serialize(packet, Files.Json));
-            CoreTests.Equal(1, TestCli.Run(["read-apalache", "--result", result]).Code);
+            CoreTests.Equal(1, TestCli.Run(["apalache", "read", "--result", result]).Code);
         });
         test("Apalache project workflow enforces exact claims configuration pins and negative controls", () =>
         {
@@ -256,32 +256,32 @@ public static class ApalacheTests
                     ConfigSha256: Files.Hash(negative), Claim: "not-established")]);
             Files.WriteNew(projectPath, project);
             Files.WriteNew(requirementsPath, policy);
-            CoreTests.Equal(0, TestCli.Run(["doctor", "--project", projectPath]).Code);
-            CoreTests.Equal(0, TestCli.Run(["plan", "--project", projectPath]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "check", "--project", projectPath]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "check", "--project", projectPath]).Code);
             foreach (CheckObligation unsupported in new[] {
                 new CheckObligation("progress", "progress", "credit", ["bounded"]),
                 new CheckObligation("deadlock", "deadlock", "credit", ["inductive"]),
                 new CheckObligation("negative-safety", "safety", "credit", ["control"]) })
             {
                 File.WriteAllText(projectPath, JsonSerializer.Serialize(project with { CheckObligations = [unsupported] }, Files.Json));
-                var missing = TestCli.Run(["plan", "--project", projectPath]);
+                var missing = TestCli.Run(["project", "check", "--project", projectPath]);
                 CoreTests.Equal(2, missing.Code);
                 CoreTests.True(missing.Json.Contains("\"missing\"", StringComparison.Ordinal));
             }
             File.WriteAllText(projectPath, JsonSerializer.Serialize(project, Files.Json));
             string output = Path.Combine(directory, "project-run");
-            var run = TestCli.Run(["run", "--project", projectPath, "--output", output]);
+            var run = TestCli.Run(["project", "run", "--project", projectPath, "--output", output]);
             if (run.Code != 0) throw new InvalidOperationException(run.Json);
-            var accept = TestCli.Run(["accept", "--project", projectPath, "--run", output]);
+            var accept = TestCli.Run(["project", "accept", "--project", projectPath, "--run", output]);
             if (accept.Code != 0) throw new InvalidOperationException(accept.Json);
-            CoreTests.Equal(0, TestCli.Run(["explain", "--project", projectPath, "--run", output, "--format", "text"]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", projectPath, "--run", output, "--format", "text"]).Code);
             File.WriteAllText(requirementsPath, JsonSerializer.Serialize(policy with {
                 Requirements = [policy.Requirements[0] with { Claim = "inductive-invariants" }, .. policy.Requirements.Skip(1)]
             }, Files.Json));
-            CoreTests.Equal(2, TestCli.Run(["doctor", "--project", projectPath]).Code);
+            CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", projectPath]).Code);
             File.WriteAllText(requirementsPath, JsonSerializer.Serialize(policy, Files.Json));
             File.AppendAllText(bounded, "\n");
-            CoreTests.Equal(2, TestCli.Run(["doctor", "--project", projectPath]).Code);
+            CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", projectPath]).Code);
         });
         test("Apalache project preflight rejects unsupported model declarations before execution and pins imports", () =>
         {
@@ -317,7 +317,7 @@ public static class ApalacheTests
             ApalacheAnalysis scope = Analysis(pilot) with { ConstInit = null };
             File.WriteAllText(dependency, "---- MODULE PreflightDependency ----\nASSUME TRUE\n====\n");
             Configure(scope);
-            foreach (string command in new[] { "doctor", "plan", "run" })
+            foreach (string command in new[] { "doctor", "run" })
             {
                 string output = Path.Combine(directory, "blocked-" + command);
                 var result = TestCli.Run(command == "run"
@@ -331,17 +331,17 @@ public static class ApalacheTests
             foreach (string property in new[] { "TemporalSafety", "Parameterized", "Missing" })
             {
                 Configure(scope with { Properties = [property] });
-                var result = TestCli.Run(["doctor", "--project", projectPath]);
+                var result = TestCli.Run(["project", "check", "--project", projectPath]);
                 CoreTests.Equal(2, result.Code);
                 CoreTests.True(result.Json.Contains(property, StringComparison.Ordinal));
             }
             Configure(scope);
-            var ready = TestCli.Run(["doctor", "--project", projectPath]);
+            var ready = TestCli.Run(["project", "check", "--project", projectPath]);
             CoreTests.Equal(0, ready.Code);
             using JsonDocument report = JsonDocument.Parse(ready.Json);
             CoreTests.Equal(Files.Hash(dependency), report.RootElement.GetProperty("fingerprints").GetProperty(dependency).GetString()!);
             File.WriteAllText(pilot, source.Replace("Init == x = 0", "Init == Missing", StringComparison.Ordinal));
-            CoreTests.Equal(2, TestCli.Run(["doctor", "--project", projectPath]).Code);
+            CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", projectPath]).Code);
         });
     }
 }

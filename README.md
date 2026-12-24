@@ -158,6 +158,11 @@ Agents can load the focused [workspace CLI skills](AGENTS.md#agent-cli-skills)
 for source navigation, correspondence inspection, deliberate link maintenance
 and complete proof-campaign execution.
 
+Repeatable workflows use task namespaces such as `project check`, `project run`,
+`project accept`, `project review` and `campaign report`; see the
+[project workflow](REFERENCE.md#project-workflow). A run performs its own
+preflight, so `project check` is optional during normal execution.
+
 ## What you do, and what the agent does
 
 | You | The agent |

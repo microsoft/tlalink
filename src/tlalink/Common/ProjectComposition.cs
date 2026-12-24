@@ -17,7 +17,8 @@ public sealed record StageAuthoring(string Id, string Kind, List<string>? Depend
     string? Scope = null, string? Target = null, List<PrimitiveUse>? Primitives = null,
     List<FairnessAssumption>? Fairness = null);
 public sealed record ReviewAuthoring(string Id, string Claim, List<string> Assumptions,
-    List<string>? Inputs = null, List<string>? InputSets = null, ReviewOrigin Origin = ReviewOrigin.Human);
+    List<string>? Inputs = null, List<string>? InputSets = null, ReviewOrigin Origin = ReviewOrigin.Agent,
+    HumanDecision? Decision = null);
 public sealed record ProjectComponent(int SchemaVersion, string Kind, string Id, List<StageAuthoring> Stages,
     List<ReviewAuthoring>? Obligations = null, List<CheckObligation>? CheckObligations = null,
     List<string>? Components = null, [property: JsonPropertyName("$schema")] string? EditorSchema = null);
@@ -117,7 +118,6 @@ public static class ProjectComposition
         private readonly Dictionary<string, ExecutionProfile> profiles = new(StringComparer.Ordinal);
         private readonly HashSet<string> visited = new(FilePaths.Comparer);
         private readonly HashSet<string> active = new(FilePaths.Comparer);
-        private readonly Dictionary<string, string> stageIds = new(StringComparer.Ordinal);
 
         private T Document<T>(string file, string kind)
         {
@@ -251,7 +251,6 @@ public static class ProjectComposition
             foreach (StageAuthoring stage in component.Stages)
             {
                 Id(file, stage.Id);
-                if (!stageIds.TryAdd(stage.Id, file)) throw Error(file, "Duplicate component stage ID: " + stage.Id);
                 _ = Stage(file, stage);
             }
             foreach (string selected in component.Components ?? []) Component(ProjectInputs.Resolve(file, selected), depth + 1);
@@ -307,7 +306,7 @@ public static class ProjectComposition
                 HashSet<string> identities = new(FilePaths.Comparer);
                 inputs = inputs.Where(p => identities.Add(ProjectInputs.Resolve(root, p))).ToList();
             }
-            return new(source.Id, source.Claim, source.Assumptions, inputs, source.Origin);
+            return new(source.Id, source.Claim, source.Assumptions, inputs, source.Origin, source.Decision);
         }
 
         private string Rebase(string file, string value)

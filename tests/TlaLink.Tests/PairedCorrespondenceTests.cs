@@ -64,7 +64,7 @@ public static class PairedCorrespondenceTests
             string scope = Path.Combine(directory, "scope.json");
             Files.WriteNew(scope, new CorrespondenceConfiguration(Schema.Version, "correspondence-scope", Markup.Version,
                 [new("state", "tla", [model], RequiredBindings: ["state::value"])], []));
-            var response = TestCli.Run(["inspect", "--annotation-version", "4", "--source", source,
+            var response = TestCli.Run(["tla", "inspect", "--annotation-version", "4", "--source", source,
                 "--scope", scope, "--target", "state", "--jar", TestTools.Jar(root)]);
             if (response.Code != 0) throw new InvalidOperationException(response.Json);
             using JsonDocument packet = JsonDocument.Parse(response.Json);
@@ -98,7 +98,7 @@ public static class PairedCorrespondenceTests
             string scope = Path.Combine(directory, "scope.json");
             Files.WriteNew(scope, new CorrespondenceConfiguration(Schema.Version, "correspondence-scope", Markup.Version,
                 [new("lamp", "tla", [model], RequiredBindings: ["lamp::change"])], []));
-            (int Code, string Json) Inspect() => TestCli.Run(["inspect", "--annotation-version", Markup.Version.ToString(),
+            (int Code, string Json) Inspect() => TestCli.Run(["tla", "inspect", "--annotation-version", Markup.Version.ToString(),
                 "--source", source, "--scope", scope, "--target", "lamp", "--jar", TestTools.Jar(root)]);
             var good = Inspect();
             if (good.Code != 0) throw new InvalidOperationException(good.Json);

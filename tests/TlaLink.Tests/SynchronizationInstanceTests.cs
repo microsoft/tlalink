@@ -138,7 +138,7 @@ public static class SynchronizationInstanceTests
         {
             string directory = Copy(work, "instances-cli");
             string scope = Path.Combine(directory, "scope.json");
-            var passed = TestCli.Run(["check-synchronization", "--scope", scope, "--jar", jar, "--format", "summary"]);
+            var passed = TestCli.Run(["synchronization", "check", "--scope", scope, "--jar", jar, "--format", "summary"]);
             CoreTests.Equal(0, passed.Code);
             using (JsonDocument summary = JsonDocument.Parse(passed.Json))
             {
@@ -146,12 +146,12 @@ public static class SynchronizationInstanceTests
                 CoreTests.True(coverage.GetProperty("bound").GetInt32() == 6 && coverage.GetProperty("unbound").GetInt32() == 0);
                 CoreTests.Equal(6, coverage.GetProperty("contracts").EnumerateArray().Count(c => c.GetProperty("status").GetString() == "matched"));
             }
-            var full = TestCli.Run(["check-synchronization", "--scope", scope, "--jar", jar]);
+            var full = TestCli.Run(["synchronization", "check", "--scope", scope, "--jar", jar]);
             SynchronizationResult result = (SynchronizationResult)AnalysisDocuments.Parse(full.Json);
             CoreTests.True(result.Fingerprints.ContainsKey(Path.Combine(directory, "Pump.tla")) && result.Region.Coverage!.Sites.Count == 6);
             File.Copy(Path.Combine(directory, "mutants", "wrong-operator.tla"), Path.Combine(directory, "Pump.tla"), overwrite: true);
-            CoreTests.Equal(1, TestCli.Run(["check-synchronization", "--scope", scope, "--jar", jar]).Code);
-            CoreTests.Equal(2, TestCli.Run(["check-synchronization", "--scope", scope]).Code);
+            CoreTests.Equal(1, TestCli.Run(["synchronization", "check", "--scope", scope, "--jar", jar]).Code);
+            CoreTests.Equal(2, TestCli.Run(["synchronization", "check", "--scope", scope]).Code);
         });
     }
 

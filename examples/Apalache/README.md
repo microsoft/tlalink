@@ -30,9 +30,9 @@ Apalache/
 ## Run it
 
 ```powershell
-.\TlaLink.ps1 doctor --project .\examples\Apalache\tlalink.project.json
-.\TlaLink.ps1 run --project .\examples\Apalache\tlalink.project.json --scenario credit --output .\Results\apalache-credit
-.\TlaLink.ps1 accept --project .\examples\Apalache\tlalink.project.json --run .\Results\apalache-credit
+.\TlaLink.ps1 project check --project .\examples\Apalache\tlalink.project.json
+.\TlaLink.ps1 project run --project .\examples\Apalache\tlalink.project.json --scenario credit --output .\Results\apalache-credit
+.\TlaLink.ps1 project accept --project .\examples\Apalache\tlalink.project.json --run .\Results\apalache-credit
 ```
 
 See [Apalache setup and analysis](../../REFERENCE.md#using-apalache-with-tla)

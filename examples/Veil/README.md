@@ -28,11 +28,11 @@ $dir = '.\examples\Veil'
 $project = "$dir\tlalink.project.json"
 .\TlaLink.ps1 links inspect --annotation-version 4 --scope "$dir\lamp-scope.json" --target lamp --source "$dir\Lamp.cs" --section source --section model --include-unlinked false --format text --timeout 120
 .\TlaLink.ps1 links check --annotation-version 4 --scope "$dir\gate-scope.json" --target gate --source "$dir\Gate.cs" --timeout 120
-.\TlaLink.ps1 doctor --project $project --scenario lamp
-.\TlaLink.ps1 run --project $project --scenario lamp --output .\Results\lamp-new
-.\TlaLink.ps1 accept --project $project --run .\Results\lamp-new
-.\TlaLink.ps1 run --project $project --scenario gate --output .\Results\gate-new
-.\TlaLink.ps1 accept --project $project --run .\Results\gate-new
+.\TlaLink.ps1 project check --project $project --scenario lamp
+.\TlaLink.ps1 project run --project $project --scenario lamp --output .\Results\lamp-new
+.\TlaLink.ps1 project accept --project $project --run .\Results\lamp-new
+.\TlaLink.ps1 project run --project $project --scenario gate --output .\Results\gate-new
+.\TlaLink.ps1 project accept --project $project --run .\Results\gate-new
 ```
 
 Use new output directories each time. Lamp checks six inductive obligations,

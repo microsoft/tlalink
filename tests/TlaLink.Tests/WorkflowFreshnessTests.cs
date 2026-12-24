@@ -94,7 +94,12 @@ public static class WorkflowFreshnessTests
     private static Fixture ReplaceReview(Fixture fixture)
     {
         Save(fixture.ProjectPath, fixture.Project with {
-            Obligations = [new("adequacy", "One scoped synthetic mapping review.", ["Cooperative synthetic callers."], ["review.md"])]
+            Obligations = [new("adequacy", "One scoped synthetic mapping decision.",
+                ["Cooperative synthetic callers."], ["review.md"], ReviewOrigin.Human,
+                new("Accept the synthetic replacement boundary?",
+                    [new("accept", "Accept boundary", "The replacement boundary is accepted."),
+                     new("reject", "Reject boundary", "The replacement boundary remains unaccepted.")],
+                    "accept", "Accept for the synthetic policy-reassessment fixture."))]
         });
         Save(Path.Combine(fixture.Directory, "requirements.json"), fixture.Policy with {
             Requirements = fixture.Policy.Requirements.Select(r => r with { Reviews = ["adequacy"] }).ToList()
@@ -102,15 +107,15 @@ public static class WorkflowFreshnessTests
         return Reload(fixture);
     }
 
-    private static void Decision(Fixture fixture, string id, ReviewOrigin origin = ReviewOrigin.Human)
+    private static void Decision(Fixture fixture, string id, ReviewOrigin origin = ReviewOrigin.Agent)
     {
         ReviewObligation obligation = fixture.Project.Obligations.Single(o => o.Id == id);
         string directory = Directory.CreateDirectory(Path.Combine(fixture.Directory, "reviews", id)).FullName;
         Files.WriteNew(Path.Combine(directory, "synthetic.json"), new ReviewDecision(Schema.Version, "review-decision",
             id, Schema.Hash(obligation), "accepted", "unit-test-data-only",
-            "Synthetic acceptance data; not a real human approval.", DateTimeOffset.UtcNow,
+            "Synthetic acceptance data; not a real review.", DateTimeOffset.UtcNow,
             new(FilePaths.Comparer) { ["review.md"] = Files.Hash(Path.Combine(fixture.Directory, "review.md")) },
-            ["review.md"], origin));
+            ["review.md"], origin, Selection: origin == ReviewOrigin.Human ? "accept" : null));
     }
 
     private static Fixture AddScenario(Fixture fixture)
@@ -143,7 +148,7 @@ public static class WorkflowFreshnessTests
             CoreTests.Equal(1, result.Report.Requirements.Count);
             CoreTests.Equal("pending", result.Report.Reviews.Single().Status);
             CoreTests.Equal("not-accepted", result.Report.AcceptanceStatus);
-            CoreTests.True(result.Report.NextSteps.All(s => s.Kind is not ("run" or "check-stage")));
+            CoreTests.True(result.Report.NextSteps.All(s => s.Kind is not ("project-run" or "project-check-stage")));
             CoreTests.True(recorded.SequenceEqual(File.ReadAllBytes(Path.Combine(f.RunDirectory, "run.json"))));
         });
         test("unselected stages coverage and requirements can change but shared source bytes remain current inputs", () =>
@@ -231,12 +236,12 @@ public static class WorkflowFreshnessTests
             CoreTests.Equal(review, result.Report.ChangedReviewInputs.Single());
             CoreTests.True(result.Report.Diagnostics.All(d => d.Is(ErrorCode.WorkflowRequirementUnsatisfied)));
             AcceptanceSummary summary = (AcceptanceSummary)CommandSummary.Create(result.Report,
-                new CliOptions(["accept", "--project", f.ProjectPath, "--run", f.RunDirectory]), result.Worklist);
+                new CliOptions(["project", "accept", "--project", f.ProjectPath, "--run", f.RunDirectory]), result.Worklist);
             CoreTests.Equal(review, summary.ChangedReviewInputs.Single());
             CoreTests.Equal(1, summary.Counts!["changed_review_inputs"]);
             CoreTests.True(summary.NextSteps.Any(s => s.Kind == "review"));
-            CoreTests.True(summary.NextSteps.All(s => s.Kind is not ("run" or "check-stage")));
-            CoreTests.True(summary.NextSteps.Single(s => s.Kind == "accept").Arguments.Contains(f.RunDirectory));
+            CoreTests.True(summary.NextSteps.All(s => s.Kind is not ("project-run" or "project-check-stage")));
+            CoreTests.True(summary.NextSteps.Single(s => s.Kind == "project-accept").Arguments.Contains(f.RunDirectory));
         });
         test("execution dependencies win when a declared review input is also consumed by the stage", () =>
         {
@@ -246,8 +251,8 @@ public static class WorkflowFreshnessTests
             CoreTests.Equal("stale", result.Report.CurrentApplicability);
             CoreTests.Equal(0, result.Report.ChangedReviewInputs.Count);
             CoreTests.True(result.Report.Diagnostics.Any(d => d.Is(ErrorCode.WorkflowEvidenceStale)));
-            CoreTests.True(result.Report.NextSteps.Select(s => s.Kind).SequenceEqual(["doctor", "run"]));
-            WorkflowNextStep rerun = result.Report.NextSteps.Single(s => s.Kind == "run");
+            CoreTests.True(result.Report.NextSteps.Select(s => s.Kind).SequenceEqual(["project-check", "project-run"]));
+            WorkflowNextStep rerun = result.Report.NextSteps.Single(s => s.Kind == "project-run");
             CoreTests.Equal("scope", new CliOptions(rerun.Arguments.ToArray()).Required("scenario"));
             CoreTests.True(!Directory.Exists(new CliOptions(rerun.Arguments.ToArray()).Required("output")));
         });
@@ -308,6 +313,10 @@ public static class WorkflowFreshnessTests
             Fixture original = Create(work, "policy-replacement", multipleReviews: true);
             Decision(original, "inspection");
             Decision(original, "second-inspection");
+            CoreTests.Equal("accepted", ProjectAcceptance.ReviewStatus(
+                original.ProjectPath, original.Project, "inspection"));
+            CoreTests.Equal("accepted", ProjectAcceptance.ReviewStatus(
+                original.ProjectPath, original.Project, "second-inspection"));
             CoreTests.Equal("accepted", original.Evaluate().Report.AcceptanceStatus);
             byte[] runBytes = File.ReadAllBytes(Path.Combine(original.RunDirectory, "run.json"));
             Fixture current = ReplaceReview(original);
@@ -323,11 +332,11 @@ public static class WorkflowFreshnessTests
             CoreTests.True(result.Report.Diagnostics.All(d => d.Is(ErrorCode.WorkflowRequirementUnsatisfied)));
             CoreTests.True(runBytes.SequenceEqual(File.ReadAllBytes(Path.Combine(current.RunDirectory, "run.json"))));
             AcceptanceSummary summary = (AcceptanceSummary)CommandSummary.Create(result.Report,
-                new CliOptions(["accept", "--project", current.ProjectPath, "--run", current.RunDirectory]), result.Worklist);
+                new CliOptions(["project", "accept", "--project", current.ProjectPath, "--run", current.RunDirectory]), result.Worklist);
             CoreTests.Equal("review-only", summary.PolicyReassessment!.Status);
             CoreTests.True(summary.PolicyReassessment.Recorded.RequirementsSha256 !=
                 summary.PolicyReassessment.Current.RequirementsSha256);
-            Decision(current, "adequacy");
+            Decision(current, "adequacy", ReviewOrigin.Human);
             CoreTests.Equal("accepted", current.Evaluate().Report.AcceptanceStatus);
             CoreTests.True(runBytes.SequenceEqual(File.ReadAllBytes(Path.Combine(current.RunDirectory, "run.json"))));
         });
@@ -519,7 +528,7 @@ public static class WorkflowFreshnessTests
             Fixture f = ReplaceReview(Create(work, "policy-report"));
             string output = Path.Combine(f.Directory, "report.md");
             byte[] run = File.ReadAllBytes(Path.Combine(f.RunDirectory, "run.json"));
-            CoreTests.Equal(0, TlaLink.Program.Main(["report", "--project", f.ProjectPath, "--run", f.RunDirectory,
+            CoreTests.Equal(0, TlaLink.Program.Main(["project", "report", "--project", f.ProjectPath, "--run", f.RunDirectory,
                 "--output", output, "--format", "summary"]));
             AcceptanceResult acceptance = ProjectInputs.Read<AcceptanceResult>(output + ".run-1.acceptance.json");
             CoreTests.Equal("review-only", acceptance.PolicyReassessment!.Status);
@@ -535,7 +544,7 @@ public static class WorkflowFreshnessTests
             CoreTests.Equal("pending", stage.Reviews.Single().Status);
             CoreTests.Equal("current", stage.CurrentApplicability);
             CoreTests.Equal("not-accepted", stage.AcceptanceStatus);
-            CoreTests.True(stage.NextSteps.All(s => s.Kind is not ("run" or "check-stage")));
+            CoreTests.True(stage.NextSteps.All(s => s.Kind is not ("project-run" or "project-check-stage")));
             CoreTests.True(run.SequenceEqual(File.ReadAllBytes(Path.Combine(f.RunDirectory, "run.json"))));
         });
         test("rerun guidance fails closed on damaged archives and changed independent expectations", () =>
@@ -574,21 +583,21 @@ public static class WorkflowFreshnessTests
             };
             List<WorkflowNextStep> guidance = WorkflowRerunGuidance.Create(f.ProjectPath,
                 f.Project with { ResultStore = "store" }, scenario, run, report);
-            WorkflowNextStep isolated = guidance.Single(s => s.Kind == "check-stage");
+            WorkflowNextStep isolated = guidance.Single(s => s.Kind == "project-check-stage");
             CoreTests.Equal("search", isolated.Stage);
             CliOptions command = new(isolated.Arguments.ToArray());
             CoreTests.Equal("scope", command.Required("scenario"));
             CoreTests.Equal("search", command.Required("stage"));
             CoreTests.True(!command.Has("timeout") && !command.Has("fingerprint"));
-            CoreTests.True(guidance.Any(s => s.Kind == "run"));
-            string output = new CliOptions(guidance.Single(s => s.Kind == "run").Arguments.ToArray()).Required("output");
+            CoreTests.True(guidance.Any(s => s.Kind == "project-run"));
+            string output = new CliOptions(guidance.Single(s => s.Kind == "project-run").Arguments.ToArray()).Required("output");
             CoreTests.Equal(output, new CliOptions(WorkflowRerunGuidance.Create(f.ProjectPath,
                 f.Project with { ResultStore = "store" }, scenario, run, report)
-                .Single(s => s.Kind == "run").Arguments.ToArray()).Required("output"));
+                .Single(s => s.Kind == "project-run").Arguments.ToArray()).Required("output"));
             Directory.CreateDirectory(output);
             string fresh = new CliOptions(WorkflowRerunGuidance.Create(f.ProjectPath,
                 f.Project with { ResultStore = "store" }, scenario, run, report)
-                .Single(s => s.Kind == "run").Arguments.ToArray()).Required("output");
+                .Single(s => s.Kind == "project-run").Arguments.ToArray()).Required("output");
             CoreTests.True(fresh != output && !Directory.Exists(fresh));
             CoreTests.True(WorkflowRerunGuidance.Create(f.ProjectPath, f.Project, scenario, run, report)
                 .All(s => s.Kind != "check-stage"));

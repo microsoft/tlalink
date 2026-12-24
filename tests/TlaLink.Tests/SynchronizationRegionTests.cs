@@ -163,14 +163,14 @@ public static class SynchronizationRegionTests
         test("check-synchronization reports passed, rejected and incomplete outcomes with pinned inputs", () =>
         {
             string directory = Copy(work, "region-cli");
-            var passed = TestCli.Run(["check-synchronization", "--scope", Path.Combine(directory, "scope.json")]);
+            var passed = TestCli.Run(["synchronization", "check", "--scope", Path.Combine(directory, "scope.json")]);
             CoreTests.Equal(0, passed.Code);
             SynchronizationResult result = (SynchronizationResult)AnalysisDocuments.Parse(passed.Json);
             CoreTests.True(result.Status == "passed" && result.Fingerprints.ContainsKey(Path.Combine(directory, "scope.json")));
             File.Copy(Path.Combine(directory, "mutants", "raw-interlocked.cs"), Path.Combine(directory, "Connection.cs"), overwrite: true);
-            CoreTests.Equal(1, TestCli.Run(["check-synchronization", "--scope", Path.Combine(directory, "scope.json"), "--format", "summary"]).Code);
+            CoreTests.Equal(1, TestCli.Run(["synchronization", "check", "--scope", Path.Combine(directory, "scope.json"), "--format", "summary"]).Code);
             File.WriteAllText(Path.Combine(directory, "Connection.cs"), "class Broken {");
-            CoreTests.Equal(2, TestCli.Run(["check-synchronization", "--scope", Path.Combine(directory, "scope.json")]).Code);
+            CoreTests.Equal(2, TestCli.Run(["synchronization", "check", "--scope", Path.Combine(directory, "scope.json")]).Code);
         });
         test("a synchronization stage runs without a model checker and its receipt is accepted", () =>
         {
@@ -188,7 +188,7 @@ public static class SynchronizationRegionTests
                 new("connection-checked", "region", "connection", "passed"),
                 new("raw-control-rejected", "region", "raw-control", "rejected", "SR100",
                     DiagnosticText: "raw synchronization type System.Threading.Interlocked", DiagnosticCount: 1)]));
-            using (JsonDocument plan = JsonDocument.Parse(TestCli.Run(["plan", "--project", path, "--format", "summary"]).Json))
+            using (JsonDocument plan = JsonDocument.Parse(TestCli.Run(["project", "check", "--project", path, "--format", "summary"]).Json))
             {
                 CoreTests.Equal("ready", plan.RootElement.GetProperty("status").GetString());
                 JsonElement[] regions = [.. plan.RootElement.GetProperty("regions").EnumerateArray()];
@@ -196,21 +196,21 @@ public static class SynchronizationRegionTests
                 CoreTests.Equal(1, regions.Count(r => r.GetProperty("status").GetString() == "rejected"));
             }
             string run = Path.Combine(directory, "runs", "region");
-            CoreTests.Equal(0, TestCli.Run(["run", "--project", path, "--scenario", "region", "--output", run]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "run", "--project", path, "--scenario", "region", "--output", run]).Code);
             WorkflowRun recorded = ProjectInputs.Read<WorkflowRun>(Path.Combine(run, "run.json"));
             CoreTests.Equal("passed", recorded.Stages.Single(s => s.Id == "connection").Outcome);
             CoreTests.Equal("rejected", recorded.Stages.Single(s => s.Id == "raw-control").Outcome);
             CoreTests.True(recorded.Fingerprints.Keys.Any(k => k == Path.Combine(control, "Connection.cs")));
-            CoreTests.Equal(0, TestCli.Run(["accept", "--project", path, "--run", run]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", path, "--run", run]).Code);
             string report = Path.Combine(directory, "report.md");
-            CoreTests.Equal(0, TestCli.Run(["report", "--project", path, "--run", run, "--output", report]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "report", "--project", path, "--run", run, "--output", report]).Code);
             EvidenceReportNode node = ProjectInputs.Read<EvidenceReportManifest>(report + ".json").Nodes.Single(n => n.Title == "region: connection");
             CoreTests.True(node.Assumptions.Any(a => a.StartsWith("Environment frame-sink (interface): Post buffers", StringComparison.Ordinal)));
             CoreTests.True(node.Gaps.Any(g => g.Contains("frame-sink obligations have no declared supporting evidence", StringComparison.Ordinal)));
             File.AppendAllText(Path.Combine(directory, "Connection.cs"), "\n");
-            CoreTests.Equal(2, TestCli.Run(["accept", "--project", path, "--run", run]).Code);
+            CoreTests.Equal(2, TestCli.Run(["project", "accept", "--project", path, "--run", run]).Code);
             _ = Environment(directory, "evidence");
-            var unknown = TestCli.Run(["doctor", "--project", path]);
+            var unknown = TestCli.Run(["project", "check", "--project", path]);
             CoreTests.True(unknown.Code != 0 && unknown.Json.Contains("transport-conformance", StringComparison.Ordinal));
         });
     }

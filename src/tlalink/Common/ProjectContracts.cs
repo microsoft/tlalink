@@ -21,15 +21,18 @@ public sealed record AnalysisStage(string Id, string Kind, List<string> DependsO
     List<FairnessAssumption>? Fairness = null);
 public sealed record AnalysisScenario(string Id, List<AnalysisStage> Stages);
 public enum ReviewOrigin { Human, Agent }
+public sealed record DecisionOption(string Id, string Label, string Consequence);
+public sealed record HumanDecision(string Question, List<DecisionOption> Options,
+    string RecommendedOption, string Recommendation);
 public sealed record ReviewObligation(string Id, string Claim, List<string> Assumptions, List<string> Inputs,
-    ReviewOrigin Origin = ReviewOrigin.Human);
+    ReviewOrigin Origin = ReviewOrigin.Agent, HumanDecision? Decision = null);
 public sealed record CheckObligation(string Id, string Kind, string Scenario, List<string> Requirements);
 public sealed record CheckCoverage(string Id, string Kind, string Scenario, string Status,
     List<string> Requirements, List<string> Gaps);
 public sealed record ReviewDecision(int SchemaVersion, string Kind, string Obligation, string ObligationSha256,
     string Disposition, string Reviewer, string Rationale, DateTimeOffset RecordedAt,
-    Dictionary<string, string> Fingerprints, List<string> Evidence, ReviewOrigin Origin = ReviewOrigin.Human,
-    PrimitiveSupport? PrimitiveSupport = null);
+    Dictionary<string, string> Fingerprints, List<string> Evidence, ReviewOrigin Origin = ReviewOrigin.Agent,
+    PrimitiveSupport? PrimitiveSupport = null, string? Selection = null);
 public sealed record AnalysisProject(int SchemaVersion, string Kind, string Id, ProjectTools Tools,
     CompilerProfile Compiler, string Requirements, List<AnalysisScenario> Scenarios,
     List<ReviewObligation> Obligations, string ReviewDirectory, List<CheckObligation>? CheckObligations = null,
@@ -73,7 +76,7 @@ public sealed class WorkflowRun
 public static class ProjectInputs
 {
     internal static readonly string[] StageKinds = [
-        "inspect", "verify", "oracle", "inputs", "tlc", "trace", "synchronization", "csharp-regression", "dafny-verify",
+        "inspect", "verify", "oracle", "inputs", "tlc", "trace", "synchronization", "csharp-regression", "dafny-verify", "lean-verify",
         "apalache-typecheck", "apalache-check", "apalache-inductive", "veil-inductive",
         "veil-model-check", "veil-temporal-check", "veil-temporal-proof", "veil-trace",
         "p-inspect", "p-pchecker", "p-pex", "p-psym", "p-pverifier", "p-pobserve"
@@ -190,6 +193,15 @@ public static class ProjectInputs
                         VeilTraceAnalysis trace = VeilTraceBackend.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
                         VeilPrimitiveUses(path, stage, trace.Scope);
                     }
+                    else if (stage.Kind == "lean-verify")
+                    {
+                        if (stage.Config == null || stage.Bindings != null || stage.Models != null ||
+                            stage.Sources != null || stage.Arguments != null || stage.Scope != null ||
+                            stage.Target != null || stage.Primitives != null)
+                            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                                "Lean verification takes one explicit lean-verification config.");
+                        _ = LeanVerification.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
+                    }
                     else if (stage.Kind is "csharp-regression" or "dafny-verify")
                     {
                         if (stage.Config == null || stage.Bindings != null || stage.Models != null ||
@@ -298,6 +310,20 @@ public static class ProjectInputs
             if (!Enum.IsDefined(obligation.Origin) || string.IsNullOrWhiteSpace(obligation.Claim) || obligation.Inputs.Count == 0 ||
                 obligation.Assumptions.Any(string.IsNullOrWhiteSpace))
                 throw new InputException(ErrorCode.InvalidWorkflowInput, "Review obligations require a claim, explicit inputs and nonempty assumptions.");
+            if ((obligation.Origin == ReviewOrigin.Human) != (obligation.Decision != null))
+                throw new InputException(ErrorCode.InvalidWorkflowInput,
+                    "Human review obligations require decision metadata; agent obligations cannot declare a human decision: " + obligation.Id);
+            if (obligation.Decision is { } decision)
+            {
+                if (string.IsNullOrWhiteSpace(decision.Question) || string.IsNullOrWhiteSpace(decision.Recommendation) ||
+                    decision.Options.Count is < 2 or > 10 || decision.Options.Any(option =>
+                        !Schema.IsStableId(option.Id) || string.IsNullOrWhiteSpace(option.Label) ||
+                        string.IsNullOrWhiteSpace(option.Consequence)) ||
+                    decision.Options.Select(option => option.Id).Distinct(StringComparer.Ordinal).Count() != decision.Options.Count ||
+                    !decision.Options.Any(option => option.Id == decision.RecommendedOption))
+                    throw new InputException(ErrorCode.InvalidWorkflowInput,
+                        "Human decisions require a question, 2..10 unique options with consequences, and a recommended option: " + obligation.Id);
+            }
             foreach (string input in obligation.Inputs) _ = Resolve(path, input);
         }
         Primitives.Select(path, project, project.Scenarios.SelectMany(s => s.Stages));
@@ -324,7 +350,14 @@ public static class ProjectInputs
                     throw new InputException(ErrorCode.InvalidWorkflowInput, "Unknown required review: " + review);
             AnalysisStage selected = scenario.Stages.Single(s => s.Id == requirement.Stage);
             bool nativeClaim = PInputs.IsStage(selected.Kind) || ApalacheInputs.IsStage(selected.Kind) ||
-                VeilChecks.IsStage(selected.Kind) || selected.Kind is "veil-trace" or "csharp-regression" or "dafny-verify";
+                VeilChecks.IsStage(selected.Kind) || selected.Kind is "veil-trace" or "csharp-regression" or "dafny-verify" or "lean-verify";
+            if (selected.Kind == "lean-verify")
+            {
+                if (requirement.Expected == "passed" ? requirement.Claim != "lean-kernel-theorems" :
+                    requirement.Claim != "not-established" || requirement.Diagnostic != ErrorCode.WorkflowStageFailed.Id())
+                    throw new InputException(ErrorCode.InvalidWorkflowInput,
+                        "Lean verification requirements need claim lean-kernel-theorems, or rejection with WF012.");
+            }
             if (selected.Kind == "veil-trace" &&
                 (requirement.Expected == "passed" ? requirement.Claim != "veil-finite-causal-trace" :
                     requirement.Claim != "not-established" || requirement.Diagnostic != ErrorCode.TraceRejected.Id()))
@@ -411,7 +444,7 @@ public static class ProjectInputs
                 if (requirement.Expected != "passed")
                     gaps.Add(id + ": a rejection control cannot discharge a positive obligation.");
                 else if (stage.Kind != "tlc" && !(obligation.Kind == "safety" &&
-                    stage.Kind is "apalache-check" or "apalache-inductive" or "veil-inductive" or "veil-model-check") &&
+                    stage.Kind is "apalache-check" or "apalache-inductive" or "veil-inductive" or "veil-model-check" or "lean-verify") &&
                     !(obligation.Kind == "deadlock" && stage.Kind == "veil-model-check") &&
                     !(obligation.Kind == "progress" && stage.Kind is "veil-temporal-check" or "veil-temporal-proof"))
                     gaps.Add(id + ": " + stage.Kind + " does not supply the selected " + obligation.Kind +

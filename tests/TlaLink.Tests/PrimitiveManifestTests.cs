@@ -162,18 +162,27 @@ public static class PrimitiveManifestTests
             File.WriteAllText(input, "class Input {}");
             AnalysisProject project = new(Schema.Version, "analysis-project", "origin", new(),
                 new("net10.0", "14", "enable", false, true, []), "requirements.json", [],
-                [new("human", "Synthetic human review.", [], ["input.cs"]),
+                [new("human", "Synthetic human decision.", [], ["input.cs"], ReviewOrigin.Human,
+                    new("Choose whether to accept the synthetic boundary.",
+                        [new("accept", "Accept boundary", "The synthetic boundary is accepted."),
+                         new("reject", "Reject boundary", "The synthetic boundary is rejected.")],
+                        "accept", "Accept for this origin-isolation test.")),
                  new("agent", "Synthetic agent inspection.", [], ["input.cs"], ReviewOrigin.Agent)], "reviews");
             AcceptancePolicy policy = new(Schema.Version, "acceptance-policy", project.Id, []);
             string path = Path.Combine(directory, "project.json");
-            CliOptions Options(string id, string origin) => new(["record-review", "--obligation", id, "--origin", origin,
+            CliOptions Options(string id, string origin) => new(["project", "review", "--obligation", id, "--origin", origin,
                 "--reviewer", "synthetic-test", "--rationale", "Role isolation control, not a real approval.",
                 "--evidence", input]);
             CoreTests.ThrowsAny<InputException>(() => ProjectAcceptance.RecordReview(path, project, policy, Options("human", "agent")));
             CoreTests.ThrowsAny<InputException>(() => ProjectAcceptance.RecordReview(path, project, policy, Options("agent", "human")));
+            CoreTests.ThrowsAny<InputException>(() => ProjectAcceptance.RecordReview(path, project, policy, Options("human", "human")));
+            CoreTests.Equal(0, ProjectAcceptance.RecordReview(path, project, policy, new([
+                "project", "review", "--obligation", "human", "--origin", "human", "--selection", "accept",
+                "--reviewer", "synthetic-test", "--rationale", "Synthetic human decision selection.",
+                "--evidence", input])));
             CoreTests.Equal(0, ProjectAcceptance.RecordReview(path, project, policy, Options("agent", "agent")));
+            CoreTests.Equal("accepted", ProjectAcceptance.ReviewStatus(path, project, "human"));
             CoreTests.Equal("accepted", ProjectAcceptance.ReviewStatus(path, project, "agent"));
-            CoreTests.Equal("pending", ProjectAcceptance.ReviewStatus(path, project, "human"));
         });
         test("primitive support tracks source bytes and compiler context without a backend", () =>
         {
@@ -222,7 +231,7 @@ public static class PrimitiveManifestTests
         test("a primitive is verified once, inspected with its accepted receipt and reused by a caller component", () =>
         {
             Example f = new(root, work);
-            using (JsonDocument plan = JsonDocument.Parse(f.Cli("plan", "--format", "summary").Json))
+            using (JsonDocument plan = JsonDocument.Parse(f.Cli("project check", "--format", "summary").Json))
             {
                 JsonElement primitive = plan.RootElement.GetProperty("primitives").EnumerateArray().Single();
                 CoreTests.Equal("pending", primitive.GetProperty("inspection_status").GetString());
@@ -236,13 +245,13 @@ public static class PrimitiveManifestTests
             CoreTests.Equal("permit-gate", verified.Primitives.Single().Primitive.Id);
             CoreTests.True(verified.Fingerprints.Keys.Any(k => Path.GetFileName(k) == "TlaLinkCountingResource.tla"));
             string receipt = Path.Combine(f.Directory, "permit-gate.acceptance.json");
-            CoreTests.Equal(0, f.Cli("accept", "--run", verification, "--output", receipt).Code);
+            CoreTests.Equal(0, f.Cli("project accept", "--run", verification, "--output", receipt).Code);
             string caller = f.Run("uploader", "caller");
-            CoreTests.Equal(1, f.Cli("accept", "--run", caller).Code);
+            CoreTests.Equal(1, f.Cli("project accept", "--run", caller).Code);
             CoreTests.Equal(2, f.Review(receipt: null).Code);
             CoreTests.Equal(0, f.Review(receipt).Code);
             CoreTests.Equal("accepted", f.Status());
-            using (JsonDocument accepted = JsonDocument.Parse(f.Cli("accept", "--run", caller).Json))
+            using (JsonDocument accepted = JsonDocument.Parse(f.Cli("project accept", "--run", caller).Json))
             {
                 CoreTests.Equal("accepted", accepted.RootElement.GetProperty("acceptance_status").GetString());
                 JsonElement primitive = accepted.RootElement.GetProperty("primitives").EnumerateArray().Single();
@@ -251,7 +260,7 @@ public static class PrimitiveManifestTests
                 CoreTests.Equal("fifo-waiters", primitive.GetProperty("outstanding_guarantees").EnumerateArray().Single().GetString());
             }
             string report = Path.Combine(f.Directory, "report.md");
-            CoreTests.Equal(0, f.Cli("report", "--run", caller, "--output", report).Code);
+            CoreTests.Equal(0, f.Cli("project report", "--run", caller, "--output", report).Code);
             EvidenceReportManifest rendered = ProjectInputs.Read<EvidenceReportManifest>(report + ".json");
             EvidenceReportNode node = rendered.Nodes.Single(n => n.Kind == "code" && n.Title == "permit-gate");
             CoreTests.Equal("current", node.RecordedStatus);
@@ -265,24 +274,24 @@ public static class PrimitiveManifestTests
                 liveness.Assumptions.Contains("Temporal properties EveryAcquireCompletes are conditional on the fairness assumptions and environment obligations listed here.") &&
                 liveness.Gaps.Contains("Environment chunk-sink obligations have no declared supporting evidence."));
             CoreTests.True(!rendered.Nodes.Single(n => n.Title == "uploader: uploader").Assumptions.Any(a => a.StartsWith("Fairness", StringComparison.Ordinal)));
-            using (JsonDocument acceptance = JsonDocument.Parse(f.Cli("accept", "--run", caller, "--format", "summary").Json))
+            using (JsonDocument acceptance = JsonDocument.Parse(f.Cli("project accept", "--run", caller, "--format", "summary").Json))
                 CoreTests.Equal(4, acceptance.RootElement.GetProperty("assumptions").GetArrayLength());
             File.AppendAllText(f.Source, "\n");
             CoreTests.Equal("stale", f.Status());
-            CoreTests.Equal(2, f.Cli("accept", "--run", caller).Code);
+            CoreTests.Equal(2, f.Cli("project accept", "--run", caller).Code);
         });
         test("changed verification evidence and harness inputs withdraw caller support", () =>
         {
             Example f = new(root, work);
             string verification = f.Run("permit-gate", "verification");
             string receipt = Path.Combine(f.Directory, "permit-gate.acceptance.json");
-            CoreTests.Equal(0, f.Cli("accept", "--run", verification, "--output", receipt).Code);
+            CoreTests.Equal(0, f.Cli("project accept", "--run", verification, "--output", receipt).Code);
             CoreTests.Equal(0, f.Review(receipt).Code);
             string caller = f.Run("uploader", "caller");
-            CoreTests.Equal(0, f.Cli("accept", "--run", caller).Code);
+            CoreTests.Equal(0, f.Cli("project accept", "--run", caller).Code);
             string harness = Path.Combine(f.Directory, "primitives", "permit-gate", "PermitGateHarness.tla");
             File.AppendAllText(harness, "\n");
-            using (JsonDocument document = JsonDocument.Parse(f.Cli("accept", "--run", caller).Json))
+            using (JsonDocument document = JsonDocument.Parse(f.Cli("project accept", "--run", caller).Json))
             {
                 CoreTests.Equal("not-accepted", document.RootElement.GetProperty("acceptance_status").GetString());
                 JsonElement primitive = document.RootElement.GetProperty("primitives").EnumerateArray().Single();
@@ -292,16 +301,16 @@ public static class PrimitiveManifestTests
         test("primitive stage uses require the kind module in the consumer's import closure; scope models stay link-checkable", () =>
         {
             Example f = new(root, work);
-            CoreTests.Equal(0, f.Cli("doctor", "--scenario", "uploader").Code);
+            CoreTests.Equal(0, f.Cli("project check", "--scenario", "uploader").Code);
             CoreTests.Equal(0, TestCli.Run(["links", "check", "--scope", Path.Combine(f.Directory, "verification", "scope.json"),
                 "--target", "uploader", "--source", Path.Combine(f.Directory, "src", "Uploader.cs"), "--source", f.Source,
                 "--jar", TestTools.Jar(root), "--annotation-version", Markup.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)]).Code);
             File.Copy(Path.Combine(Fixtures, "permit-gate", "UploaderWithoutKind.tla"),
                 Path.Combine(f.Directory, "verification", "Uploader.tla"), overwrite: true);
-            var doctor = f.Cli("doctor", "--scenario", "uploader");
+            var doctor = f.Cli("project check", "--scenario", "uploader");
             CoreTests.Equal(2, doctor.Code);
             CoreTests.True(doctor.Json.Contains("must import the kind module", StringComparison.Ordinal));
-            var human = f.Cli("record-review", "--obligation", "permit-gate-inspection", "--origin", "human",
+            var human = f.Cli("project review", "--obligation", "permit-gate-inspection", "--origin", "human",
                 "--reviewer", "synthetic-human", "--rationale", "Negative role control.", "--evidence", f.Source);
             CoreTests.Equal(2, human.Code);
         });
@@ -312,7 +321,7 @@ public static class PrimitiveManifestTests
         test("the example synchronization stage passes, its control is rejected and both are accepted", () =>
         {
             Example f = new(root, work);
-            using (JsonDocument plan = JsonDocument.Parse(f.Cli("plan", "--format", "summary").Json))
+            using (JsonDocument plan = JsonDocument.Parse(f.Cli("project check", "--format", "summary").Json))
             {
                 CoreTests.Equal("ready", plan.RootElement.GetProperty("status").GetString());
                 JsonElement[] regions = [.. plan.RootElement.GetProperty("regions").EnumerateArray()];
@@ -332,23 +341,23 @@ public static class PrimitiveManifestTests
             string run = f.Run("region", "region");
             WorkflowRun recorded = ProjectInputs.Read<WorkflowRun>(System.IO.Path.Combine(run, "run.json"));
             CoreTests.True(recorded.Stages.Select(s => s.Outcome).SequenceEqual(["passed", "rejected", "rejected"]));
-            CoreTests.Equal(0, f.Cli("accept", "--run", run).Code);
+            CoreTests.Equal(0, f.Cli("project accept", "--run", run).Code);
         });
         test("a failing region blocks caller model stages in preflight but not the primitive's own verification", () =>
         {
             Example f = new(root, work);
             File.Copy(System.IO.Path.Combine(f.Directory, "controls", "UploaderDetachedWrite.cs"),
                 System.IO.Path.Combine(f.Directory, "src", "Uploader.cs"), overwrite: true);
-            var doctor = f.Cli("doctor", "--scenario", "uploader");
+            var doctor = f.Cli("project check", "--scenario", "uploader");
             CoreTests.Equal(1, doctor.Code);
             using (JsonDocument plan = JsonDocument.Parse(doctor.Json))
             {
                 CoreTests.Equal("failed", plan.RootElement.GetProperty("status").GetString());
                 CoreTests.True(plan.RootElement.GetProperty("diagnostics").EnumerateArray().Any(d => d.GetProperty("code").GetString() == "SR104"));
             }
-            var run = f.Cli("run", "--scenario", "uploader", "--output", System.IO.Path.Combine(f.Directory, "runs", "blocked"));
+            var run = f.Cli("project run", "--scenario", "uploader", "--output", System.IO.Path.Combine(f.Directory, "runs", "blocked"));
             CoreTests.True(run.Code != 0 && run.Json.Contains("SR104", StringComparison.Ordinal));
-            CoreTests.Equal(0, f.Cli("doctor", "--scenario", "permit-gate").Code);
+            CoreTests.Equal(0, f.Cli("project check", "--scenario", "permit-gate").Code);
         });
         test("temporal stages declare their fairness and symmetry with liveness is rejected in preflight", () =>
         {
@@ -369,21 +378,21 @@ public static class PrimitiveManifestTests
                     File.WriteAllText(requirements, File.ReadAllText(requirements).Replace(approved, Files.Hash(config), StringComparison.OrdinalIgnoreCase));
                 }
                 else File.Copy(System.IO.Path.Combine(fixtures, fixture), System.IO.Path.Combine(f.Directory, "components", "uploader.json"), overwrite: true);
-                var doctor = f.Cli("doctor", "--scenario", "uploader");
+                var doctor = f.Cli("project check", "--scenario", "uploader");
                 using JsonDocument plan = JsonDocument.Parse(doctor.Json);
                 List<JsonElement> diagnostics = [.. plan.RootElement.GetProperty("diagnostics").EnumerateArray()];
                 if (doctor.Code != 1 || plan.RootElement.GetProperty("status").GetString() != "failed" ||
                     diagnostics.Any(d => d.GetProperty("code").GetString() != code) ||
                     diagnostics.Count(d => d.GetProperty("message").GetString()!.Contains(text, StringComparison.Ordinal)) != 1)
                     throw new InvalidOperationException(fixture + ": " + doctor.Json);
-                var run = f.Cli("run", "--scenario", "uploader", "--output", System.IO.Path.Combine(f.Directory, "runs", "blocked"));
+                var run = f.Cli("project run", "--scenario", "uploader", "--output", System.IO.Path.Combine(f.Directory, "runs", "blocked"));
                 CoreTests.True(run.Code != 0 && run.Json.Contains(code, StringComparison.Ordinal));
             }
         });
         test("trace capture through state_mapping compares PermitGate snapshots at its sites with the kind state", () =>
         {
             Example f = new(root, work);
-            using (JsonDocument plan = JsonDocument.Parse(f.Cli("plan", "--scenario", "uploader").Json))
+            using (JsonDocument plan = JsonDocument.Parse(f.Cli("project check", "--scenario", "uploader").Json))
             {
                 JsonElement liveness = plan.RootElement.GetProperty("scenarios")[0].GetProperty("stages").EnumerateArray()
                     .Single(s => s.GetProperty("id").GetString() == "uploader-liveness").GetProperty("assumptions");
@@ -470,7 +479,7 @@ public static class PrimitiveManifestTests
         }
 
         public (int Code, string Json) Cli(string command, params string[] arguments) =>
-            TestCli.Run([command, "--project", Path, .. arguments]);
+            TestCli.Run([.. command.Split(' ', StringSplitOptions.RemoveEmptyEntries), "--project", Path, .. arguments]);
 
         public string Run(string scenario, string name)
         {

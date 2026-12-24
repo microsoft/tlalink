@@ -27,12 +27,12 @@ public static class SourceInventoryTests
             File.WriteAllText(source, "class Dialect { object value = new(); }");
             CoreTests.Equal("incomplete", SourceInventory.Build([source], languageVersion: "8").Status);
             CoreTests.Equal("ready", SourceInventory.Build([source]).Status);
-            CoreTests.Equal(2, TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", source,
+            CoreTests.Equal(2, TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", source,
                 "--language-version", "8"]).Code);
-            CoreTests.Equal(0, TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", source,
+            CoreTests.Equal(0, TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", source,
                 "--language-version", "14"]).Code);
             foreach (string invalid in new[] { "7", "13", "latest", "preview", "8.0" })
-                CoreTests.Equal(2, TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", source,
+                CoreTests.Equal(2, TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", source,
                     "--language-version", invalid]).Code);
             CoreTests.True(CSharpLanguages.Matches("8.0", "8"));
             CoreTests.True(!CSharpLanguages.Matches("14", "8"));
@@ -106,7 +106,7 @@ public static class SourceInventoryTests
         test("source inventory CLI retains context and diagnostics without claiming model coverage", () =>
         {
             string output = Path.Combine(directory, "inventory.json");
-            var response = TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", source,
+            var response = TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", source,
                 "--output", output, "--format", "summary"]);
             if (response.Code != 0) throw new InvalidOperationException(response.Json);
             using JsonDocument document = JsonDocument.Parse(response.Json);
@@ -115,10 +115,10 @@ public static class SourceInventoryTests
             CoreTests.Equal(4, document.RootElement.GetProperty("annotation_version").GetInt32());
             SourceInventoryResult saved = ProjectInputs.Read<SourceInventoryResult>(output);
             CoreTests.True(saved.Boundaries.Any(b => b.Contains("not model coverage", StringComparison.Ordinal)));
-            CoreTests.Equal(2, TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", source, "--output", output]).Code);
+            CoreTests.Equal(2, TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", source, "--output", output]).Code);
             string unresolved = Path.Combine(directory, "Unresolved.cs");
             File.WriteAllText(unresolved, "class Unresolved { MissingType Run() => null; }");
-            var bad = TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", unresolved]);
+            var bad = TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", unresolved]);
             CoreTests.Equal(2, bad.Code);
             using JsonDocument incomplete = JsonDocument.Parse(bad.Json);
             CoreTests.Equal("incomplete", incomplete.RootElement.GetProperty("status").GetString());
@@ -135,7 +135,7 @@ public static class SourceInventoryTests
                 #endif
                 """);
             string reference = typeof(object).Assembly.Location;
-            var response = TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", path,
+            var response = TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", path,
                 "--framework-references", "explicit", "--reference", reference, "--nullable", "disable",
                 "--define", "CONTEXT", "--format", "summary"]);
             if (response.Code != 0) throw new InvalidOperationException(response.Json);
@@ -150,9 +150,9 @@ public static class SourceInventoryTests
             CSharpScope scope = CSharpScope.Parse([path], [reference], ["CONTEXT"],
                 Microsoft.CodeAnalysis.NullableContextOptions.Disable, false);
             CoreTests.Equal(reference, scope.Compilation.References.Single().Display);
-            CoreTests.Equal(2, TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", path,
+            CoreTests.Equal(2, TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", path,
                 "--framework-references", "explicit"]).Code);
-            CoreTests.Equal(2, TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", path,
+            CoreTests.Equal(2, TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", path,
                 "--nullable", "guess"]).Code);
         });
         test("review-only invocation links identify callbacks without inheriting their creation lock", () =>

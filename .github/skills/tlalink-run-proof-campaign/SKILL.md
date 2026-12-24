@@ -152,13 +152,14 @@ decisions above `origin: "human"`. Keep generated runs in new ignored output
 directories.
 
 ```powershell
-.\TlaLink.ps1 doctor --project <project> --scenario <scenario>
-.\TlaLink.ps1 plan --project <project> --scenario <scenario>
-.\TlaLink.ps1 run --project <project> --scenario <scenario> --output <new-run>
-.\TlaLink.ps1 accept --project <project> --run <new-run>
+.\TlaLink.ps1 project check --project <project> --scenario <scenario>
+.\TlaLink.ps1 project run --project <project> --scenario <scenario> --output <new-run>
+.\TlaLink.ps1 project accept --project <project> --run <new-run>
 ```
 
-The launcher defaults to bounded summary output. Read its outcome, diagnostic,
+`run` performs the same preflight as `doctor`; use `doctor` separately while
+authoring or diagnosing prerequisites, not as a mandatory step before every
+run. The launcher defaults to bounded summary output. Read its outcome, diagnostic,
 evidence path and next action first. Use `--format json` or native logs only
 when the summary omits a fact needed for the next decision.
 

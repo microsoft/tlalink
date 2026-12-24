@@ -41,12 +41,12 @@ public static class PTranslationTests
             string configPath = Fresh(name) + ".json";
             Files.WriteNew(configPath, config);
             string output = Fresh(name);
-            var response = TestCli.Run(["check-p", "--config", configPath, "--p", compiler,
+            var response = TestCli.Run(["p", "check", "--config", configPath, "--p", compiler,
                 "--output", output, "--timeout", "120"]);
             if (response.Code != expected) throw new InvalidOperationException(response.Json);
             PPacket packet = ProjectInputs.Read<PPacket>(Path.Combine(output, "result.json"));
             CoreTests.True(packet.Processes.Count > 0 && packet.Processes.All(p => !p.TimedOut && p.ExitCode is not null));
-            CoreTests.Equal(0, TestCli.Run(["read-p", "--result", Path.Combine(output, "result.json")]).Code);
+            CoreTests.Equal(0, TestCli.Run(["p", "read", "--result", Path.Combine(output, "result.json")]).Code);
             return packet;
         }
         PAnalysis Inline(string model) => new(Schema.Version, "p-analysis", "TranslationState", "pchecker",

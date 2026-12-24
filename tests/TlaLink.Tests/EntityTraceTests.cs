@@ -148,7 +148,7 @@ public static class EntityTraceTests
         File.WriteAllText(config, "SPECIFICATION Spec\n");
         string generated = Path.Combine(output, "generated");
         string jar = TestTools.Jar(root);
-        var instrument = TestCli.Tla(["instrument", "--annotation-version", "4", "--source", source, "--model", model, "--jar", jar, "--output", generated]);
+        var instrument = TestCli.Tla(["tla", "instrument", "--annotation-version", "4", "--source", source, "--model", model, "--jar", jar, "--output", generated]);
         if (instrument.Code != 0) throw new InvalidOperationException(instrument.Json);
         string first = mode is "reverse" or "unordered" ? "b" : "a";
         string second = mode is "reverse" or "unordered" ? "a" : "b";
@@ -187,7 +187,7 @@ public static class EntityTraceTests
         File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup></Project>");
         TestCli.Restore(project, output, Path.Combine(root, "NuGet.Config"));
         string manifest = Path.Combine(generated, "bindings.json"), trace = Path.Combine(output, "trace.json"), execution = Path.Combine(output, "execution");
-        var run = TestCli.Run(["execute", "--manifest", manifest, "--project", project, "--trace", trace, "--output", execution]);
+        var run = TestCli.Run(["tla", "execute", "--manifest", manifest, "--project", project, "--trace", trace, "--output", execution]);
         if (run.Code != 0) throw new InvalidOperationException(run.Json);
         using JsonDocument captured = JsonDocument.Parse(Files.Read(trace));
         Files.RequireSchema(captured.RootElement, "trace");
@@ -200,7 +200,7 @@ public static class EntityTraceTests
         CoreTests.Equal(handoff ? 1 : 0, causes.Length);
         if (handoff) CoreTests.Equal(1L, causes[0]);
         else CoreTests.Equal(0, events[1].GetProperty("predecessors").GetArrayLength());
-        var check = TestCli.Tla(["validate-trace", "--annotation-version", "4", "--model", model, "--jar", jar, "--manifest", manifest, "--trace", trace,
+        var check = TestCli.Tla(["tla", "validate-trace", "--annotation-version", "4", "--model", model, "--jar", jar, "--manifest", manifest, "--trace", trace,
             "--execution", Path.Combine(execution, "execution.json"), "--config", config, "--output", Path.Combine(output, "validation")]);
         if (mode == "guard")
         {
