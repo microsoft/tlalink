@@ -86,6 +86,25 @@ public static class Files
         return HashUncached(path);
     }
 
+    // Scanners and indexers can briefly hold freshly written files open, which makes renaming their directory
+    // fail with access denied. Retries stop once the destination exists, because the rename cannot succeed then.
+    internal static void MoveDirectory(string source, string destination, int attempts)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(source, destination);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < attempts &&
+                !Directory.Exists(destination) && !File.Exists(destination))
+            {
+                Thread.Sleep(100 * attempt);
+            }
+        }
+    }
+
     internal static string HashUncached(string path)
     {
         using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read,

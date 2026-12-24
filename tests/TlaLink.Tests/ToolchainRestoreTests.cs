@@ -116,6 +116,25 @@ public static class ToolchainRestoreTests
                 CoreTests.ThrowsAny<InputException>(() => f.Restore());
                 CoreTests.True(!File.Exists(target));
             });
+        if (OperatingSystem.IsWindows())
+            test("directory promotion waits out a transient scanner handle and fails after a persistent one", () =>
+            {
+                // Simulates a real-time scanner holding a freshly extracted file open while the staged tree is
+                // promoted: a released handle lets the move complete, and a persistent one leaves the source intact.
+                string source = Path.Combine(work, "promote-" + Guid.NewGuid().ToString("N"));
+                string destination = source + "-installed";
+                System.IO.Directory.CreateDirectory(source);
+                string held = Path.Combine(source, "tool.exe");
+                File.WriteAllText(held, "staged");
+                using (FileStream handle = new(held, FileMode.Open, FileAccess.Read, FileShare.None))
+                    CoreTests.ThrowsAny<Exception>(() => Files.MoveDirectory(source, destination, attempts: 2));
+                CoreTests.True(File.Exists(held) && !System.IO.Directory.Exists(destination));
+                FileStream transient = new(held, FileMode.Open, FileAccess.Read, FileShare.None);
+                using Timer release = new(_ => transient.Dispose(), null, 250, Timeout.Infinite);
+                Files.MoveDirectory(source, destination, attempts: 20);
+                CoreTests.Equal("staged", File.ReadAllText(Path.Combine(destination, "tool.exe")));
+                CoreTests.True(!System.IO.Directory.Exists(source));
+            });
         test("toolchain CLI validates selections booleans and emits typed summaries without provisioning in offline mode", () =>
         {
             CoreTests.ThrowsAny<InputException>(() => new CliOptions(["toolchain", "upgrade"]));

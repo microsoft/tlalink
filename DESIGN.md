@@ -80,8 +80,11 @@ project edits or approval. Every invocation verifies archive bytes and derives
 complete installed-file expectations from that archive; mutable inventory
 receipts and timestamp shortcuts are not trusted. An exclusive restorer lock
 coordinates setup only. Repair requires an explicit offline-users assertion,
-checks a staged replacement and retains the displaced tree. Tools commit
-independently, so a failed multi-tool restore can be safely repeated.
+checks a staged replacement and retains the displaced tree. Promotion briefly
+retries a staged-tree rename blocked by transient handles, such as real-time
+scanning of freshly extracted executables, and retains the staging directory
+if the rename still fails. Tools commit independently, so a failed multi-tool
+restore can be safely repeated.
 Archive-internal relative file links become ordinary files with target contents;
 filesystem-link traversal, external/cyclic archive links and unsupported entries
 are rejected. This trusts a non-adversarial local filesystem without concurrent
