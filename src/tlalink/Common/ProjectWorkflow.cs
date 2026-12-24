@@ -679,6 +679,7 @@ public static partial class ProjectWorkflow
         Files.WriteNew(Path.Combine(output, label + ".invocation.json"), new NativeProcessInvocation(
             Schema.Version, "process-invocation", executable, arguments, output, timeout));
         ProcessStartInfo start = new(executable) { WorkingDirectory = output, RedirectStandardOutput = true, RedirectStandardError = true };
+        if (JavaToolchain.IsJavaLauncher(executable)) JavaToolchain.RemoveAmbientOptions(start);
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
         using Process process = Process.Start(start) ?? throw new InputException(ErrorCode.WorkflowStageFailed, "Could not start " + executable);
         // Long native searches stream their progress into the log while running.

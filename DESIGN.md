@@ -1303,7 +1303,11 @@ Review decisions are append-only sidecar records, never edits to pinned run
 inputs. They pin the claim/assumptions, explicit source inputs and supporting
 evidence. Claim or input drift invalidates prior review. The newest decision
 is authoritative; acceptance reports retain decisions used. These are trusted
-review assertions, not authentication or composed refinement proofs.
+review assertions, not authentication or composed refinement proofs. The
+configured review directory is therefore inside the project trust boundary:
+hostile-pull-request CI must obtain authenticated approval from a protected
+external gate rather than treating repository-controlled decisions as reviewer
+authentication.
 
 New review decisions serialize evidence and fingerprint keys relative to their
 declaring project. Readers resolve recorded spellings to native identities and
