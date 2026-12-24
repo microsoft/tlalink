@@ -64,13 +64,13 @@ internal static class VeilKindTests
                         sources = new[] { Path.Combine(fixtures, "PrimitiveClients.cs") }
                     }));
                     string output = Path.Combine(checkDir, "result");
-                    var result = TestCli.Run(["check-veil", "--annotation-version", "4",
+                    var result = TestCli.Run(["veil", "check", "--annotation-version", "4",
                         "--config", config, "--output", output, "--timeout", "180", "--format", "summary"]);
                     int expected = mutant ? 1 : 0;
                     if (result.Code != expected)
                         throw new InvalidOperationException(
                             $"Expected exit {expected}, got {result.Code}: {result.Json}");
-                    CoreTests.Equal(0, TestCli.Run(["read-veil", "--result",
+                    CoreTests.Equal(0, TestCli.Run(["veil", "read", "--result",
                         Path.Combine(output, "result.json"), "--current", "true"]).Code);
                     return result.Json;
                 }

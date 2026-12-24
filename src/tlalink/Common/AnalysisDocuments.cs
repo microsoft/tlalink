@@ -30,6 +30,7 @@ internal static class AnalysisDocuments
             "trace-validation" => Deserialize<TraceValidationResult>(root),
             "csharp-regression-result" => Deserialize<CSharpRegressionResult>(root),
             "dafny-result" => Deserialize<DafnyResult>(root),
+            "lean-verification-result" => Deserialize<LeanVerificationResult>(root),
             "veil-result" => Deserialize<VeilResult>(root),
             "veil-trace-result" => Deserialize<VeilTraceResult>(root),
             "p-result" => Deserialize<PPacket>(root),

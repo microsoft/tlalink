@@ -67,7 +67,7 @@ precise evidence boundary and [AGENTS.md](AGENTS.md) for the agent workflow.
 ## Human-readable evidence reports
 
 ```powershell
-.\TlaLink.ps1 report --manifest .\evidence-report.json --output .\assurance.md --format summary
+.\TlaLink.ps1 evidence report --manifest .\evidence-report.json --output .\assurance.md --format summary
 ```
 
 `report` generates one local Markdown document with Mermaid overview and
@@ -344,7 +344,7 @@ frontend and generate actual trace instrumentation:
 
 These are installation/structural controls, not source/model approval or a
 replacement for backend-specific native suites. Package installation and tool
-restoration belong to setup, not `doctor`, `plan`, `run` or acceptance.
+restoration belong to setup, not `doctor`, `run` or acceptance.
 The existing exit-code and evidence/currentness/review distinctions are unchanged.
 
 ## Native tool restore
@@ -882,9 +882,9 @@ C# `sources`, one native `module`, optional finite `parameters`, and a
 execution receipts of the TLA+ trace workflow:
 
 ```powershell
-.\TlaLink.ps1 instrument-veil --config <veil-trace-analysis.json> --output <new-instrumentation-dir>
-.\TlaLink.ps1 validate-veil-trace --config <veil-trace-analysis.json> --manifest <instrumentation-dir>\generated\bindings.json --trace <trace.json> --execution <execution-dir>\execution.json --output <new-validation-dir>
-.\TlaLink.ps1 read-veil-trace --result <validation-dir>\result.json --current true
+.\TlaLink.ps1 veil instrument --config <veil-trace-analysis.json> --output <new-instrumentation-dir>
+.\TlaLink.ps1 veil validate-trace --config <veil-trace-analysis.json> --manifest <instrumentation-dir>\generated\bindings.json --trace <trace.json> --execution <execution-dir>\execution.json --output <new-validation-dir>
+.\TlaLink.ps1 veil read-trace --result <validation-dir>\result.json --current true
 ```
 
 Use actual new outputs and the manifest/trace/execution paths returned by
@@ -1002,12 +1002,11 @@ Tests accept `TLALINK_APALACHE_JAR` for an alternative absolute local
 ```powershell
 $apalache = ".\.tools\apalache\0.62.4\lib\apalache.jar"
 $tla = ".\.tools\tla\v1.8.0\tla2tools.jar"
-.\TlaLink.ps1 check-apalache --config .\examples\Apalache\Credit\inductive.json --apalache $apalache --jar $tla --output .\Results\apalache-induction --timeout 60
-.\TlaLink.ps1 read-apalache --result .\Results\apalache-induction\result.json --current true
-.\TlaLink.ps1 doctor --project .\examples\Apalache\tlalink.project.json
-.\TlaLink.ps1 plan --project .\examples\Apalache\tlalink.project.json --scenario credit
-.\TlaLink.ps1 run --project .\examples\Apalache\tlalink.project.json --scenario credit --output .\Results\apalache-credit
-.\TlaLink.ps1 accept --project .\examples\Apalache\tlalink.project.json --run .\Results\apalache-credit
+.\TlaLink.ps1 apalache check --config .\examples\Apalache\Credit\inductive.json --apalache $apalache --jar $tla --output .\Results\apalache-induction --timeout 60
+.\TlaLink.ps1 apalache read --result .\Results\apalache-induction\result.json --current true
+.\TlaLink.ps1 project check --project .\examples\Apalache\tlalink.project.json
+.\TlaLink.ps1 project run --project .\examples\Apalache\tlalink.project.json --scenario credit --output .\Results\apalache-credit
+.\TlaLink.ps1 project accept --project .\examples\Apalache\tlalink.project.json --run .\Results\apalache-credit
 dotnet run --project .\tests\TlaLink.Tests\TlaLink.Tests.csproj -- . --apalache
 ```
 
@@ -1040,7 +1039,7 @@ simulation, temporal properties, or Apalache trace matching. SANY-resolved
 `ASSUME` declarations, including imports, are rejected rather than silently
 reinterpreted. Encode executable constraints in the selected predicates;
 the manifest's assumption descriptions are review context, not solver input.
-Project `doctor`, `plan` and `run` preflight use the same SANY compatibility
+Project `doctor` and `run` preflight use the same SANY compatibility
 checks as native execution: fresh parsing, imported assumptions, selected
 nullary predicate levels and unambiguous module basenames. Assumption errors
 identify the declaring modules. Preflight pins the transitive model closure,
@@ -1145,9 +1144,9 @@ discovery, foreign implementation files and handwritten P parsing are not used.
 
 ```powershell
 $p = ".\.tools\p\.store\p\3.1.0\p\3.1.0\tools\net8.0\any\p.dll"
-.\TlaLink.ps1 inspect-p --config .\examples\P\credit.json --p $p --output .\Results\p-links
-.\TlaLink.ps1 check-p --config .\examples\P\credit.json --p $p --output .\Results\p-credit --timeout 60
-.\TlaLink.ps1 read-p --result .\Results\p-credit\result.json --current true
+.\TlaLink.ps1 p inspect --config .\examples\P\credit.json --p $p --output .\Results\p-links
+.\TlaLink.ps1 p check --config .\examples\P\credit.json --p $p --output .\Results\p-credit --timeout 60
+.\TlaLink.ps1 p read --result .\Results\p-credit\result.json --current true
 dotnet run --project .\tests\TlaLink.Tests\TlaLink.Tests.csproj -- . --p
 ```
 
@@ -1223,9 +1222,9 @@ To create an executable project example with positive and rejection controls:
 
 ```powershell
 .\examples\P\Initialize-Project.ps1 -PCompiler $p -Output .\Results\p-project
-.\TlaLink.ps1 doctor --project .\Results\p-project\project.json
-.\TlaLink.ps1 run --project .\Results\p-project\project.json --scenario credit --output .\Results\p-project-run
-.\TlaLink.ps1 accept --project .\Results\p-project\project.json --run .\Results\p-project-run
+.\TlaLink.ps1 project check --project .\Results\p-project\project.json
+.\TlaLink.ps1 project run --project .\Results\p-project\project.json --scenario credit --output .\Results\p-project-run
+.\TlaLink.ps1 project accept --project .\Results\p-project\project.json --run .\Results\p-project-run
 ```
 
 Projects select `tools.p`, a P stage and its `config`; P scope comes entirely
@@ -1257,6 +1256,60 @@ dotnet run --project .\tests\TlaLink.Tests\TlaLink.Tests.csproj -- . --diagnosti
 ```
 
 ## Project workflow
+
+### CLI namespaces
+
+Project operations use one task namespace:
+
+```powershell
+.\TlaLink.ps1 project check --project <project> [--scenario <id>]
+.\TlaLink.ps1 project run --project <project> --scenario <id> --output <new-directory>
+.\TlaLink.ps1 project accept --project <project> --run <run-directory>
+.\TlaLink.ps1 project review --project <project> --obligation <id> --reviewer <name> --rationale <text> --evidence <path>
+.\TlaLink.ps1 project report --project <project> --run <run-directory> --output <report.md>
+.\TlaLink.ps1 project expand --project <project>
+.\TlaLink.ps1 project schema --output <schema.json>
+```
+
+`project check` is the one authoring/preflight command. `project run` performs
+the same preflight, so callers do not need to invoke both in a fixed sequence.
+`project accept` always includes the bounded worklist formerly exposed through
+a separate explanation alias. Legacy top-level project verbs and the duplicate
+`plan`/`explain` commands are rejected.
+
+An explicit `analysis-campaign` combines runs from multiple projects without
+implicit latest-run discovery:
+
+```powershell
+.\TlaLink.ps1 campaign report --manifest <campaign.json> --output <campaign.md> --format summary
+```
+
+Each entry names a stable ID, project and run directory. The generated
+Markdown/JSON reevaluates every run, deduplicates shared human decisions and
+bounds displayed diagnostics; it does not compose proofs or authenticate
+reviewers.
+
+### Ordinary Lean theorem verification
+
+Use a `lean-verify` stage for ordinary Lean theorems that are not Veil
+invariants:
+
+```json
+{
+  "id": "abstraction-proof",
+  "kind": "lean-verify",
+  "config": "abstraction-theorems.json",
+  "timeout_seconds": 180
+}
+```
+
+The `lean-verification` config declares simple explicit `.lean` source files,
+the main module and required fully qualified theorem names. TlaLink uses the
+pinned Lean/Veil installation directly, treats warnings (including `sorry`) as
+errors, checks every named theorem, retains `#print axioms` output and archives
+the `.olean`/audit closure. The positive acceptance claim is
+`lean-kernel-theorems`. This establishes kernel checking of those declarations,
+not C# correspondence, fairness or model adequacy.
 
 ### Code-adjacent component authoring
 
@@ -1304,14 +1357,14 @@ an error. Omitted `depends_on` means no dependencies. Profiles do not change nat
 properties, bounds, configuration approvals or acceptance requirements.
 
 ```powershell
-.\TlaLink.ps1 expand --project .\examples\Components\tlalink.project.json
-.\TlaLink.ps1 project-schema --output .\Results\project-schema-new.json
+.\TlaLink.ps1 project expand --project .\examples\Components\tlalink.project.json
+.\TlaLink.ps1 project schema --output .\Results\project-schema-new.json
 ```
 
 `expand` requires no backend installation. It emits a `project-expansion` containing
 the normalized `expanded_project`, its declaring `project_directory` and original-byte
 fingerprints of every imported authoring document. It is structural inspection,
-not checker readiness; use `doctor` and `plan` afterward. Optional `--output` saves
+not checker readiness; use `doctor` afterward. Optional `--output` saves
 the same expansion exclusively. The expansion is not another editable project format.
 
 `project-schema` generates JSON Schema 2020-12 from the typed authoring contracts.
@@ -1329,22 +1382,20 @@ Start with [the maintained project](examples/Workflow/tlalink.project.json) and 
 separate [acceptance policy](examples/Workflow/verification/requirements.json):
 
 ```powershell
-.\TlaLink.ps1 doctor --project .\examples\Workflow\tlalink.project.json --scenario lanes
-.\TlaLink.ps1 plan --project .\examples\Workflow\tlalink.project.json --scenario lanes
-.\TlaLink.ps1 run --project .\examples\Workflow\tlalink.project.json --scenario lanes --output .\Results\lanes-new
-.\TlaLink.ps1 accept --project .\examples\Workflow\tlalink.project.json --run .\Results\lanes-new --output .\Results\lanes-acceptance-new.json
-.\TlaLink.ps1 explain --project .\examples\Workflow\tlalink.project.json --run .\Results\lanes-new --format text
+.\TlaLink.ps1 project check --project .\examples\Workflow\tlalink.project.json --scenario lanes
+.\TlaLink.ps1 project run --project .\examples\Workflow\tlalink.project.json --scenario lanes --output .\Results\lanes-new
+.\TlaLink.ps1 project accept --project .\examples\Workflow\tlalink.project.json --run .\Results\lanes-new --output .\Results\lanes-acceptance-new.json
 ```
 
 `doctor` checks strict configuration, tool hashes, executable availability,
-selected compiler settings and input existence. It does not run proofs or
-resolve native signatures. `plan` shows dependencies, capability boundaries,
-required outcomes and pending/stale reviews. `run` executes fresh subprocesses
+selected compiler settings, input existence, dependencies, capability
+boundaries, required outcomes and pending/stale reviews. It does not run proofs.
+`run` performs the same preflight, then executes fresh subprocesses
 in dependency order, retaining independent stages after an unrelated failure.
 Dependencies require a successful predecessor; expected rejection controls
 should be independent stages. Existing output directories are never reused.
 
-Use `--scenario` on `doctor` and `plan` to limit backend prerequisites to the
+Use `--scenario` on `doctor` to limit backend prerequisites to the
 selected scenario. Omitting it checks all scenarios; the workflow project's
 Dafny scenarios then require Dafny even if the next run will select only `lanes`.
 Example project manifests pin platform-specific tool paths/hashes. On another
@@ -1371,8 +1422,8 @@ Dependencies are explicit and cycles fail preflight.
 Use the existing project report with every run selected explicitly:
 
 ```powershell
-.\TlaLink.ps1 report --project .\examples\Dispatcher\tlalink.project.json --run .\Results\dispatcher-tla-new --run .\Results\dispatcher-dafny-new --output .\Results\dispatcher-comparison-new.md --format summary
-.\TlaLink.ps1 explain --project .\examples\Dispatcher\tlalink.project.json --run .\Results\dispatcher-tla-new --format summary
+.\TlaLink.ps1 project report --project .\examples\Dispatcher\tlalink.project.json --run .\Results\dispatcher-tla-new --run .\Results\dispatcher-dafny-new --output .\Results\dispatcher-comparison-new.md --format summary
+.\TlaLink.ps1 project accept --project .\examples\Dispatcher\tlalink.project.json --run .\Results\dispatcher-tla-new --format summary
 ```
 
 Runs must belong to the selected project; generated external-P projects need
@@ -1385,7 +1436,7 @@ separate archive/applicability/acceptance results. Missing metrics are absent,
 not zero; neither elapsed time nor engine outcomes imply equivalent claims.
 Named controls come from authored requirements, never filename inference.
 
-`accept` and `explain` include typed `next_steps` in full and summary output.
+`accept` includes typed `next_steps` in full and summary output.
 Each item has `kind`, optional `stage`, `reason`, an `arguments` array and
 `working_directory`. These are CLI argument vectors, not shell commands;
 prepend the normal TlaLink launcher. Empty arguments mean a required
@@ -1483,7 +1534,7 @@ Run expensive searches separately, with their own budget, directly into the
 store. The project's routine budget and requirements stay unchanged:
 
 ```powershell
-.\TlaLink.ps1 check-stage --project .\tlalink.project.json --stage <tlc-stage> --fingerprint 3 --workers 16 --max-heap-mib 16384 --timeout 14400
+.\TlaLink.ps1 project check-stage --project .\tlalink.project.json --stage <tlc-stage> --fingerprint 3 --workers 16 --max-heap-mib 16384 --timeout 14400
 ```
 
 `check-stage` accepts deadlines up to 48 hours, the same ceiling as stage and
@@ -1491,7 +1542,7 @@ profile `timeout_seconds`. A deadline is a process wait timeout, not a wall-cloc
 end time: on Windows it does not advance while the host sleeps or hibernates, so a
 suspended run resumes with its remaining budget. It reports `stored`,
 `already-stored` or `incomplete` (exit 2) and never accepts requirements.
-`plan` lists the stored outcomes available for each TLC stage. In run
+`doctor` lists the stored outcomes available for each TLC stage. In run
 summaries, each stage reports `reused` and the top-level `reuse` reports the
 counts.
 
@@ -1559,10 +1610,10 @@ pending: successful tests and a Dafny proof do not supply that review.
 
 ```powershell
 dotnet restore .\examples\Evidence\src\Increment\Regression.csproj --configfile .\NuGet.Config
-.\TlaLink.ps1 doctor --project .\examples\Evidence\tlalink.project.json --scenario arithmetic
-.\TlaLink.ps1 run --project .\examples\Evidence\tlalink.project.json --scenario arithmetic --output .\Results\arithmetic-new
-.\TlaLink.ps1 accept --project .\examples\Evidence\tlalink.project.json --run .\Results\arithmetic-new
-.\TlaLink.ps1 report --project .\examples\Evidence\tlalink.project.json --run .\Results\arithmetic-new --output .\Results\arithmetic-report.md
+.\TlaLink.ps1 project check --project .\examples\Evidence\tlalink.project.json --scenario arithmetic
+.\TlaLink.ps1 project run --project .\examples\Evidence\tlalink.project.json --scenario arithmetic --output .\Results\arithmetic-new
+.\TlaLink.ps1 project accept --project .\examples\Evidence\tlalink.project.json --run .\Results\arithmetic-new
+.\TlaLink.ps1 project report --project .\examples\Evidence\tlalink.project.json --run .\Results\arithmetic-new --output .\Results\arithmetic-report.md
 ```
 
 Restore is a separate setup step. Regression execution builds with `--no-restore`
@@ -1673,7 +1724,7 @@ Unused tool pins may be omitted from `tools`; selected stage kinds still require
 their own pinned tools. Optional compiler `defines` may be omitted (no additional
 symbols); compiler `references` and the supported compiler profile remain explicit.
 
-Projects may declare `check_obligations` separately from human review obligations:
+Projects may declare `check_obligations` separately from review obligations:
 
 ```json
 "check_obligations": [
@@ -1686,7 +1737,7 @@ Each declaration names `safety`, `deadlock` or `progress`, one scenario and
 acceptance requirement IDs in that scenario. This single representation is used
 by preflight and acceptance; obligations are never inferred from stage names.
 An empty requirement list explicitly records an unmapped obligation.
-`doctor`/`plan` report `check_coverage` as `mapped` or `missing`; missing mappings
+`doctor` reports `check_coverage` as `mapped` or `missing`; missing mappings
 return 2 and block `run` before its output directory is created. Acceptance also
 rejects missing mappings. Scenario selection limits reporting to that scenario.
 Projects without declarations acquire no implicit temporal/deadlock obligations.
@@ -1716,7 +1767,7 @@ include native state counts, search depth and the optimistic fingerprint omissio
 estimate when reported; missing native statistics stay null, never invented zeros.
 Statistics do not establish exhaustion or collision freedom.
 
-For `accept` and `explain`, summary `worklist.groups` separates incomplete/missing
+For `accept`, summary `worklist.groups` separates incomplete/missing
 stage evidence, shared nonaccepted reviews, other unmet requirements and remaining
 diagnostics grouped by code/severity. Each group has a `next_action`, exact `count`,
 up to ten `items` and an exact `omitted` count. Review items count distinct affected
@@ -1734,15 +1785,15 @@ the full totals. `next_actions` contains the grouped worklist actions, not one
 repetition per diagnostic. Use default full JSON or `--output` for every detail.
 These limits apply to acceptance summaries, not to the saved acceptance receipt.
 
-TLC `doctor`/`plan` and `run` preflight use the same authoritative SANY
+TLC `doctor` and `run` preflight use the same authoritative SANY
 parse/freshness gate, pin transitive imports, and reject invalid models before
 creating a run directory. A ready plan does not execute TLC or prove that native
 configuration evaluation will succeed.
 
 ```powershell
-.\TlaLink.ps1 plan --project .\examples\Workflow\tlalink.project.json --scenario lanes --format summary
-.\TlaLink.ps1 run --project .\examples\Workflow\tlalink.project.json --scenario lanes --output .\Results\lanes-new --format summary
-.\TlaLink.ps1 accept --project .\examples\Workflow\tlalink.project.json --run .\Results\lanes-new --format summary
+.\TlaLink.ps1 project check --project .\examples\Workflow\tlalink.project.json --scenario lanes --format summary
+.\TlaLink.ps1 project run --project .\examples\Workflow\tlalink.project.json --scenario lanes --output .\Results\lanes-new --format summary
+.\TlaLink.ps1 project accept --project .\examples\Workflow\tlalink.project.json --run .\Results\lanes-new --format summary
 ```
 
 This is presentation only, not an evidence document: `run.json`, native results
@@ -1754,7 +1805,7 @@ fingerprints, inventories, invocations or complete recorded packets.
 `run` exit 0 means all declared stages **completed**, including any completed
 rejections; it never means the requirements were accepted. Incomplete/blocked
 stages, changed inputs and process deadlines return 2. Each stage records its
-own outcome. `accept`/`explain` recheck archived input bytes, current inputs,
+own outcome. `accept` rechecks archived input bytes, current inputs,
 artifact hashes, stage consistency, exact required bindings/case IDs,
 diagnostic-specific negative controls and current review decisions.
 TLC/trace requirements independently pin `config_sha256`, covering the exact
@@ -1804,10 +1855,10 @@ The existing TLC result store is still the only native execution reuse mechanism
 Use the ordinary commands; there is no bypass flag or separate update command:
 
 ```powershell
-.\TlaLink.ps1 accept --project .\tlalink.project.json --run .\Results\existing-run --output .\Results\reassessment-new.json --format summary
+.\TlaLink.ps1 project accept --project .\tlalink.project.json --run .\Results\existing-run --output .\Results\reassessment-new.json --format summary
 ```
 
-`accept`, `explain` and project `report` automatically reconstruct the recorded
+`accept` and project `report` automatically reconstruct the recorded
 project from archived authoring and independently check its saved expansion.
 When project/policy bytes changed, they compare the run's selected normalized
 scenario, its check-coverage declarations and every requirement for that
@@ -1868,7 +1919,7 @@ does not itself invalidate the run. For example, after inspecting the actual
 cleanup adapter and evidence:
 
 ```powershell
-.\TlaLink.ps1 record-review --project .\examples\Workflow\tlalink.project.json --obligation cleanup-adapter --reviewer "<alias>" --rationale "<review findings>" --evidence "..\..\Results\cancellation-new\cleanup\result.json"
+.\TlaLink.ps1 project review --project .\examples\Workflow\tlalink.project.json --obligation cleanup-adapter --reviewer "<alias>" --rationale "<review findings>" --evidence "..\..\Results\cancellation-new\cleanup\result.json"
 ```
 
 Evidence paths above are project-relative. New decisions serialize evidence
@@ -2186,7 +2237,7 @@ This checks which kind operations an action uses, not that their arguments
 equal the declared instance expression, the order of the steps or that the
 action is reachable.
 
-`check-synchronization` receipts, `doctor`/`plan` regions (in full and in
+`check-synchronization` receipts and `doctor` regions (in full and in
 `--format summary`) and project reports carry the coverage: each instance with
 status `declared`, `excluded` or `undeclared`, its declaring instance IDs and
 its counts of `bound`, `excluded` and `unbound` sites; each site with its
@@ -2222,13 +2273,13 @@ assumptions of the stage, and an environment without evidence as a gap.
 
 The checks also run in preflight for each region scope that a TLC/trace stage
 uses a primitive from, unless the stage belongs to a verification scenario of
-every primitive it uses. `doctor` and `plan` list each analyzed region under
+every primitive it uses. `doctor` lists each analyzed region under
 `regions` with role `stage` or `preflight`; a failing preflight region or a
 failed guarantee check makes their status `failed` (exit 1), and `run` refuses
 to start. Standalone:
 
 ```powershell
-.\TlaLink.ps1 check-synchronization --scope .\examples\Primitives\verification\scope.json --jar .\.tools\tla\v1.8.0\tla2tools.jar --format summary
+.\TlaLink.ps1 synchronization check --scope .\examples\Primitives\verification\scope.json --jar .\.tools\tla\v1.8.0\tla2tools.jar --format summary
 ```
 
 `--jar` is required when an environment declares a module or the scope has
@@ -2259,12 +2310,12 @@ result-store keys like other model inputs. Import presence does not establish
 that the caller uses the contract correctly: check preconditions explicitly as
 authored properties at the call boundary.
 
-`doctor`/`plan` resolve every selected primitive (Roslyn type and operation
+`doctor` resolves every selected primitive (Roslyn type and operation
 completeness, SANY operators, guarantee checks) and show its inspection status,
 each guarantee's status (`discharged`, `failed` or `outstanding`) and the
 outstanding ones. Pending support does not prevent exploring a model; a failed
 guarantee check does. `run` archives
-the resolved primitives and their inputs; `explain`, acceptance summaries and
+the resolved primitives and their inputs; acceptance summaries and
 project reports show them.
 
 #### Model-stage assumptions and fairness
@@ -2299,8 +2350,8 @@ token by token after removing comments; constant values are skipped.
 | `SR114` | Unresolved fairness: a `kind_instance` is not an INSTANCE definition of the root model, instantiates no kind module of a used primitive, or is not referenced through the `SPECIFICATION` formula (or the configuration has none). |
 | `SR115` | Symmetry with liveness: a TLC stage's configuration declares `SYMMETRY` and checks temporal properties. TLC symmetry reduction is unsound for liveness; check those properties in a stage without `SYMMETRY`. Symmetry stays available to safety and deadlock stages. |
 
-These run in preflight: `doctor`/`plan` report them with status `failed` (exit
-1) and `run` refuses to start. `doctor`/`plan` list each model stage's
+These run in preflight: `doctor` reports them with status `failed` (exit
+1) and `run` refuses to start. `doctor` lists each model stage's
 `assumptions` (temporal properties, symmetry, fairness, environments with
 obligations, `lock_safe` operations and support, and gaps); `run` records them
 in `run.json`, acceptance results copy them (and reject a run whose recorded
@@ -2380,7 +2431,7 @@ Record the inspection after accepting each verification scenario with
 scenario as evidence:
 
 ```powershell
-.\TlaLink.ps1 record-review --project .\examples\Primitives\tlalink.project.json --obligation permit-gate-inspection --origin agent --reviewer "agent:self-review" --rationale "<review findings>" --evidence "primitives\permit-gate\inspection.md" --evidence "..\..\Results\primitives\permit-gate-new.acceptance.json"
+.\TlaLink.ps1 project review --project .\examples\Primitives\tlalink.project.json --obligation permit-gate-inspection --origin agent --reviewer "agent:self-review" --rationale "<review findings>" --evidence "primitives\permit-gate\inspection.md" --evidence "..\..\Results\primitives\permit-gate-new.acceptance.json"
 ```
 
 `record-review` resolves the selected primitives and rejects an accepted
@@ -2388,11 +2439,14 @@ decision without currently accepted receipts. It adds source/compiler
 references, scopes, manifests, kind modules and tool pins to the review
 fingerprints. `primitive_support` records selection and compiler-context
 identities, the supplemental input list and the receipt used for each
-verification scenario. Obligations and decisions have `origin: "human"` by
-default; declare `origin: "agent"` for agent inspection and record with
-`record-review --origin agent`. The origin must match exactly; agent decisions
-cannot discharge human obligations. Origins and reviewer identities are
-assertions, not authentication.
+verification scenario. Review obligations default to `origin: "agent"`. A human-origin obligation must
+declare one actionable `decision` with a question, 2..10 options and
+consequences, plus a recommended option and rationale. Agent obligations cannot
+declare human decision metadata. Record an accepted human decision with
+`record-review --selection <option-id>`; pending or rejected reviews do not
+select an option. The origin must match exactly, although it normally need not
+be repeated because `record-review` defaults to the obligation's origin.
+Origins and reviewer identities are assertions, not authentication.
 
 A Veil-only primitive inspection indexes its pinned Lean kind module and does
 not require an unrelated TLA+ JAR. An inspection selecting any TLA+ kind module
@@ -2478,8 +2532,8 @@ store. Selecting a file retains its entire owning run. Paths inside the manifest
 are relative to the manifest, while CLI paths are relative to the caller:
 
 ```powershell
-.\TlaLink.ps1 gc --store .\Results --pins .\retention.json --format summary
-.\TlaLink.ps1 gc --store .\Results --pins .\retention.json --grace-hours 24 --output .\gc-plan-new.json --format summary
+.\TlaLink.ps1 evidence gc --store .\Results --pins .\retention.json --format summary
+.\TlaLink.ps1 evidence gc --store .\Results --pins .\retention.json --grace-hours 24 --output .\gc-plan-new.json --format summary
 ```
 
 For native/historical archives or loose sidecars, an optional manifest
@@ -2588,7 +2642,7 @@ saved full plan. The assertion below means the caller has ensured exclusive
 maintenance; it does not automatically discover or stop processes:
 
 ```powershell
-.\TlaLink.ps1 gc --apply .\gc-plan-new.json --exclusive true --output .\gc-apply-new.json --format summary
+.\TlaLink.ps1 evidence gc --apply .\gc-plan-new.json --exclusive true --output .\gc-apply-new.json --format summary
 ```
 
 Apply uses the saved store, pins and grace interval; `--store`, `--pins` and
@@ -2629,10 +2683,10 @@ alone is not sufficient. No package installation or public service is involved.
 Using the repository-local tool cache:
 
 ```powershell
-.\TlaLink.ps1 inspect-integrated --annotation-version 4 --bindings .\examples\Integrated\bindings.json --dafny .\.tools\dafny\Dafny.exe --jar .\.tools\tla\v1.8.0\tla2tools.jar --output .\Results\integrated-review-new
-.\TlaLink.ps1 verify-integrated --annotation-version 4 --bindings .\examples\Integrated\bindings.json --dafny .\.tools\dafny\Dafny.exe --jar .\.tools\tla\v1.8.0\tla2tools.jar --output .\Results\integrated-proof-new
-.\TlaLink.ps1 test-integrated --annotation-version 4 --bindings .\examples\Integrated\bindings.json --dafny .\.tools\dafny\Dafny.exe --jar .\.tools\tla\v1.8.0\tla2tools.jar --output .\Results\integrated-test-new --timeout 60
-.\TlaLink.ps1 read-integrated --result .\Results\integrated-test-new\result.json --current true
+.\TlaLink.ps1 integrated inspect --annotation-version 4 --bindings .\examples\Integrated\bindings.json --dafny .\.tools\dafny\Dafny.exe --jar .\.tools\tla\v1.8.0\tla2tools.jar --output .\Results\integrated-review-new
+.\TlaLink.ps1 integrated verify --annotation-version 4 --bindings .\examples\Integrated\bindings.json --dafny .\.tools\dafny\Dafny.exe --jar .\.tools\tla\v1.8.0\tla2tools.jar --output .\Results\integrated-proof-new
+.\TlaLink.ps1 integrated test --annotation-version 4 --bindings .\examples\Integrated\bindings.json --dafny .\.tools\dafny\Dafny.exe --jar .\.tools\tla\v1.8.0\tla2tools.jar --output .\Results\integrated-test-new --timeout 60
+.\TlaLink.ps1 integrated read --result .\Results\integrated-test-new\result.json --current true
 ```
 
 All run output directories must be new. A current `integrated-result` packet is retained
@@ -2902,11 +2956,11 @@ They guide CLI use without defining another binding format or review policy.
 IDs without editing source or requiring annotation context:
 
 ```powershell
-.\TlaLink.ps1 symbols find --source .\examples\Primitives\src\PermitGate.cs --name TryAcquire --format summary
-.\TlaLink.ps1 symbols show --source .\examples\Primitives\src\PermitGate.cs --id "M:PrimitivesExample.PermitGate.TryAcquire" --format summary
-.\TlaLink.ps1 symbols resolve --source .\examples\Primitives\src\PermitGate.cs --line 30 --column 5 --format summary
-.\TlaLink.ps1 symbols callees --source .\examples\Primitives\src\PermitGate.cs --id "M:PrimitivesExample.PermitGate.TryAcquire" --format summary
-.\TlaLink.ps1 symbols describe --source .\examples\Primitives\src\PermitGate.cs --id "M:PrimitivesExample.PermitGate.TryAcquire" --format summary
+.\TlaLink.ps1 source symbols find --source .\examples\Primitives\src\PermitGate.cs --name TryAcquire --format summary
+.\TlaLink.ps1 source symbols show --source .\examples\Primitives\src\PermitGate.cs --id "M:PrimitivesExample.PermitGate.TryAcquire" --format summary
+.\TlaLink.ps1 source symbols resolve --source .\examples\Primitives\src\PermitGate.cs --line 30 --column 5 --format summary
+.\TlaLink.ps1 source symbols callees --source .\examples\Primitives\src\PermitGate.cs --id "M:PrimitivesExample.PermitGate.TryAcquire" --format summary
+.\TlaLink.ps1 source symbols describe --source .\examples\Primitives\src\PermitGate.cs --id "M:PrimitivesExample.PermitGate.TryAcquire" --format summary
 ```
 
 Actions:
@@ -3214,7 +3268,7 @@ formal backend. Supply the actual source scope and any additional references
 and replacement defines explicitly:
 
 ```powershell
-.\TlaLink.ps1 inspect-source --annotation-version 4 --source .\examples\Demo.cs --output .\Results\demo-source-inventory.json --format summary
+.\TlaLink.ps1 source inspect --annotation-version 4 --source .\examples\Demo.cs --output .\Results\demo-source-inventory.json --format summary
 ```
 
 The full inventory includes declared methods, constructors, properties, events
@@ -3282,8 +3336,8 @@ annotations; omitted arrays mean no entries. Nonempty declarations and capture
 options remain unchanged, and an entirely empty annotation is still invalid.
 
 ```powershell
-.\TlaLink.ps1 prepare-sources --manifest .\preparation.json --output .\Results\prepared-new --format summary
-.\TlaLink.ps1 check-prepared-sources --result .\Results\prepared-new\prepared-sources.json --format summary
+.\TlaLink.ps1 source prepare --manifest .\preparation.json --output .\Results\prepared-new --format summary
+.\TlaLink.ps1 source check-prepared --result .\Results\prepared-new\prepared-sources.json --format summary
 ```
 
 The strict manifest is schema 4, kind `source-preparation`, with one required
@@ -3386,11 +3440,11 @@ acceptance. Use the normal review/instrumentation workflow afterward.
 ## Review commands
 
 ```powershell
-.\TlaLink.ps1 inspect --annotation-version 4 --source .\examples\Demo.cs --scope .\examples\demo-scope.json --target demo --model .\examples\Demo.tla --jar .\.tools\tla\v1.8.0\tla2tools.jar
-.\TlaLink.ps1 review --annotation-version 4 --source .\examples\Demo.cs --scope .\examples\demo-scope.json --target demo --model .\examples\Demo.tla --jar .\.tools\tla\v1.8.0\tla2tools.jar --step demo::Admit
-.\TlaLink.ps1 check --annotation-version 4 --source .\examples\Demo.cs --scope .\examples\demo-scope.json --target demo --model .\examples\Demo.tla --jar .\.tools\tla\v1.8.0\tla2tools.jar --snapshot .\review-new.json
-.\TlaLink.ps1 check --annotation-version 4 --source .\examples\Demo.cs --scope .\examples\demo-scope.json --target demo --model .\examples\Demo.tla --jar .\.tools\tla\v1.8.0\tla2tools.jar --baseline .\review-new.json
-.\TlaLink.ps1 inputs --model .\examples\Demo.tla --jar .\.tools\tla\v1.8.0\tla2tools.jar
+.\TlaLink.ps1 tla inspect --annotation-version 4 --source .\examples\Demo.cs --scope .\examples\demo-scope.json --target demo --model .\examples\Demo.tla --jar .\.tools\tla\v1.8.0\tla2tools.jar
+.\TlaLink.ps1 tla review --annotation-version 4 --source .\examples\Demo.cs --scope .\examples\demo-scope.json --target demo --model .\examples\Demo.tla --jar .\.tools\tla\v1.8.0\tla2tools.jar --step demo::Admit
+.\TlaLink.ps1 tla check --annotation-version 4 --source .\examples\Demo.cs --scope .\examples\demo-scope.json --target demo --model .\examples\Demo.tla --jar .\.tools\tla\v1.8.0\tla2tools.jar --snapshot .\review-new.json
+.\TlaLink.ps1 tla check --annotation-version 4 --source .\examples\Demo.cs --scope .\examples\demo-scope.json --target demo --model .\examples\Demo.tla --jar .\.tools\tla\v1.8.0\tla2tools.jar --baseline .\review-new.json
+.\TlaLink.ps1 tla inputs --model .\examples\Demo.tla --jar .\.tools\tla\v1.8.0\tla2tools.jar
 ```
 
 `inspect`, `check` and `review` produce `source-review` packets with independent
@@ -3667,8 +3721,8 @@ Its trace stage runs all three low-level commands and generates/restores the
 standalone capture project automatically:
 
 ```powershell
-.\TlaLink.ps1 run --project .\examples\Workflow\tlalink.project.json --scenario lanes --output .\Results\lanes-trace-new
-.\TlaLink.ps1 accept --project .\examples\Workflow\tlalink.project.json --run .\Results\lanes-trace-new
+.\TlaLink.ps1 project run --project .\examples\Workflow\tlalink.project.json --scenario lanes --output .\Results\lanes-trace-new
+.\TlaLink.ps1 project accept --project .\examples\Workflow\tlalink.project.json --run .\Results\lanes-trace-new
 ```
 
 For a custom low-level integration, `instrument` writes separate rewritten

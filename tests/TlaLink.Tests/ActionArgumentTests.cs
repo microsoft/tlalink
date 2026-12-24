@@ -138,7 +138,7 @@ public static class ActionArgumentTests
                 ====
                 """);
             string generated = Path.Combine(directory, "generated"), jar = TestTools.Jar(root);
-            var instrument = TestCli.Tla(["instrument", "--annotation-version", "4", "--source", source,
+            var instrument = TestCli.Tla(["tla", "instrument", "--annotation-version", "4", "--source", source,
                 "--model", model, "--jar", jar, "--output", generated]);
             if (instrument.Code != 0) throw new InvalidOperationException(instrument.Json);
             File.WriteAllText(Path.Combine(generated, "Program.cs"), """
@@ -153,7 +153,7 @@ public static class ActionArgumentTests
             File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><LangVersion>14</LangVersion><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks><CheckForOverflowUnderflow>false</CheckForOverflowUnderflow></PropertyGroup></Project>");
             TestCli.Restore(project, directory, Path.Combine(root, "NuGet.Config"));
             string binding = Path.Combine(generated, "bindings.json"), trace = Path.Combine(directory, "trace.json"), execution = Path.Combine(directory, "execution");
-            var run = TestCli.Run(["execute", "--manifest", binding, "--project", project, "--trace", trace, "--output", execution]);
+            var run = TestCli.Run(["tla", "execute", "--manifest", binding, "--project", project, "--trace", trace, "--output", execution]);
             if (run.Code != 0) throw new InvalidOperationException(run.Json);
             using (JsonDocument captured = JsonDocument.Parse(Files.Read(trace)))
             {
@@ -166,7 +166,7 @@ public static class ActionArgumentTests
             {
                 string config = Path.Combine(directory, "expected-" + expected + ".cfg");
                 File.WriteAllText(config, "SPECIFICATION Spec\nCONSTANT Expected = " + expected + "\n");
-                var check = TestCli.Tla(["validate-trace", "--annotation-version", "4", "--model", model, "--jar", jar,
+                var check = TestCli.Tla(["tla", "validate-trace", "--annotation-version", "4", "--model", model, "--jar", jar,
                     "--manifest", binding, "--trace", trace, "--execution", Path.Combine(execution, "execution.json"),
                     "--config", config, "--output", Path.Combine(directory, "validation-" + expected)]);
                 if (check.Code != (expected == 3 ? 0 : 1)) throw new InvalidOperationException(check.Json);

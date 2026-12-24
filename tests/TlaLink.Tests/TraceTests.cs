@@ -78,7 +78,7 @@ public static class TraceTests
                 """);
         }
         string generated = Path.Combine(output, "generated"), jar = TestTools.Jar(root);
-        var instrument = TestCli.Tla(["instrument", "--annotation-version", "4", "--source", source,
+        var instrument = TestCli.Tla(["tla", "instrument", "--annotation-version", "4", "--source", source,
             "--model", model, "--jar", jar, "--output", generated]);
         if (instrument.Code != 0) throw new InvalidOperationException(instrument.Json);
         File.WriteAllText(Path.Combine(generated, "Program.cs"), """
@@ -106,7 +106,7 @@ public static class TraceTests
         File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup></Project>");
         TestCli.Restore(project, output, Path.Combine(root, "NuGet.Config"));
         string manifest = Path.Combine(generated, "bindings.json"), trace = Path.Combine(output, "trace.json"), execution = Path.Combine(output, "execution");
-        var run = TestCli.Run(["execute", "--manifest", manifest, "--project", project, "--trace", trace, "--output", execution]);
+        var run = TestCli.Run(["tla", "execute", "--manifest", manifest, "--project", project, "--trace", trace, "--output", execution]);
         if (run.Code != 0) throw new InvalidOperationException(run.Json);
         using JsonDocument captured = JsonDocument.Parse(Files.Read(trace));
         JsonElement[] events = captured.RootElement.GetProperty("events").EnumerateArray().ToArray();
@@ -115,7 +115,7 @@ public static class TraceTests
         CoreTests.Equal(2, events.GroupBy(e => e.GetProperty("operation").GetString()).Count());
         string config = Path.Combine(output, "calls.cfg");
         File.WriteAllText(config, "SPECIFICATION Spec\n");
-        var check = TestCli.Tla(["validate-trace", "--annotation-version", "4", "--model", model, "--jar", jar,
+        var check = TestCli.Tla(["tla", "validate-trace", "--annotation-version", "4", "--model", model, "--jar", jar,
             "--manifest", manifest, "--trace", trace, "--execution", Path.Combine(execution, "execution.json"),
             "--config", config, "--output", Path.Combine(output, "validation")]);
         if (check.Code != 0) throw new InvalidOperationException(check.Json);
@@ -186,7 +186,7 @@ public static class TraceTests
         string config = Path.Combine(output, "fixture.cfg");
         File.WriteAllText(config, "SPECIFICATION Spec\n");
         string generated = Path.Combine(output, "generated"), jar = TestTools.Jar(root);
-        var instrument = TestCli.Tla(["instrument", "--annotation-version", "4", "--source", source, "--model", model, "--jar", jar, "--output", generated],
+        var instrument = TestCli.Tla(["tla", "instrument", "--annotation-version", "4", "--source", source, "--model", model, "--jar", jar, "--output", generated],
             hidden ? [new("Flip", "Explicit intervening-state control.")] : null);
         if (instrument.Code != 0) throw new InvalidOperationException(instrument.Json);
         string workload = trajectory ? "subject.A(); subject.B();" : parallel ? """
@@ -203,14 +203,14 @@ public static class TraceTests
         File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup></Project>");
         TestCli.Restore(project, output, Path.Combine(root, "NuGet.Config"));
         string manifest = Path.Combine(generated, "bindings.json"), trace = Path.Combine(output, "trace.json"), execution = Path.Combine(output, "execution");
-        var run = TestCli.Run(["execute", "--manifest", manifest, "--project", project, "--trace", trace, "--output", execution]);
+        var run = TestCli.Run(["tla", "execute", "--manifest", manifest, "--project", project, "--trace", trace, "--output", execution]);
         if (run.Code != 0) throw new InvalidOperationException(run.Json);
         if (parallel)
         {
             using JsonDocument captured = JsonDocument.Parse(Files.Read(trace));
             CoreTests.Equal("TraceFixture::B", captured.RootElement.GetProperty("events")[0].GetProperty("step").GetString());
         }
-        var check = TestCli.Tla(["validate-trace", "--annotation-version", "4", "--model", model, "--jar", jar, "--manifest", manifest, "--trace", trace,
+        var check = TestCli.Tla(["tla", "validate-trace", "--annotation-version", "4", "--model", model, "--jar", jar, "--manifest", manifest, "--trace", trace,
             "--execution", Path.Combine(execution, "execution.json"), "--config", config, "--output", Path.Combine(output, "validation")]);
         using JsonDocument result = JsonDocument.Parse(check.Json);
         if (result.RootElement.GetProperty("status").GetString() != expected) throw new InvalidOperationException(check.Json);

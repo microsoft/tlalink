@@ -23,7 +23,7 @@ public static partial class ProjectWorkflow
         }
         var (project, policy) = ProjectInputs.Load(path);
         if (options.Command == "record-review") return ProjectAcceptance.RecordReview(path, project, policy, options);
-        if (options.Command is "accept" or "explain") return ProjectAcceptance.Run(path, project, policy, options);
+        if (options.Command == "accept") return ProjectAcceptance.Run(path, project, policy, options);
         if (options.Command == "check-stage") return CheckStage(path, project, policy, options);
         List<AnalysisScenario> scenarios = options.Optional("scenario") is string selected
             ? [project.Scenarios.SingleOrDefault(s => s.Id == selected)
@@ -49,10 +49,10 @@ public static partial class ProjectWorkflow
             .DistinctBy(issue => issue.Message, StringComparer.Ordinal)
             .ToList();
         List<Issue> blocking = [.. SynchronizationWorkflow.Blocking(regions, primitives), .. assumptionIssues, .. primitiveReviewIssues];
-        if (options.Command is "doctor" or "plan")
+        if (options.Command == "doctor")
         {
             ProjectPlan report = new(
-                Schema.Version, options.Command == "doctor" ? "project-preflight" : "analysis-plan",
+                Schema.Version, "project-preflight",
                 project.Id, blocking.Count > 0 ? "failed" : coverageIssues.Count == 0 ? "ready" : "incomplete", project.Compiler,
                 project.AnnotationVersion,
                 primitives.Select(p => new PlannedPrimitive(p.Scope, p.Manifest, p.Primitive, p.Module,
@@ -84,7 +84,8 @@ public static partial class ProjectWorkflow
                     )).ToList()
                 )).ToList(),
                 project.Obligations.Select(o => new PlannedReview(
-                    o.Id, o.Origin, Schema.Hash(o), ProjectAcceptance.ReviewStatus(path, project, o.Id))).ToList(),
+                    o.Id, o.Origin, Schema.Hash(o), ProjectAcceptance.ReviewStatus(path, project, o.Id),
+                    o.Claim, o.Decision)).ToList(),
                 "Check coverage maps explicit declarations to required compatible backends, not proofs or inferred TLC properties/fairness. Region summaries are Roslyn source checks; environment obligations are assumptions. Preflight does not discharge reviews or establish milestone acceptance."
             );
             Render(report, options);
@@ -190,6 +191,11 @@ public static partial class ProjectWorkflow
             if (stage.Kind == "veil-trace")
             {
                 _ = VeilTraceBackend.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
+                VeilBackend.PinTools(pins, stage.TimeoutSeconds);
+            }
+            if (stage.Kind == "lean-verify")
+            {
+                _ = LeanVerification.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
                 VeilBackend.PinTools(pins, stage.TimeoutSeconds);
             }
             if (stage.Kind == "csharp-regression")
@@ -415,23 +421,25 @@ public static partial class ProjectWorkflow
             foreach (string define in project.Compiler.Defines ?? []) arguments.AddRange(["--define", define]);
         }
         void Jar() => arguments.AddRange(["--jar", ProjectInputs.Resolve(path, project.Tools.Jar!.Path)]);
+        if (stage.Kind == "lean-verify")
+            return LeanVerification.Run(ProjectInputs.Resolve(path, stage.Config!), Path.Combine(output, "engine"), stage.TimeoutSeconds);
         if (VeilChecks.IsStage(stage.Kind))
         {
-            arguments.AddRange(["check-veil", "--config", ProjectInputs.Resolve(path, stage.Config!),
+            arguments.AddRange(["veil", "check", "--config", ProjectInputs.Resolve(path, stage.Config!),
                 "--output", Path.Combine(output, "engine")]);
             Compiler();
         }
         else if (stage.Kind == "veil-trace") return VeilTrace(path, project, stage, output, pins);
         else if (stage.Kind is "csharp-regression" or "dafny-verify")
         {
-            arguments.Add(stage.Kind == "csharp-regression" ? "check-regression" : "check-dafny");
+            arguments.AddRange(stage.Kind == "csharp-regression" ? ["regression", "check"] : ["dafny", "check"]);
             arguments.AddRange(["--config", ProjectInputs.Resolve(path, stage.Config!), "--output", Path.Combine(output, "engine")]);
             if (stage.Kind == "dafny-verify")
                 arguments.AddRange(["--dafny", ProjectInputs.Resolve(path, project.Tools.Dafny!.Path)]);
         }
         else if (ApalacheInputs.IsStage(stage.Kind))
         {
-            arguments.Add("check-apalache");
+            arguments.AddRange(["apalache", "check"]);
             arguments.AddRange(["--config", ProjectInputs.Resolve(path, stage.Config!),
                 "--apalache", ProjectInputs.Resolve(path, project.Tools.Apalache!.Path),
                 "--output", Path.Combine(output, "engine")]);
@@ -439,14 +447,14 @@ public static partial class ProjectWorkflow
         }
         else if (PInputs.IsStage(stage.Kind))
         {
-            arguments.Add(stage.Kind == "p-inspect" ? "inspect-p" : "check-p");
+            arguments.AddRange(stage.Kind == "p-inspect" ? ["p", "inspect"] : ["p", "check"]);
             arguments.AddRange(["--config", ProjectInputs.Resolve(path, stage.Config!),
                 "--p", ProjectInputs.Resolve(path, project.Tools.P!.Path), "--output", Path.Combine(output, "engine")]);
             Compiler();
         }
         else if (stage.Kind is "inspect" or "verify" or "oracle")
         {
-            arguments.Add(stage.Kind switch { "inspect" => "inspect-integrated", "verify" => "verify-integrated", _ => "test-integrated" });
+            arguments.AddRange(stage.Kind switch { "inspect" => ["integrated", "inspect"], "verify" => ["integrated", "verify"], _ => ["integrated", "test"] });
             string bindings = ProjectInputs.Resolve(path, stage.Bindings!);
             IntegratedManifest manifest = IntegratedInputs.Load(bindings, pins);
             arguments.AddRange(["--bindings", bindings, "--output", Path.Combine(output, "engine")]);
@@ -458,7 +466,7 @@ public static partial class ProjectWorkflow
         else if (stage.Kind == "synchronization")
         {
             string scope = ProjectInputs.Resolve(path, stage.Scope!);
-            arguments.AddRange(["check-synchronization", "--scope", scope]);
+            arguments.AddRange(["synchronization", "check", "--scope", scope]);
             Compiler();
             if (SynchronizationWorkflow.NeedsJar(scope, new(FilePaths.Comparer))) Jar();
         }
@@ -466,12 +474,12 @@ public static partial class ProjectWorkflow
         else if (stage.Kind == "trace") return Trace(path, project, stage, output, pins);
         else
         {
-            arguments.Add("inputs");
+            arguments.AddRange(["tla", "inputs"]);
             Scope("--model", stage.Models!);
             Jar();
         }
         arguments.AddRange(["--timeout", stage.TimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
-        if (CliOptions.AnnotationCommands.Contains(arguments[0], StringComparer.Ordinal))
+        if (arguments[0] is "veil" or "integrated" or "p")
             arguments.AddRange(["--annotation-version", project.AnnotationVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         IAnalysisResult result = AnalysisDocuments.Read(InvokeCli(arguments, output, stage.TimeoutSeconds * 8));
         MergePins(result, pins);
@@ -481,7 +489,7 @@ public static partial class ProjectWorkflow
     private static IAnalysisResult Trace(string path, AnalysisProject project, AnalysisStage stage, string output, Dictionary<string, string> pins)
     {
         string generated = Path.Combine(output, "generated");
-        List<string> args = ["instrument", "--annotation-version", project.AnnotationVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        List<string> args = ["tla", "instrument", "--annotation-version", project.AnnotationVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "--output", generated, "--jar", ProjectInputs.Resolve(path, project.Tools.Jar!.Path),
             "--scope", ProjectInputs.Resolve(path, stage.Scope!), "--target", stage.Target!,
             "--model", ProjectInputs.Resolve(path, stage.Models![0]), "--timeout", stage.TimeoutSeconds.ToString()];
@@ -533,7 +541,7 @@ public static partial class ProjectWorkflow
             output, stage.TimeoutSeconds, "restore");
         string trace = Path.Combine(output, "trace.json");
         string execution = Path.Combine(output, "execution");
-        args = ["execute", "--manifest", Path.Combine(generated, "bindings.json"), "--project", executable,
+        args = ["tla", "execute", "--manifest", Path.Combine(generated, "bindings.json"), "--project", executable,
             "--trace", trace, "--output", execution, "--timeout", stage.TimeoutSeconds.ToString()];
         foreach (string arg in stage.Arguments ?? []) args.AddRange(["--arg", arg]);
         JsonElement receipt = InvokeCli(args, Path.Combine(output, "execute"), stage.TimeoutSeconds * 4);
@@ -543,7 +551,7 @@ public static partial class ProjectWorkflow
         _ = AnalysisDocuments.Deserialize<ExecutionReceipt>(receipt);
         if (!File.Exists(Path.Combine(execution, "execution.json")))
             throw new InputException(ErrorCode.InvalidCommandOutput, "Execution did not publish its receipt.");
-        List<string> validation = ["validate-trace", "--annotation-version", project.AnnotationVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        List<string> validation = ["tla", "validate-trace", "--annotation-version", project.AnnotationVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "--scope", ProjectInputs.Resolve(path, stage.Scope!), "--target", stage.Target!,
             "--manifest", Path.Combine(generated, "bindings.json"),
             "--trace", trace, "--execution", Path.Combine(execution, "execution.json"),
@@ -563,7 +571,7 @@ public static partial class ProjectWorkflow
     {
         string config = ProjectInputs.Resolve(path, stage.Config!);
         string generatedRoot = Path.Combine(output, "instrumented");
-        List<string> args = ["instrument-veil", "--annotation-version", project.AnnotationVersion.ToString(),
+        List<string> args = ["veil", "instrument", "--annotation-version", project.AnnotationVersion.ToString(),
             "--config", config, "--output", generatedRoot, "--timeout", stage.TimeoutSeconds.ToString()];
         void Compiler(List<string> command)
         {
@@ -615,7 +623,7 @@ public static partial class ProjectWorkflow
             output, stage.TimeoutSeconds, "restore");
         string trace = Path.Combine(output, "trace.json");
         string execution = Path.Combine(output, "execution");
-        args = ["execute", "--manifest", Path.Combine(generated, "bindings.json"), "--project", executable,
+        args = ["tla", "execute", "--manifest", Path.Combine(generated, "bindings.json"), "--project", executable,
             "--trace", trace, "--output", execution, "--timeout", stage.TimeoutSeconds.ToString()];
         foreach (string arg in stage.Arguments ?? []) args.AddRange(["--arg", arg]);
         JsonElement receipt = InvokeCli(args, Path.Combine(output, "execute"), stage.TimeoutSeconds * 4);
@@ -623,7 +631,7 @@ public static partial class ProjectWorkflow
             return AnalysisDocuments.Deserialize<CommandFailure>(receipt);
         Files.RequireSchema(receipt, "execution-receipt");
         _ = AnalysisDocuments.Deserialize<ExecutionReceipt>(receipt);
-        args = ["validate-veil-trace", "--annotation-version", project.AnnotationVersion.ToString(),
+        args = ["veil", "validate-trace", "--annotation-version", project.AnnotationVersion.ToString(),
             "--config", config, "--manifest", Path.Combine(generated, "bindings.json"),
             "--trace", trace, "--execution", Path.Combine(execution, "execution.json"),
             "--output", Path.Combine(output, "engine"), "--timeout", stage.TimeoutSeconds.ToString()];
@@ -638,6 +646,7 @@ public static partial class ProjectWorkflow
     {
         string? expectedKind = kind switch {
             "csharp-regression" => "csharp-regression-result", "dafny-verify" => "dafny-result",
+            "lean-verify" => "lean-verification-result",
             "tlc" => "tlc-result", "trace" => "trace-validation", "synchronization" => "synchronization-result", _ => null };
         if (kind == "veil-trace") expectedKind = "veil-trace-result";
         if (expectedKind != null && result.Kind != expectedKind) return "incomplete";
@@ -767,7 +776,18 @@ public static partial class ProjectWorkflow
                             $"outstanding guarantees {primitive.OutstandingGuarantees.Count}");
                     foreach (RegionSummary region in plan.Regions)
                         Console.WriteLine($"region {region.Scope}: {region.Status} ({region.Role}); {region.Diagnostics.Count} diagnostics");
-                    foreach (PlannedReview review in plan.ReviewStatus) Console.WriteLine($"review {review.Id}: {review.Status}");
+                    foreach (PlannedReview review in plan.ReviewStatus)
+                    {
+                        Console.WriteLine($"review {review.Id}: {review.Status}");
+                        if (review.Decision != null && review.Status != "accepted")
+                        {
+                            Console.WriteLine("  human decision: " + review.Decision.Question);
+                            foreach (DecisionOption option in review.Decision.Options)
+                                Console.WriteLine($"    {option.Id}: {option.Label} - {option.Consequence}");
+                            Console.WriteLine("  recommendation: " + review.Decision.RecommendedOption +
+                                " - " + review.Decision.Recommendation);
+                        }
+                    }
                     break;
                 case WorkflowRunSummary run:
                     Field("project", run.Project); Field("scenario", run.Scenario);

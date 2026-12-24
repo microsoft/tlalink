@@ -51,7 +51,7 @@ public static class EvidenceHardeningTests
             string bindings = Path.Combine(directory, "bindings.json");
             BindingFixtures.WriteIntegrated(bindings, new IntegratedManifest(Schema.Version, [source], [proof],
                 [new("bad", "Decisions.Bad", "Bad", null, [])], [], []), dafny);
-            var run = TestCli.Run(["verify-integrated", "--annotation-version", "4", "--bindings", bindings, "--dafny", dafny,
+            var run = TestCli.Run(["integrated", "verify", "--annotation-version", "4", "--bindings", bindings, "--dafny", dafny,
                 "--output", Path.Combine(directory, "result"), "--timeout", "60"]);
             if (run.Code != 1) throw new InvalidOperationException(run.Json);
             using JsonDocument document = JsonDocument.Parse(run.Json);

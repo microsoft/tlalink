@@ -237,7 +237,7 @@ public static class SourceQueryTests
         }
 
         public (int Code, string Json) Cli(string action, string id, params string[] arguments) =>
-            TestCli.Run(["symbols", action, "--source", path, "--id", id, .. arguments]);
+            TestCli.Run(["source", "symbols", action, "--source", path, "--id", id, .. arguments]);
 
         public SourceSymbolsResult Query(string action, string id, int expected = 0)
         {
@@ -248,7 +248,7 @@ public static class SourceQueryTests
 
         public string Find(string name)
         {
-            var result = TestCli.Run(["symbols", "find", "--source", path, "--name", name]);
+            var result = TestCli.Run(["source", "symbols", "find", "--source", path, "--name", name]);
             if (result.Code != 0) throw new InvalidOperationException(result.Json);
             return JsonSerializer.Deserialize<SourceSymbolsResult>(result.Json, ProjectInputs.Json)!.Symbols.Single().Id;
         }

@@ -8,9 +8,9 @@ internal static class WorkflowRerunGuidance
         List<WorkflowNextStep> steps = [];
         void Add(string kind, string? stage, string reason, params string[] arguments) =>
             steps.Add(new(kind, stage, reason, [.. arguments], Environment.CurrentDirectory));
-        void Accept() => Add("accept", null,
+        void Accept() => Add("project-accept", null,
             "Reassess this explicit run after resolving review or requirement decisions; acceptance never replays execution.",
-            "accept", "--project", path, "--run", report.Run, "--format", "summary");
+            "project", "accept", "--project", path, "--run", report.Run, "--format", "summary");
         if (report.ArchiveStatus != "consistent" ||
             report.PolicyReassessment?.Status == "unavailable" ||
             report.Diagnostics.Any(d => d.Is(ErrorCode.WorkflowStageInconsistent)))
@@ -31,20 +31,20 @@ internal static class WorkflowRerunGuidance
                 r.Outcome != "incomplete" && r.Evidence.Length > 0)).ToList();
         if (stale || incomplete.Count > 0)
         {
-            Add("doctor", null,
+            Add("project-check", null,
                 stale ? "Execution inputs or definitions changed. Preflight only the selected scenario."
                     : "Inspect incomplete-stage diagnostics and prerequisites before retrying; retain approved bounds and expected controls.",
-                "doctor", "--project", path, "--scenario", scenario.Id, "--format", "summary");
+                "project", "check", "--project", path, "--scenario", scenario.Id, "--format", "summary");
             if (!stale && project.ResultStore != null)
                 foreach (AnalysisStage stage in incomplete.Where(s => s.Kind == "tlc" &&
                     run.Stages.Any(r => r.Id == s.Id && r.ExecutionStatus != "blocked")))
-                    Add("check-stage", stage.Id,
+                    Add("project-check-stage", stage.Id,
                         "Optional isolated TLC search into the declared result store. It does not repair this run or establish acceptance. Keep the authored budget unless explicitly changed.",
-                        "check-stage", "--project", path, "--scenario", scenario.Id,
+                        "project", "check-stage", "--project", path, "--scenario", scenario.Id,
                         "--stage", stage.Id, "--format", "summary");
-            Add("run", null,
+            Add("project-run", null,
                 "Collect a new selected-scenario run; no stage-level dependency coverage or non-TLC evidence reuse is inferred. Use a new output directory.",
-                "run", "--project", path, "--scenario", scenario.Id,
+                "project", "run", "--project", path, "--scenario", scenario.Id,
                 "--output", NewOutput(report.Run), "--format", "summary");
             return steps;
         }

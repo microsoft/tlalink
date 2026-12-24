@@ -102,12 +102,12 @@ public static class TlcResultStoreTests
         WorkflowRun Run(string name, params string[] extra)
         {
             string output = Path.Combine(work, "tlc-store-" + name);
-            var response = TestCli.Run(["run", "--project", path, "--scenario", "complete", "--output", output, .. extra]);
+            var response = TestCli.Run(["project", "run", "--project", path, "--scenario", "complete", "--output", output, .. extra]);
             if (response.Code != 0) throw new InvalidOperationException(response.Json);
             return ProjectInputs.Read<WorkflowRun>(Path.Combine(output, "run.json"));
         }
         static int Reused(WorkflowRun run) => run.Stages.Count(s => s.StoredResults?.Any(r => r.Primary && r.Origin == "reused") == true);
-        int Accept(string name) => TestCli.Run(["accept", "--project", path, "--run", Path.Combine(work, "tlc-store-" + name)]).Code;
+        int Accept(string name) => TestCli.Run(["project", "accept", "--project", path, "--run", Path.Combine(work, "tlc-store-" + name)]).Code;
         void RequireFingerprints(int? count)
         {
             JsonObject document = JsonNode.Parse(policy)!.AsObject();
@@ -115,7 +115,7 @@ public static class TlcResultStoreTests
                 if (requirement!["id"]!.GetValue<string>() == "counter-safe") requirement["fingerprint_functions"] = count;
             File.WriteAllText(policyPath, document.ToJsonString(Files.Json));
         }
-        void Review() => CoreTests.Equal(0, TestCli.Run(["record-review", "--project", path, "--obligation", "counter-correspondence",
+        void Review() => CoreTests.Equal(0, TestCli.Run(["project", "review", "--project", path, "--obligation", "counter-correspondence",
             "--reviewer", "test-control", "--rationale", "Synthetic reuse regression; not a product approval.",
             "--evidence", Path.Combine("src", "Counter", "Counter.cs")]).Code);
 
@@ -140,7 +140,7 @@ public static class TlcResultStoreTests
                 variant.Fingerprints.Remove(key);
                 variant.Fingerprints.Add(Path.Combine(Path.GetDirectoryName(key)!, "counter.tla"), hash);
                 File.WriteAllText(recordedPath, JsonSerializer.Serialize(variant, Files.Json));
-                var casing = TestCli.Run(["accept", "--project", path, "--run", Path.Combine(work, "tlc-store-second")]);
+                var casing = TestCli.Run(["project", "accept", "--project", path, "--run", Path.Combine(work, "tlc-store-second")]);
                 CoreTests.Equal(OperatingSystem.IsWindows() ? 0 : 2, casing.Code);
                 CoreTests.Equal(!OperatingSystem.IsWindows(), casing.Json.Contains("WF014", StringComparison.Ordinal));
                 if (OperatingSystem.IsWindows())
@@ -151,22 +151,22 @@ public static class TlcResultStoreTests
                 }
             }
             finally { File.WriteAllText(recordedPath, recorded); }
-            var plan = TestCli.Run(["plan", "--project", path, "--scenario", "complete"]);
+            var plan = TestCli.Run(["project", "check", "--project", path, "--scenario", "complete"]);
             CoreTests.Equal(0, plan.Code);
             CoreTests.True(plan.Json.Contains("\"stored\"", StringComparison.Ordinal));
 
             string forged = Path.Combine(work, "tlc-store-forged");
             StageEvidenceTests.Copy(Path.Combine(work, "tlc-store-second"), forged);
             File.AppendAllText(Path.Combine(forged, "counter-safety", "stored", "fp-0", "tlc.log"), "\nforged");
-            CoreTests.True(TestCli.Run(["accept", "--project", path, "--run", forged]).Code != 0);
+            CoreTests.True(TestCli.Run(["project", "accept", "--project", path, "--run", forged]).Code != 0);
         });
         test("separately stored fingerprint functions satisfy only their required count", () =>
         {
-            var check = TestCli.Run(["check-stage", "--project", path, "--stage", "counter-safety", "--fingerprint", "5",
+            var check = TestCli.Run(["project", "check-stage", "--project", path, "--stage", "counter-safety", "--fingerprint", "5",
                 "--workers", "2", "--max-heap-mib", "1024", "--timeout", "120"]);
             if (check.Code != 0) throw new InvalidOperationException(check.Json);
-            CoreTests.Equal(0, TestCli.Run(["check-stage", "--project", path, "--stage", "counter-safety", "--fingerprint", "5"]).Code);
-            CoreTests.Equal(2, TestCli.Run(["check-stage", "--project", path, "--stage", "counter-safety", "--fingerprint", "131"]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "check-stage", "--project", path, "--stage", "counter-safety", "--fingerprint", "5"]).Code);
+            CoreTests.Equal(2, TestCli.Run(["project", "check-stage", "--project", path, "--stage", "counter-safety", "--fingerprint", "131"]).Code);
             try
             {
                 Review();
@@ -176,7 +176,7 @@ public static class TlcResultStoreTests
                 CoreTests.Equal(0, Accept("fingerprints"));
                 RequireFingerprints(3);
                 _ = Run("more-fingerprints");
-                var rejected = TestCli.Run(["accept", "--project", path, "--run", Path.Combine(work, "tlc-store-more-fingerprints")]);
+                var rejected = TestCli.Run(["project", "accept", "--project", path, "--run", Path.Combine(work, "tlc-store-more-fingerprints")]);
                 CoreTests.Equal(1, rejected.Code);
                 CoreTests.True(rejected.Json.Contains("3 distinct fingerprint functions (found 2)", StringComparison.Ordinal));
             }
@@ -237,19 +237,19 @@ public static class TlcResultStoreTests
             if (OperatingSystem.IsWindows())
             {
                 string saved = Path.Combine(work, "result-gc-plan.json");
-                var plan = TestCli.Run(["gc", "--store", store, "--pins", retention, "--grace-hours", "0", "--output", saved]);
+                var plan = TestCli.Run(["evidence", "gc", "--store", store, "--pins", retention, "--grace-hours", "0", "--output", saved]);
                 if (plan.Code != 0) throw new InvalidOperationException(plan.Json);
                 byte[] projectBytes = File.ReadAllBytes(path);
                 try
                 {
                     File.AppendAllText(path, "\n");
-                    var changed = TestCli.Run(["gc", "--apply", saved, "--exclusive", "true",
+                    var changed = TestCli.Run(["evidence", "gc", "--apply", saved, "--exclusive", "true",
                         "--output", Path.Combine(work, "result-gc-stale-receipt.json")]);
                     CoreTests.True(changed.Code != 0);
                     CoreTests.True(Directory.Exists(stale));
                 }
                 finally { File.WriteAllBytes(path, projectBytes); }
-                var apply = TestCli.Run(["gc", "--apply", saved, "--exclusive", "true",
+                var apply = TestCli.Run(["evidence", "gc", "--apply", saved, "--exclusive", "true",
                     "--output", Path.Combine(work, "result-gc-receipt.json")]);
                 if (apply.Code != 0) throw new InvalidOperationException(apply.Json);
                 CoreTests.True(Directory.Exists(live));

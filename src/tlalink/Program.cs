@@ -7,6 +7,8 @@ namespace TlaLink;
 
 public static class Program
 {
+    public const string ExecutionSemantics = "1";
+
     public static int Main(string[] args)
     {
         CliOptions? options = null;
@@ -21,6 +23,7 @@ public static class Program
             if (options.Command == "links") return Links.Run(options);
             if (options.Command == "inspect-source") return SourceInventory.Run(options);
             if (options.Command == "report") return EvidenceReport.Run(options);
+            if (options.Command == "campaign-report") return CampaignReport.Run(options);
             if (options.Command == "check-synchronization") return SynchronizationRegion.Run(options, args);
             if (options.Command == "project-schema") return ProjectEditorSchema.Run(options);
             if (options.Command == "gc") return EvidenceGarbageCollection.Run(options);
@@ -31,7 +34,7 @@ public static class Program
             if (options.Command is "check-regression" or "read-regression") return CSharpRegression.Run(options);
             if (options.Command is "check-apalache" or "read-apalache") return ApalacheBackend.Run(options);
             if (options.Command is "inspect-p" or "check-p" or "read-p") return PBackend.Run(options);
-            if (options.Command is "expand" or "doctor" or "plan" or "run" or "check-stage" or "accept" or "explain" or "record-review") return ProjectWorkflow.Run(options);
+            if (options.Command is "expand" or "doctor" or "run" or "check-stage" or "accept" or "record-review") return ProjectWorkflow.Run(options);
             if (options.Command == "read-integrated") return IntegratedEvidence.Read(options);
             if (options.Command is "inspect-integrated" or "verify-integrated" or "test-integrated")
                 return IntegratedReview.Run(options);
@@ -123,7 +126,7 @@ public static class Program
             or DecoderFallbackException or Win32Exception or TimeoutException or KeyNotFoundException or BadImageFormatException ||
             error is (InvalidOperationException or FormatException) && error.TargetSite?.DeclaringType?.Assembly == typeof(JsonDocument).Assembly)
         {
-            CommandFailure failure = new(Schema.Version, "command-error", options?.Command, "incomplete",
+            CommandFailure failure = new(Schema.Version, "command-error", options?.DisplayCommand, "incomplete",
                 [new Issue(error is InputException { Code: { } code } ? code : ErrorCode.ToolFailure, error.Message)]);
             if (options == null) Console.WriteLine(JsonSerializer.Serialize(failure, Files.Json));
             else Render(failure, options);
@@ -133,9 +136,11 @@ public static class Program
 
     public static void PinTool(Dictionary<string, string> pins)
     {
-        string[] tools = [typeof(Program).Assembly.Location, typeof(Microsoft.CodeAnalysis.Compilation).Assembly.Location,
-            typeof(Microsoft.CodeAnalysis.CSharp.CSharpCompilation).Assembly.Location,
-            Path.Combine(AppContext.BaseDirectory, "TraceRuntime.source.cs")];
+        string assembly = typeof(Program).Assembly.Location;
+        pins["tool:tlalink-sha256"] = Files.Hash(assembly);
+        pins["tool:execution-semantics"] = ExecutionSemantics;
+        string[] tools = [typeof(Microsoft.CodeAnalysis.Compilation).Assembly.Location,
+            typeof(Microsoft.CodeAnalysis.CSharp.CSharpCompilation).Assembly.Location];
         foreach (string tool in tools) Files.Pin(pins, tool, Files.Hash(tool));
         pins["runtime:dotnet"] = RuntimeInformation.FrameworkDescription;
         pins["runtime:architecture"] = RuntimeInformation.ProcessArchitecture.ToString();

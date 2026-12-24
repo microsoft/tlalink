@@ -39,7 +39,8 @@ public sealed record CoverageSummary(string Id, string Kind, string Scenario, st
     List<string> Requirements, List<string> Gaps,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, int>? Omitted = null);
 public sealed record ReviewSummary(string Id, string Status, string? Disposition, string? Reviewer,
-    string? Rationale, DateTimeOffset? RecordedAt, ReviewOrigin? Origin);
+    string? Rationale, DateTimeOffset? RecordedAt, ReviewOrigin? Origin, string Claim,
+    HumanDecision? HumanDecision = null, string? Selection = null);
 public sealed record AcceptanceSummary(string Project, string Scenario, string ExecutionStatus,
     string ArchiveStatus, string CurrentApplicability, string AcceptanceStatus,
     List<RequirementSummary> Requirements, List<Issue> Diagnostics, List<CoverageSummary> CheckCoverage,
@@ -149,11 +150,14 @@ public sealed record PreparedSummary([property: JsonIgnore] string NativeKind, s
     string Boundary) : CommandSummaryResult(NativeKind);
 public sealed record ReportSummary(string Status, string CurrentApplicability, int Nodes, int CodeRegions,
     int InputFiles, List<Issue> Diagnostics, string Boundary) : CommandSummaryResult("report-result");
+public sealed record CampaignSummary(string Status, string Campaign, string Title, int Entries,
+    int HumanDecisions, int DiagnosticCount, List<Issue> Diagnostics, int OmittedDiagnostics,
+    string Boundary) : CommandSummaryResult("campaign-result");
 public sealed record SchemaSummary(string Status, string Path) : CommandSummaryResult("project-schema-result");
 public sealed record RecordedReviewSummary(string Path, ReviewDecisionSummary Decision, string Boundary)
     : CommandSummaryResult("recorded-review");
 public sealed record ReviewDecisionSummary(string Obligation, string Disposition, string Reviewer,
-    string Rationale, ReviewOrigin Origin);
+    string Rationale, ReviewOrigin Origin, string? Selection);
 public sealed record ModelInputsSummary(string Command, string Status, List<Issue> Diagnostics)
     : CommandSummaryResult("model-inputs");
 public sealed record InstrumentationSummary(int AnnotationVersion, string Boundary)

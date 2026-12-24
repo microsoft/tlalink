@@ -55,21 +55,21 @@ internal static class VeilPrimitiveTests
         {
             string directory = Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilImports");
             string positive = Path.Combine(work, "helper-import");
-            var checkedModel = TestCli.Run(["check-veil", "--annotation-version", "4", "--config",
+            var checkedModel = TestCli.Run(["veil", "check", "--annotation-version", "4", "--config",
                 Path.Combine(directory, "check.json"), "--output", positive, "--timeout", "120"]);
             CoreTests.Equal(0, checkedModel.Code);
-            CoreTests.Equal(0, TestCli.Run(["read-veil", "--result",
+            CoreTests.Equal(0, TestCli.Run(["veil", "read", "--result",
                 Path.Combine(positive, "result.json"), "--current", "true"]).Code);
             string proof = Path.Combine(work, "helper-proof");
-            var verified = TestCli.Run(["check-veil", "--annotation-version", "4", "--config",
+            var verified = TestCli.Run(["veil", "check", "--annotation-version", "4", "--config",
                 Path.Combine(directory, "check-proof.json"), "--output", proof, "--timeout", "120",
                 "--format", "summary"]);
             CoreTests.Equal(0, verified.Code);
             using (var packet = System.Text.Json.JsonDocument.Parse(verified.Json))
                 CoreTests.Equal(6, packet.RootElement.GetProperty("proof_count").GetInt32());
-            CoreTests.Equal(0, TestCli.Run(["read-veil", "--result",
+            CoreTests.Equal(0, TestCli.Run(["veil", "read", "--result",
                 Path.Combine(proof, "result.json"), "--current", "true"]).Code);
-            var blocked = TestCli.Run(["check-veil", "--annotation-version", "4", "--config",
+            var blocked = TestCli.Run(["veil", "check", "--annotation-version", "4", "--config",
                 Path.Combine(directory, "check-bad.json"), "--output", Path.Combine(work, "bad-import"),
                 "--timeout", "120"]);
             CoreTests.Equal(2, blocked.Code);
@@ -81,10 +81,10 @@ internal static class VeilPrimitiveTests
             string directory = Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilImports");
             string project = Path.Combine(directory, "temporal-project.json");
             string output = Path.Combine(work, "temporal-project");
-            var run = TestCli.Run(["run", "--project", project, "--scenario", "saturation",
+            var run = TestCli.Run(["project", "run", "--project", project, "--scenario", "saturation",
                 "--output", output, "--format", "summary"]);
             CoreTests.Equal(0, run.Code);
-            var accepted = TestCli.Run(["accept", "--project", project, "--run", output,
+            var accepted = TestCli.Run(["project", "accept", "--project", project, "--run", output,
                 "--format", "summary"]);
             CoreTests.Equal(0, accepted.Code);
             using var packet = System.Text.Json.JsonDocument.Parse(accepted.Json);
@@ -99,11 +99,11 @@ internal static class VeilPrimitiveTests
             string directory = Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilPrimitives");
             string Check(string config, string output, int expected)
             {
-                var result = TestCli.Run(["check-veil", "--annotation-version", "4", "--config",
+                var result = TestCli.Run(["veil", "check", "--annotation-version", "4", "--config",
                     Path.Combine(directory, config), "--output", Path.Combine(work, output),
                     "--timeout", "120", "--format", "summary"]);
                 CoreTests.Equal(expected, result.Code);
-                CoreTests.Equal(0, TestCli.Run(["read-veil", "--result",
+                CoreTests.Equal(0, TestCli.Run(["veil", "read", "--result",
                     Path.Combine(work, output, "result.json"), "--current", "true"]).Code);
                 return result.Json;
             }
@@ -118,7 +118,7 @@ internal static class VeilPrimitiveTests
         test("Veil indexed owner checks source sites but rejects unsupported trace identity", () =>
         {
             string directory = Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilPrimitives");
-            var region = TestCli.Run(["check-synchronization", "--scope",
+            var region = TestCli.Run(["synchronization", "check", "--scope",
                 Path.Combine(directory, "scope-indexed.json"), "--timeout", "120", "--format", "summary"]);
             CoreTests.Equal(0, region.Code);
             using (var packet = System.Text.Json.JsonDocument.Parse(region.Json))
@@ -126,11 +126,11 @@ internal static class VeilPrimitiveTests
                     .GetProperty("bound").GetInt32());
             string Check(string config, string output, int expected)
             {
-                var result = TestCli.Run(["check-veil", "--annotation-version", "4", "--config",
+                var result = TestCli.Run(["veil", "check", "--annotation-version", "4", "--config",
                     Path.Combine(directory, config), "--output", Path.Combine(work, output),
                     "--timeout", "120", "--format", "summary"]);
                 CoreTests.Equal(expected, result.Code);
-                CoreTests.Equal(0, TestCli.Run(["read-veil", "--result",
+                CoreTests.Equal(0, TestCli.Run(["veil", "read", "--result",
                     Path.Combine(work, output, "result.json"), "--current", "true"]).Code);
                 return result.Json;
             }
@@ -140,7 +140,7 @@ internal static class VeilPrimitiveTests
                 Check("gate-indexed-wrong.json", "indexed-wrong-gate", 1));
             CoreTests.Equal("safety_failure", rejected.RootElement.GetProperty("search")
                 .GetProperty("violation").GetString()!);
-            var trace = TestCli.Run(["instrument-veil", "--annotation-version", "4", "--config",
+            var trace = TestCli.Run(["veil", "instrument", "--annotation-version", "4", "--config",
                 Path.Combine(directory, "gate-indexed-trace.json"), "--output",
                 Path.Combine(work, "indexed-no-trace"), "--timeout", "120"]);
             CoreTests.Equal(2, trace.Code);
@@ -152,7 +152,7 @@ internal static class VeilPrimitiveTests
             string directory = Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilPrimitives");
             string Run(string scope, int expected)
             {
-                var result = TestCli.Run(["check-synchronization", "--scope", Path.Combine(directory, scope),
+                var result = TestCli.Run(["synchronization", "check", "--scope", Path.Combine(directory, scope),
                     "--timeout", "120", "--format", "summary"]);
                 CoreTests.Equal(expected, result.Code);
                 return result.Json;
@@ -170,7 +170,7 @@ internal static class VeilPrimitiveTests
         test("Veil primitive project preflight needs no TLA JAR and keeps agent review pending", () =>
         {
             string project = Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilPrimitives", "project.json");
-            var result = TestCli.Run(["doctor", "--project", project, "--scenario", "gate-client", "--format", "summary"]);
+            var result = TestCli.Run(["project", "check", "--project", project, "--scenario", "gate-client", "--format", "summary"]);
             CoreTests.Equal(0, result.Code);
             using var packet = System.Text.Json.JsonDocument.Parse(result.Json);
             var summary = packet.RootElement;
@@ -183,9 +183,9 @@ internal static class VeilPrimitiveTests
         {
             string project = Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilPrimitives", "project.json");
             string output = Path.Combine(work, "gate-project");
-            CoreTests.Equal(0, TestCli.Run(["run", "--project", project, "--scenario", "gate-kind",
+            CoreTests.Equal(0, TestCli.Run(["project", "run", "--project", project, "--scenario", "gate-kind",
                 "--output", output, "--format", "summary"]).Code);
-            var accepted = TestCli.Run(["accept", "--project", project, "--run", output, "--format", "summary"]);
+            var accepted = TestCli.Run(["project", "accept", "--project", project, "--run", output, "--format", "summary"]);
             CoreTests.Equal(0, accepted.Code);
             using var packet = System.Text.Json.JsonDocument.Parse(accepted.Json);
             CoreTests.Equal("accepted", packet.RootElement.GetProperty("acceptance_status").GetString()!);
@@ -199,19 +199,19 @@ internal static class VeilPrimitiveTests
             StageEvidenceTests.Copy(Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilPrimitives"), directory);
             string project = Path.Combine(directory, "project.json");
             string verification = Path.Combine(directory, "verification-run");
-            CoreTests.Equal(0, TestCli.Run(["run", "--project", project, "--scenario", "gate-kind",
+            CoreTests.Equal(0, TestCli.Run(["project", "run", "--project", project, "--scenario", "gate-kind",
                 "--output", verification, "--format", "summary"]).Code);
             string receipt = Path.Combine(directory, "verification.acceptance.json");
-            CoreTests.Equal(0, TestCli.Run(["accept", "--project", project, "--run", verification,
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", project, "--run", verification,
                 "--output", receipt, "--format", "summary"]).Code);
-            CoreTests.Equal(0, TestCli.Run(["record-review", "--project", project,
+            CoreTests.Equal(0, TestCli.Run(["project", "review", "--project", project,
                 "--obligation", "gate-inspection", "--origin", "agent", "--reviewer", "synthetic-test-agent",
                 "--rationale", "Synthetic Veil-only primitive inspection.", "--evidence",
                 Path.Combine(directory, "PermitGate.cs"), "--evidence", receipt, "--format", "summary"]).Code);
             string caller = Path.Combine(directory, "caller-run");
-            CoreTests.Equal(0, TestCli.Run(["run", "--project", project, "--scenario", "gate-client",
+            CoreTests.Equal(0, TestCli.Run(["project", "run", "--project", project, "--scenario", "gate-client",
                 "--output", caller, "--format", "summary"]).Code);
-            CoreTests.Equal(0, TestCli.Run(["accept", "--project", project, "--run", caller,
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", project, "--run", caller,
                 "--format", "summary"]).Code);
         });
 
@@ -227,10 +227,37 @@ internal static class VeilPrimitiveTests
                     : requirement).ToList()
             };
             File.WriteAllText(requirements, System.Text.Json.JsonSerializer.Serialize(policy, ProjectInputs.Json));
-            var result = TestCli.Run(["doctor", "--project", Path.Combine(directory, "project.json"),
+            var result = TestCli.Run(["project", "check", "--project", Path.Combine(directory, "project.json"),
                 "--scenario", "gate-kind", "--format", "summary"]);
             CoreTests.Equal(1, result.Code);
             CoreTests.True(result.Json.Contains("cannot require its own inspection", StringComparison.Ordinal));
+        });
+
+        test("ordinary Lean verification rejects sorries and audits named theorems", () =>
+        {
+            string directory = Directory.CreateDirectory(Path.Combine(work, "lean-verification")).FullName;
+            File.WriteAllText(Path.Combine(directory, "Proof.lean"), """
+                module
+                public import Veil
+                namespace Proof
+                theorem answer : 40 + 2 = 42 := by decide
+                end Proof
+                """);
+            string config = Path.Combine(directory, "proof.json");
+            Files.WriteNew(config, new LeanVerificationAnalysis(Schema.Version, "lean-verification",
+                ["Proof.lean"], "Proof", ["Proof.answer"]));
+            LeanVerificationResult passed = LeanVerification.Run(config, Path.Combine(directory, "passed"), 120);
+            CoreTests.Equal("passed", passed.Status);
+            CoreTests.True(passed.Artifacts.ContainsKey("theorem-audit.log"));
+            File.WriteAllText(Path.Combine(directory, "Proof.lean"), """
+                module
+                public import Veil
+                namespace Proof
+                theorem answer : 40 + 2 = 42 := by sorry
+                end Proof
+                """);
+            LeanVerificationResult rejected = LeanVerification.Run(config, Path.Combine(directory, "rejected"), 120);
+            CoreTests.Equal("incomplete", rejected.Status);
         });
 
         test("Veil primitive index rejects untrusted imported kind definitions", () =>

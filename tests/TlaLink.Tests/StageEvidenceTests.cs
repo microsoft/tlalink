@@ -58,20 +58,20 @@ public static class StageEvidenceTests
             ObservedExecution.RequireSuccess(ObservedExecution.Invoke(["restore", projectPath,
                 "--configfile", setup, "-p:NuGetAudit=false"], directory, 60, "restore"));
             string output = Path.Combine(directory, "evidence");
-            var execution = TestCli.Run(["check-regression", "--config", configPath, "--output", output, "--timeout", "60"]);
+            var execution = TestCli.Run(["regression", "check", "--config", configPath, "--output", output, "--timeout", "60"]);
             if (execution.Code != 0) throw new InvalidOperationException(execution.Json);
             string resultPath = Path.Combine(output, "result.json");
-            CoreTests.Equal(0, TestCli.Run(["read-regression", "--result", resultPath, "--current", "true"]).Code);
+            CoreTests.Equal(0, TestCli.Run(["regression", "read", "--result", resultPath, "--current", "true"]).Code);
             CSharpRegressionResult observed = ProjectInputs.Read<CSharpRegressionResult>(resultPath);
             CoreTests.True(!string.IsNullOrWhiteSpace(observed.Build!.Sdk));
             CoreTests.Equal(observed.Build.Sdk, Files.Read(Path.Combine(output, "build", "sdk.log")).Trim());
             CoreTests.True(!File.Exists(Path.Combine(output, "build", "sdk.invocation.json")));
-            CoreTests.Equal(0, TestCli.Run(["inspect-source", "--annotation-version", "4", "--source",
+            CoreTests.Equal(0, TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source",
                 Path.Combine(directory, "Increment.cs"), "--regression-result", resultPath,
                 "--output", Path.Combine(directory, "inventory.json")]).Code);
             SourceInventoryResult inventory = ProjectInputs.Read<SourceInventoryResult>(Path.Combine(directory, "inventory.json"));
             CoreTests.Equal("8", inventory.Compiler.LanguageVersion);
-            var lookup = TestCli.Run(["symbols", "find", "--source", Path.Combine(directory, "Increment.cs"),
+            var lookup = TestCli.Run(["source", "symbols", "find", "--source", Path.Combine(directory, "Increment.cs"),
                 "--name", "Increment", "--regression-result", resultPath]);
             if (lookup.Code != 0) throw new InvalidOperationException(lookup.Json);
             SourceSymbolsResult symbols = JsonSerializer.Deserialize<SourceSymbolsResult>(lookup.Json, ProjectInputs.Json)!;
@@ -79,15 +79,15 @@ public static class StageEvidenceTests
             CoreTests.Equal("explicit", symbols.Compiler.FrameworkReferences);
             CoreTests.Equal(resultPath, symbols.Compiler.RegressionResult);
             CoreTests.Equal(1, symbols.MatchCount);
-            var described = TestCli.Run(["symbols", "describe", "--source", Path.Combine(directory, "Increment.cs"),
+            var described = TestCli.Run(["source", "symbols", "describe", "--source", Path.Combine(directory, "Increment.cs"),
                 "--id", symbols.Symbols.Single().Id, "--regression-result", resultPath]);
             if (described.Code != 0) throw new InvalidOperationException(described.Json);
             SourceSymbolsResult member = JsonSerializer.Deserialize<SourceSymbolsResult>(described.Json, ProjectInputs.Json)!;
             CoreTests.Equal("explicit", member.Compiler.FrameworkReferences);
             CoreTests.True(member.Details!.Members!.Single().Facts.Flow == null);
-            CoreTests.Equal(2, TestCli.Run(["symbols", "find", "--source", Path.Combine(directory, "Increment.cs"),
+            CoreTests.Equal(2, TestCli.Run(["source", "symbols", "find", "--source", Path.Combine(directory, "Increment.cs"),
                 "--name", "Increment", "--regression-result", resultPath, "--define", "OTHER"]).Code);
-            CoreTests.Equal(2, TestCli.Run(["inspect-source", "--annotation-version", "4", "--source",
+            CoreTests.Equal(2, TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source",
                 Path.Combine(directory, "Increment.cs"), "--regression-result", resultPath,
                 "--language-version", "14"]).Code);
         });
@@ -136,8 +136,8 @@ public static class StageEvidenceTests
             CoreTests.Equal(new TlcResources(1, 1024), TlcResources.Effective("trace", null));
             foreach (TlcResources invalid in new[] { new TlcResources(0, 512), new(65, 512), new(1, 127), new(1, 65537) })
                 CoreTests.ThrowsAny<InputException>(() => TlcResources.Effective("tlc", invalid));
-            CoreTests.Equal(new TlcResources(2, 2048), TlcResources.FromCli(new(["validate-trace", "--annotation-version", "4", "--workers", "2", "--max-heap-mib", "2048"])));
-            CoreTests.ThrowsAny<InputException>(() => TlcResources.FromCli(new(["validate-trace", "--annotation-version", "4", "--workers", "auto"])));
+            CoreTests.Equal(new TlcResources(2, 2048), TlcResources.FromCli(new(["tla", "validate-trace", "--annotation-version", "4", "--workers", "2", "--max-heap-mib", "2048"])));
+            CoreTests.ThrowsAny<InputException>(() => TlcResources.FromCli(new(["tla", "validate-trace", "--annotation-version", "4", "--workers", "auto"])));
         });
         string fixture = Path.Combine(work, "regression-stage");
         Directory.CreateDirectory(fixture);
@@ -172,7 +172,7 @@ public static class StageEvidenceTests
             ObservedExecution.RequireSuccess(ObservedExecution.Invoke(["restore", Path.Combine(fixture, "Regression.csproj"),
                 "--configfile", setup, "-p:NuGetAudit=false"], fixture, 60, "restore"));
             string output = Path.Combine(work, "regression-good");
-            var response = TestCli.Run(["check-regression", "--config", config, "--output", output, "--timeout", "60"]);
+            var response = TestCli.Run(["regression", "check", "--config", config, "--output", output, "--timeout", "60"]);
             if (response.Code != 0) throw new InvalidOperationException(response.Json +
                 (File.Exists(Path.Combine(output, "build", "build.log")) ? Files.Read(Path.Combine(output, "build", "build.log")) : ""));
             good = output;
@@ -181,7 +181,7 @@ public static class StageEvidenceTests
         test("console regressions retain exact compiler sources loaded binary and independent evidence", () =>
         {
             string output = Good();
-            var read = TestCli.Run(["read-regression", "--result", Path.Combine(output, "result.json"), "--current", "true"]);
+            var read = TestCli.Run(["regression", "read", "--result", Path.Combine(output, "result.json"), "--current", "true"]);
             if (read.Code != 0) throw new InvalidOperationException(read.Json);
             CSharpRegressionResult result = ProjectInputs.Read<CSharpRegressionResult>(Path.Combine(output, "result.json"));
             CoreTests.Equal(2, result.Tests.Count);
@@ -196,7 +196,7 @@ public static class StageEvidenceTests
             CSharpRegressionResult result = ProjectInputs.Read<CSharpRegressionResult>(resultPath);
             string source = result.Build.CompileInputs.Keys.Single(p => p.EndsWith(".AssemblyInfo.cs", StringComparison.Ordinal));
             string inventoryPath = Path.Combine(work, "observed-inventory.json");
-            var response = TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", source,
+            var response = TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", source,
                 "--regression-result", resultPath, "--output", inventoryPath]);
             if (response.Code != 0) throw new InvalidOperationException(response.Json);
             SourceInventoryResult inventory = ProjectInputs.Read<SourceInventoryResult>(inventoryPath);
@@ -206,16 +206,16 @@ public static class StageEvidenceTests
             CoreTests.Equal(source, inventory.Sources.Single());
             CoreTests.Equal(Files.Hash(resultPath), inventory.Fingerprints[resultPath]);
             foreach (var pin in result.Build.References) CoreTests.Equal(pin.Value, inventory.Fingerprints[pin.Key]);
-            CoreTests.Equal(2, TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", source,
+            CoreTests.Equal(2, TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", source,
                 "--regression-result", resultPath, "--define", "OTHER"]).Code);
             string unobserved = Path.Combine(work, "unobserved.cs");
             File.WriteAllText(unobserved, "class Unobserved {}");
-            CoreTests.Equal(2, TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", unobserved,
+            CoreTests.Equal(2, TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", unobserved,
                 "--regression-result", resultPath]).Code);
             string damaged = Path.Combine(work, "inventory-context-damaged");
             Copy(output, damaged);
             File.AppendAllText(Path.Combine(damaged, "build", "context.txt"), "changed");
-            CoreTests.Equal(2, TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", source,
+            CoreTests.Equal(2, TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", source,
                 "--regression-result", Path.Combine(damaged, "result.json")]).Code);
         });
         void Mutate(string name, Action<JsonObject, JsonObject> change)
@@ -230,7 +230,7 @@ public static class StageEvidenceTests
             File.WriteAllText(observationsPath, observations.ToJsonString(Files.Json));
             receipt["artifacts"]![receipt["observations"]!.GetValue<string>()] = Files.Hash(observationsPath);
             File.WriteAllText(receiptPath, receipt.ToJsonString(Files.Json));
-            var read = TestCli.Run(["read-regression", "--result", receiptPath]);
+            var read = TestCli.Run(["regression", "read", "--result", receiptPath]);
             if (read.Code == 0) throw new InvalidOperationException(read.Json);
         }
         test("regression reader rejects missing duplicate skipped and zero-result observations", () =>
@@ -252,13 +252,13 @@ public static class StageEvidenceTests
             Copy(output, copy);
             CSharpRegressionResult receipt = ProjectInputs.Read<CSharpRegressionResult>(Path.Combine(copy, "result.json"));
             File.AppendAllText(Path.Combine(copy, "inputs", receipt.Fingerprints[Path.Combine(fixture, "Program.cs")]), "corrupt");
-            CoreTests.Equal(1, TestCli.Run(["read-regression", "--result", Path.Combine(copy, "result.json")]).Code);
+            CoreTests.Equal(1, TestCli.Run(["regression", "read", "--result", Path.Combine(copy, "result.json")]).Code);
             string source = Path.Combine(fixture, "Program.cs"), saved = Files.Read(source);
             try
             {
                 File.AppendAllText(source, "\n// stale source control");
-                CoreTests.Equal(0, TestCli.Run(["read-regression", "--result", Path.Combine(output, "result.json")]).Code);
-                CoreTests.Equal(2, TestCli.Run(["read-regression", "--result", Path.Combine(output, "result.json"), "--current", "true"]).Code);
+                CoreTests.Equal(0, TestCli.Run(["regression", "read", "--result", Path.Combine(output, "result.json")]).Code);
+                CoreTests.Equal(2, TestCli.Run(["regression", "read", "--result", Path.Combine(output, "result.json"), "--current", "true"]).Code);
             }
             finally { File.WriteAllText(source, saved); }
         });
@@ -270,8 +270,8 @@ public static class StageEvidenceTests
             try
             {
                 File.WriteAllText(probe, "is_global = true\n");
-                CoreTests.Equal(2, TestCli.Run(["read-regression", "--result", Path.Combine(output, "result.json"), "--current", "true"]).Code);
-                CoreTests.Equal(0, TestCli.Run(["read-regression", "--result", Path.Combine(output, "result.json")]).Code);
+                CoreTests.Equal(2, TestCli.Run(["regression", "read", "--result", Path.Combine(output, "result.json"), "--current", "true"]).Code);
+                CoreTests.Equal(0, TestCli.Run(["regression", "read", "--result", Path.Combine(output, "result.json")]).Code);
             }
             finally { File.Delete(probe); }
         });
@@ -283,12 +283,12 @@ public static class StageEvidenceTests
             {
                 Save(config, original with { Arguments = ["reject"] });
                 string rejected = Path.Combine(work, "regression-rejected");
-                var response = TestCli.Run(["check-regression", "--config", config, "--output", rejected, "--timeout", "60"]);
+                var response = TestCli.Run(["regression", "check", "--config", config, "--output", rejected, "--timeout", "60"]);
                 if (response.Code != 1) throw new InvalidOperationException(response.Json);
                 CoreTests.True(response.Json.Contains("CS100", StringComparison.Ordinal));
-                CoreTests.Equal(0, TestCli.Run(["read-regression", "--result", Path.Combine(rejected, "result.json")]).Code);
+                CoreTests.Equal(0, TestCli.Run(["regression", "read", "--result", Path.Combine(rejected, "result.json")]).Code);
                 File.WriteAllText(Path.Combine(fixture, "Unexpected.cs"), "internal class Unexpected {}");
-                var unexpected = TestCli.Run(["check-regression", "--config", config, "--output", Path.Combine(work, "regression-unexpected"), "--timeout", "60"]);
+                var unexpected = TestCli.Run(["regression", "check", "--config", config, "--output", Path.Combine(work, "regression-unexpected"), "--timeout", "60"]);
                 CoreTests.Equal(2, unexpected.Code);
                 CoreTests.True(unexpected.Json.Contains("Missing/unexpected compiler", StringComparison.Ordinal));
             }
@@ -310,7 +310,7 @@ public static class StageEvidenceTests
             {
                 File.WriteAllText(project, savedProject.Replace("</Project>",
                     """<Target Name="MutateCapturedSource" AfterTargets="CoreCompile"><WriteLinesToFile File="Program.cs" Lines="// source drift" Overwrite="false" /></Target></Project>""", StringComparison.Ordinal));
-                var buildDrift = TestCli.Run(["check-regression", "--config", config,
+                var buildDrift = TestCli.Run(["regression", "check", "--config", config,
                     "--output", Path.Combine(work, "regression-build-drift"), "--timeout", "60"]);
                 CoreTests.Equal(2, buildDrift.Code);
                 CoreTests.True(buildDrift.Json.Contains("Build input changed", StringComparison.Ordinal));
@@ -319,7 +319,7 @@ public static class StageEvidenceTests
                     "if (args.Skip(2).Contains(\"mutate\")) File.AppendAllText(args[3], \"\\n\");\nstring observations = args[0];", StringComparison.Ordinal));
                 CSharpRegressionAnalysis analysis = ProjectInputs.Read<CSharpRegressionAnalysis>(config);
                 Save(config, analysis with { Arguments = ["mutate", source] });
-                var runDrift = TestCli.Run(["check-regression", "--config", config,
+                var runDrift = TestCli.Run(["regression", "check", "--config", config,
                     "--output", Path.Combine(work, "regression-run-drift"), "--timeout", "60"]);
                 CoreTests.Equal(2, runDrift.Code);
                 CoreTests.True(runDrift.Json.Contains("Build input changed", StringComparison.Ordinal));
@@ -339,11 +339,11 @@ public static class StageEvidenceTests
         test("code-adjacent examples resolve their authored endpoints without fixture-generated markers", () =>
         {
             string counter = Path.Combine(root, "examples", "Components", "src", "Counter");
-            var links = TestCli.Run(["inspect", "--annotation-version", "4", "--source", Path.Combine(counter, "Counter.cs"),
+            var links = TestCli.Run(["tla", "inspect", "--annotation-version", "4", "--source", Path.Combine(counter, "Counter.cs"),
                 "--scope", Path.Combine(counter, "verification", "scope.json"), "--target", "counter", "--jar", jar]);
             if (links.Code != 0) throw new InvalidOperationException(links.Json);
             string increment = Path.Combine(root, "examples", "Evidence", "src", "Increment", "verification", "bindings.json");
-            var evidence = TestCli.Run(["inspect-integrated", "--annotation-version", "4", "--bindings", increment,
+            var evidence = TestCli.Run(["integrated", "inspect", "--annotation-version", "4", "--bindings", increment,
                 "--dafny", dafny, "--output", Path.Combine(work, "increment-links")]);
             if (evidence.Code != 0) throw new InvalidOperationException(evidence.Json);
         });
@@ -364,9 +364,9 @@ public static class StageEvidenceTests
                 "unit-return-reachability", [new("reachable", "reachability", "return", "rejected",
                     Diagnostic: "TLC2110", DiagnosticText: "Invariant NeverReturned is violated.", ConfigSha256: Files.Hash(config))]));
             string output = Path.Combine(directory, "run");
-            var run = TestCli.Run(["run", "--project", project, "--scenario", "reachability", "--output", output]);
+            var run = TestCli.Run(["project", "run", "--project", project, "--scenario", "reachability", "--output", output]);
             if (run.Code != 0) throw new InvalidOperationException(run.Json);
-            var accepted = TestCli.Run(["accept", "--project", project, "--run", output]);
+            var accepted = TestCli.Run(["project", "accept", "--project", project, "--run", output]);
             if (accepted.Code != 0) throw new InvalidOperationException(accepted.Json);
         });
         test("project acceptance distinguishes a completed trace rejection from an incomplete control", () =>
@@ -387,24 +387,24 @@ public static class StageEvidenceTests
                     ConfigSha256: Files.Hash(config))]);
             Save(requirements, policy);
             string output = Path.Combine(directory, "run");
-            var run = TestCli.Run(["run", "--project", path, "--scenario", "control", "--output", output]);
+            var run = TestCli.Run(["project", "run", "--project", path, "--scenario", "control", "--output", output]);
             if (run.Code != 0) throw new InvalidOperationException(run.Json);
-            var accepted = TestCli.Run(["accept", "--project", path, "--run", output]);
+            var accepted = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
             if (accepted.Code != 0) throw new InvalidOperationException(accepted.Json);
             Save(requirements, policy with { Requirements = [policy.Requirements[0] with { Diagnostic = "TL510" }] });
             string wrong = Path.Combine(directory, "wrong-diagnostic-run");
-            CoreTests.Equal(0, TestCli.Run(["run", "--project", path, "--scenario", "control", "--output", wrong]).Code);
-            var rejected = TestCli.Run(["accept", "--project", path, "--run", wrong]);
+            CoreTests.Equal(0, TestCli.Run(["project", "run", "--project", path, "--scenario", "control", "--output", wrong]).Code);
+            var rejected = TestCli.Run(["project", "accept", "--project", path, "--run", wrong]);
             CoreTests.Equal(1, rejected.Code);
             CoreTests.True(rejected.Json.Contains("diagnostic TL510", StringComparison.Ordinal));
         });
         test("native proof-only Dafny verifies without C# bindings and independently rereads its audit", () =>
         {
             string output = Path.Combine(work, "native-dafny-good");
-            var response = TestCli.Run(["check-dafny", "--config", Path.Combine(root, "examples", "Evidence", "src", "Increment", "verification", "dafny.json"),
+            var response = TestCli.Run(["dafny", "check", "--config", Path.Combine(root, "examples", "Evidence", "src", "Increment", "verification", "dafny.json"),
                 "--dafny", dafny, "--output", output, "--timeout", "60"]);
             if (response.Code != 0) throw new InvalidOperationException(response.Json);
-            var read = TestCli.Run(["read-dafny", "--result", Path.Combine(output, "result.json"), "--current", "true"]);
+            var read = TestCli.Run(["dafny", "read", "--result", Path.Combine(output, "result.json"), "--current", "true"]);
             if (read.Code != 0) throw new InvalidOperationException(read.Json);
             string copy = Path.Combine(work, "native-dafny-forged-audit");
             Copy(output, copy);
@@ -412,7 +412,7 @@ public static class StageEvidenceTests
             File.WriteAllText(Path.Combine(copy, "dafny-audit.txt"), "Unreviewed assumption");
             result["artifacts"]!["dafny-audit.txt"] = Files.Hash(Path.Combine(copy, "dafny-audit.txt"));
             Save(Path.Combine(copy, "result.json"), result);
-            CoreTests.True(TestCli.Run(["read-dafny", "--result", Path.Combine(copy, "result.json")]).Code != 0);
+            CoreTests.True(TestCli.Run(["dafny", "read", "--result", Path.Combine(copy, "result.json")]).Code != 0);
         });
         test("native Dafny assertion controls reject but parser errors and assumptions cannot pass", () =>
         {
@@ -421,14 +421,14 @@ public static class StageEvidenceTests
             Save(config, new DafnyAnalysis(Schema.Version, "dafny-analysis", ["Control.dfy"]));
             File.WriteAllText(proof, "lemma FalseAssertion() { assert false; }");
             string output = Path.Combine(work, "native-dafny-rejected");
-            var rejected = TestCli.Run(["check-dafny", "--config", config, "--dafny", dafny, "--output", output, "--timeout", "60"]);
+            var rejected = TestCli.Run(["dafny", "check", "--config", config, "--dafny", dafny, "--output", output, "--timeout", "60"]);
             if (rejected.Code != 1) throw new InvalidOperationException(rejected.Json);
-            CoreTests.Equal(0, TestCli.Run(["read-dafny", "--result", Path.Combine(output, "result.json")]).Code);
+            CoreTests.Equal(0, TestCli.Run(["dafny", "read", "--result", Path.Combine(output, "result.json")]).Code);
             File.WriteAllText(proof, "lemma Invalid( {");
-            CoreTests.Equal(2, TestCli.Run(["check-dafny", "--config", config, "--dafny", dafny,
+            CoreTests.Equal(2, TestCli.Run(["dafny", "check", "--config", config, "--dafny", dafny,
                 "--output", Path.Combine(work, "native-dafny-parser"), "--timeout", "60"]).Code);
             File.WriteAllText(proof, "lemma Assumed() ensures false { assume {:axiom} false; }");
-            var audit = TestCli.Run(["check-dafny", "--config", config, "--dafny", dafny,
+            var audit = TestCli.Run(["dafny", "check", "--config", config, "--dafny", dafny,
                 "--output", Path.Combine(work, "native-dafny-assumption"), "--timeout", "60"]);
             CoreTests.Equal(2, audit.Code);
             if (!audit.Json.Contains("DF101", StringComparison.Ordinal)) throw new InvalidOperationException(audit.Json);
@@ -449,9 +449,9 @@ public static class StageEvidenceTests
                     Diagnostic: "DF100", ConfigSha256: Files.Hash(config), DiagnosticText: "assertion might not hold",
                     Claim: "not-established", DiagnosticCount: count)).ToList()));
             string output = Path.Combine(directory, "run");
-            var run = TestCli.Run(["run", "--project", projectPath, "--scenario", "controls", "--output", output]);
+            var run = TestCli.Run(["project", "run", "--project", projectPath, "--scenario", "controls", "--output", output]);
             if (run.Code != 0) throw new InvalidOperationException(run.Json);
-            var acceptance = TestCli.Run(["accept", "--project", projectPath, "--run", output]);
+            var acceptance = TestCli.Run(["project", "accept", "--project", projectPath, "--run", output]);
             CoreTests.Equal(1, acceptance.Code);
             using JsonDocument report = JsonDocument.Parse(acceptance.Json);
             JsonElement[] requirements = report.RootElement.GetProperty("requirements").EnumerateArray().ToArray();
@@ -472,21 +472,21 @@ public static class StageEvidenceTests
             Save(projectPath, project);
             Save(policyPath, new AcceptancePolicy(Schema.Version, "acceptance-policy", project.Id,
                 [new("model", "small", "model", "passed", ConfigSha256: Files.Hash(config))]));
-            var plan = TestCli.Run(["plan", "--project", projectPath, "--scenario", "small", "--format", "summary"]);
+            var plan = TestCli.Run(["project", "check", "--project", projectPath, "--scenario", "small", "--format", "summary"]);
             CoreTests.Equal(0, plan.Code);
             CoreTests.True(plan.Json.Contains("\"workers\": 2", StringComparison.Ordinal));
             string output = Path.Combine(work, "resource-run");
-            var run = TestCli.Run(["run", "--project", projectPath, "--scenario", "small", "--output", output]);
+            var run = TestCli.Run(["project", "run", "--project", projectPath, "--scenario", "small", "--output", output]);
             if (run.Code != 0) throw new InvalidOperationException(run.Json);
-            CoreTests.Equal(0, TestCli.Run(["accept", "--project", projectPath, "--run", output]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", projectPath, "--run", output]).Code);
             string resultPath = Path.Combine(output, "model", "result.json");
             TlcResult result = ProjectInputs.Read<TlcResult>(resultPath);
             CoreTests.Equal(0, TlcResources.ValidateEvidence(result, stage, Path.Combine(output, "model")).Count);
             CoreTests.True(TlcResources.ValidateEvidence(result, stage with { Resources = new(1, 512) }, Path.Combine(output, "model")).Count > 0);
             Save(projectPath, project with { Scenarios = [new("small", [stage with { Resources = new(1, 256) }])] });
             string second = Path.Combine(work, "resource-run-second");
-            CoreTests.Equal(0, TestCli.Run(["run", "--project", projectPath, "--scenario", "small", "--output", second]).Code);
-            CoreTests.Equal(0, TestCli.Run(["accept", "--project", projectPath, "--run", second]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "run", "--project", projectPath, "--scenario", "small", "--output", second]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", projectPath, "--run", second]).Code);
             CoreTests.Equal(Files.Hash(config), ProjectInputs.Read<WorkflowRun>(Path.Combine(second, "run.json")).Fingerprints[config]);
             string invocation = Path.Combine(output, "model", "tlc.invocation.json");
             JsonObject changed = JsonNode.Parse(Files.Read(invocation))!.AsObject();
@@ -505,7 +505,7 @@ public static class StageEvidenceTests
                 [new("model", "small", "model", "passed", ConfigSha256: Files.Hash(unboundedConfig)),
                  new("blocked", "small", "blocked", "passed", ConfigSha256: Files.Hash(config))]));
             string interrupted = Path.Combine(work, "resource-run-interrupted");
-            var interruptedResponse = TestCli.Run(["run", "--project", projectPath, "--scenario", "small", "--output", interrupted]);
+            var interruptedResponse = TestCli.Run(["project", "run", "--project", projectPath, "--scenario", "small", "--output", interrupted]);
             if (interruptedResponse.Code != 2 || !File.Exists(Path.Combine(interrupted, "run.json")))
                 throw new InvalidOperationException(interruptedResponse.Json);
             WorkflowRun interruptedRun = ProjectInputs.Read<WorkflowRun>(Path.Combine(interrupted, "run.json"));
@@ -533,11 +533,11 @@ public static class StageEvidenceTests
                 "--configfile", Path.Combine(fixture, "NuGet.Config"), "-p:NuGetAudit=false"], increment, 60, "restore"));
             string store = Directory.CreateDirectory(Path.Combine(work, "evidence-stage-store")).FullName;
             string output = Path.Combine(store, "arithmetic");
-            var run = TestCli.Run(["run", "--project", path, "--scenario", "arithmetic", "--output", output]);
+            var run = TestCli.Run(["project", "run", "--project", path, "--scenario", "arithmetic", "--output", output]);
             if (run.Code != 0) throw new InvalidOperationException(run.Json);
-            CoreTests.Equal(1, TestCli.Run(["accept", "--project", path, "--run", output]).Code);
+            CoreTests.Equal(1, TestCli.Run(["project", "accept", "--project", path, "--run", output]).Code);
             string pending = Path.Combine(work, "evidence-pending.md");
-            var report = TestCli.Run(["report", "--project", path, "--run", output, "--output", pending]);
+            var report = TestCli.Run(["project", "report", "--project", path, "--run", output, "--output", pending]);
             if (report.Code != 0) throw new InvalidOperationException(report.Json);
             CoreTests.True(Files.Read(pending).Contains("not-accepted", StringComparison.Ordinal));
             CoreTests.True(Files.Read(pending + ".json").Contains("evidence-report", StringComparison.Ordinal));
@@ -552,18 +552,18 @@ public static class StageEvidenceTests
                 [], [], [], ["Source correspondence remains a review obligation."],
                 [new(null, [new("Coverage.cs", "synthetic", "inventory-only", [], "Not validated code.")])]));
             string combined = Path.Combine(work, "combined-evidence.md");
-            var combinedReport = TestCli.Run(["report", "--project", path, "--run", output,
+            var combinedReport = TestCli.Run(["project", "report", "--project", path, "--run", output,
                 "--source-report", supplement, "--source-inventory", inventory, "--output", combined, "--format", "summary"]);
             if (combinedReport.Code != 0) throw new InvalidOperationException(combinedReport.Json);
             CoreTests.True(Files.Read(combined).Contains("Explicit source presentation", StringComparison.Ordinal));
             CoreTests.True(Files.Read(combined).Contains("inventory-only", StringComparison.Ordinal));
             CoreTests.True(Files.Read(combined).Contains("not-accepted", StringComparison.Ordinal));
-            CoreTests.Equal(0, TestCli.Run(["record-review", "--project", path, "--obligation", "source-correspondence",
+            CoreTests.Equal(0, TestCli.Run(["project", "review", "--project", path, "--obligation", "source-correspondence",
                 "--reviewer", "synthetic-test", "--rationale", "Explicit test-only review assertion.", "--evidence", Path.Combine("src", "Increment", "Program.cs")]).Code);
-            var acceptance = TestCli.Run(["accept", "--project", path, "--run", output]);
+            var acceptance = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
             if (acceptance.Code != 0) throw new InvalidOperationException(acceptance.Json);
             string accepted = Path.Combine(work, "evidence-accepted.md");
-            CoreTests.Equal(0, TestCli.Run(["report", "--project", path, "--run", output, "--output", accepted]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "report", "--project", path, "--run", output, "--output", accepted]).Code);
             string retention = Path.Combine(work, "new-stages-retention.json");
             Files.WriteNew(retention, new EvidenceRetention(Schema.Version, "evidence-retention",
                 [new(output, "Synthetic retained stage evidence")], []));
@@ -590,9 +590,9 @@ public static class StageEvidenceTests
             AcceptancePolicy policy = ProjectInputs.Read<AcceptancePolicy>(ProjectInputs.Resolve(examplePath, original.Requirements));
             Save(policyPath, policy with { Requirements = policy.Requirements.Where(r => r.Scenario == "lanes").ToList() });
             string output = Path.Combine(work, "resource-trace-run");
-            var run = TestCli.Run(["run", "--project", path, "--scenario", "lanes", "--output", output]);
+            var run = TestCli.Run(["project", "run", "--project", path, "--scenario", "lanes", "--output", output]);
             if (run.Code != 0) throw new InvalidOperationException(run.Json);
-            var acceptance = TestCli.Run(["accept", "--project", path, "--run", output]);
+            var acceptance = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
             if (acceptance.Code != 0) throw new InvalidOperationException(acceptance.Json);
             WorkflowRun receipt = ProjectInputs.Read<WorkflowRun>(Path.Combine(output, "run.json"));
             CoreTests.Equal(new TlcResources(2, 512), receipt.Stages.Single(s => s.Kind == "trace").Resources);

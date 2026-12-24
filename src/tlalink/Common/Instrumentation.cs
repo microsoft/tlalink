@@ -312,6 +312,7 @@ public static class Instrumentation
             rewritten[name] = text;
         }
         string runtime = Path.Combine(AppContext.BaseDirectory, "TraceRuntime.source.cs");
+        Files.Pin(packet.Fingerprints, runtime, Files.Hash(runtime));
         if (rewritten.ContainsKey("TlaLink.TraceRuntime.cs") || rewritten.ContainsKey("TlaLink.Schema.cs"))
             throw new InputException(ErrorCode.InvalidInstrumentation, "Runtime/schema source basenames are reserved.");
         rewritten["TlaLink.TraceRuntime.cs"] = Files.Read(runtime);

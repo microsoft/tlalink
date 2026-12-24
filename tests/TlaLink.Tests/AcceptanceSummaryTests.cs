@@ -45,10 +45,11 @@ public static class AcceptanceSummaryTests
             AcceptanceResult packet = Packet(diagnostics,
                 f.Policy.Select(r => new RequirementResult(r.Id, "unsatisfied",
                     Enumerable.Range(0, 8).Select(i => "current accepted review review-" + i).ToList())).ToList(),
-                Enumerable.Range(0, 8).Select(i => new ReviewResult("review-" + i, "pending", null)).ToList(),
+                Enumerable.Range(0, 8).Select(i => new ReviewResult(
+                    "review-" + i, "pending", null, "Synthetic review claim.", null)).ToList(),
                 Enumerable.Range(0, 15).Select(i => new CheckCoverage("check-" + i, "safety", "complete",
                     "mapped", f.Policy.Select(r => r.Id).ToList(), [])).ToList());
-            CliOptions options = new(["accept", "--format", "summary"]);
+            CliOptions options = new(["project", "accept", "--format", "summary"]);
             string before = JsonSerializer.Serialize(packet, Files.Json);
             JsonObject summary = Summary(packet, options, worklist);
             CoreTests.Equal(11, summary["worklist"]!["item_count"]!.GetValue<int>());
@@ -72,14 +73,32 @@ public static class AcceptanceSummaryTests
             var f = Fixture(14, 14);
             AcceptanceResult packet = Packet() with {
                 NextSteps = Enumerable.Range(0, 14).Select(i => new WorkflowNextStep("check-stage", "stage-" + i,
-                    "Synthetic isolated search advice.", ["check-stage", "--stage", "stage-" + i], work)).ToList()
+                    "Synthetic isolated search advice.", ["project", "check-stage", "--stage", "stage-" + i], work)).ToList()
             };
-            JsonObject summary = Summary(packet, new CliOptions(["accept", "--format", "summary"]),
+            JsonObject summary = Summary(packet, new CliOptions(["project", "accept", "--format", "summary"]),
                 new(f.Run, f.Scenario, f.Policy, [], new(ReferenceEqualityComparer.Instance)));
             CoreTests.Equal(10, summary["next_steps"]!.AsArray().Count);
             CoreTests.Equal(14, summary["counts"]!["next_steps"]!.GetValue<int>());
             CoreTests.Equal(4, summary["omitted"]!["next_steps"]!.GetValue<int>());
             CoreTests.Equal(14, packet.NextSteps.Count);
+        });
+        test("campaign report uses explicit multi-project entries and surfaces unavailable evidence", () =>
+        {
+            string directory = Directory.CreateDirectory(Path.Combine(work, "campaign-report")).FullName;
+            string manifest = Path.Combine(directory, "campaign.json");
+            Files.WriteNew(manifest, new CampaignManifest(Schema.Version, "analysis-campaign",
+                "synthetic-campaign", "Synthetic campaign",
+                [new("missing", "missing-project.json", "missing-run")]));
+            string output = Path.Combine(directory, "campaign.md");
+            var response = TestCli.Run(["campaign", "report", "--manifest", manifest,
+                "--output", output, "--format", "summary"]);
+            CoreTests.Equal(2, response.Code);
+            using JsonDocument summary = JsonDocument.Parse(response.Json);
+            CoreTests.Equal("incomplete", summary.RootElement.GetProperty("status").GetString());
+            CoreTests.Equal(1, summary.RootElement.GetProperty("entries").GetInt32());
+            CoreTests.True(File.Exists(output) && File.Exists(output + ".json"));
+            CampaignResult result = ProjectInputs.Read<CampaignResult>(output + ".json");
+            CoreTests.Equal(1, result.Diagnostics.Count);
         });
         test("acceptance worklist bounds each group and keeps unclassified diagnostics visible", () =>
         {
@@ -94,8 +113,9 @@ public static class AcceptanceSummaryTests
             }
             JsonObject summary = Summary(Packet(diagnostics, reviews: [
                 new("review-0", "stale", new(Schema.Version, "review-decision", "review-0", new('0', 64),
-                    "accepted", "test-only", "old decision", DateTimeOffset.UtcNow, [], []))
-            ]), new(["explain", "--format", "summary"]), worklist);
+                    "accepted", "test-only", "old decision", DateTimeOffset.UtcNow, [], []),
+                    "Synthetic review claim.", null)
+            ]), new(["project", "accept", "--format", "summary"]), worklist);
             foreach (JsonNode? group in summary["worklist"]!["groups"]!.AsArray())
             {
                 CoreTests.Equal(14, group!["count"]!.GetValue<int>());
@@ -115,7 +135,7 @@ public static class AcceptanceSummaryTests
             var f = Fixture(1, 0);
             AcceptanceWorklist worklist = new(f.Run, f.Scenario, f.Policy, [], new(ReferenceEqualityComparer.Instance));
             JsonObject summary = Summary(Packet(requirements: [new("control", "satisfied", [])], acceptance: "accepted"),
-                new(["accept", "--format", "summary"]), worklist);
+                new(["project", "accept", "--format", "summary"]), worklist);
             CoreTests.Equal(0, summary["worklist"]!["item_count"]!.GetValue<int>());
             CoreTests.Equal(0, summary["next_actions"]!.AsArray().Count);
             CoreTests.Equal("accepted", summary["acceptance_status"]!.GetValue<string>());
@@ -126,7 +146,7 @@ public static class AcceptanceSummaryTests
             List<Issue> diagnostics = [new("CONTROL", "warning", "Inspect this warning.")];
             AcceptanceWorklist worklist = new(f.Run, f.Scenario, f.Policy, diagnostics, new(ReferenceEqualityComparer.Instance));
             JsonObject summary = Summary(Packet(diagnostics, acceptance: "accepted"),
-                new(["accept", "--format", "summary"]), worklist);
+                new(["project", "accept", "--format", "summary"]), worklist);
             CoreTests.Equal("accepted", summary["acceptance_status"]!.GetValue<string>());
             CoreTests.Equal(1, summary["diagnostic_counts"]!["warning"]!.GetValue<int>());
             CoreTests.Equal("warning", summary["worklist"]!["groups"]![0]!["items"]![0]!["severity"]!.GetValue<string>());
@@ -163,15 +183,15 @@ public static class AcceptanceSummaryTests
             File.WriteAllText(Path.Combine(runDirectory, "marker.txt"), "synthetic archive marker");
             run.Artifacts.Add("marker.txt", Files.Hash(Path.Combine(runDirectory, "marker.txt")));
             File.WriteAllText(Path.Combine(runDirectory, "run.json"), JsonSerializer.Serialize(run, Files.Json));
-            var full = TestCli.Run(["accept", "--project", projectPath, "--run", runDirectory]);
+            var full = TestCli.Run(["project", "accept", "--project", projectPath, "--run", runDirectory]);
             CoreTests.Equal(2, full.Code);
             using JsonDocument fullReport = JsonDocument.Parse(full.Json);
             CoreTests.Equal("consistent", fullReport.RootElement.GetProperty("archive_status").GetString());
             CoreTests.Equal("current", fullReport.RootElement.GetProperty("current_applicability").GetString());
-            foreach (string command in new[] { "accept", "explain" })
+            foreach (string command in new[] { "accept" })
             {
                 string receipt = Path.Combine(directory, command + "-receipt.json");
-                var response = TestCli.Run([command, "--project", projectPath, "--run", runDirectory,
+                var response = TestCli.Run(["project", command, "--project", projectPath, "--run", runDirectory,
                     "--format", "summary", "--output", receipt]);
                 CoreTests.Equal(full.Code, response.Code);
                 JsonObject summary = JsonNode.Parse(response.Json)!.AsObject();
