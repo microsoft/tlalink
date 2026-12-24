@@ -12,6 +12,7 @@ public static class Program
         CliOptions? options = null;
         try
         {
+            args = ExpandArguments(args);
             options = new(args);
             if (options.Command == "toolchain") return ToolchainRestore.Run(options);
             if (options.Command == "symbols") return SourceSymbols.Run(options);
@@ -114,6 +115,21 @@ public static class Program
             else Render(failure, options);
             return 2;
         }
+    }
+
+    /// <summary>
+    /// A single <c>@file</c> argument names a <c>command-arguments</c> document whose argument list replaces it,
+    /// so callers can pass argument lists longer than the platform command-line limit.
+    /// </summary>
+    internal static string[] ExpandArguments(string[] args)
+    {
+        if (args.Length != 1 || !args[0].StartsWith('@')) return args;
+        string path = FilePaths.Full(args[0][1..]);
+        CommandArguments document = ProjectInputs.Read<CommandArguments>(path);
+        if (document.SchemaVersion != Schema.Version || document.Kind != "command-arguments" ||
+            document.Arguments.Count == 0 || document.Arguments.Any(a => a is null))
+            throw new InputException($"Expected a schema {Schema.Version} command-arguments document with a nonempty argument list: {path}");
+        return [.. document.Arguments];
     }
 
     public static void PinTool(Dictionary<string, string> pins)

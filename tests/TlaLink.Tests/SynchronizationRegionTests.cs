@@ -226,6 +226,40 @@ public static class SynchronizationRegionTests
             var unknown = TestCli.Run(["doctor", "--project", path]);
             CoreTests.True(unknown.Code != 0 && unknown.Json.Contains("transport-conformance", StringComparison.Ordinal));
         });
+        test("project child commands read compiler contexts longer than the platform command line from a file", () =>
+        {
+            // Thousands of defines push the child check-synchronization argument list past the Windows
+            // command-line limit; the stage must still run by passing a command-arguments document as @file.
+            string directory = Copy(work, "region-long-context");
+            List<string> defines = [.. Enumerable.Range(0, 3000).Select(i => $"LONG_CONTEXT_{i:D4}")];
+            string path = Path.Combine(directory, "project.json");
+            Files.WriteNew(path, new ProjectAuthoring(Schema.Version, "analysis-project", "region-project", new(),
+                new("net10.0", "14", "enable", false, true, defines, []), "requirements.json",
+                [new("region", [new("connection", "synchronization", TimeoutSeconds: 60, Scope: "scope.json")])],
+                "reviews", AnnotationVersion: Markup.Version));
+            Files.WriteNew(Path.Combine(directory, "requirements.json"), new AcceptancePolicy(Schema.Version, "acceptance-policy", "region-project", [
+                new("connection-checked", "region", "connection", "passed")]));
+            string run = Path.Combine(directory, "runs", "region");
+            CoreTests.Equal(0, TestCli.Run(["run", "--project", path, "--scenario", "region", "--output", run]).Code);
+            CoreTests.Equal("passed", ProjectInputs.Read<WorkflowRun>(Path.Combine(run, "run.json")).Stages.Single().Outcome);
+            string file = Directory.EnumerateFiles(run, "command.arguments.json", SearchOption.AllDirectories).Single();
+            CommandArguments arguments = ProjectInputs.Read<CommandArguments>(file);
+            CoreTests.True(arguments.Arguments[0] == "check-synchronization" &&
+                defines.All(d => arguments.Arguments.Contains(d)) && string.Join(" ", arguments.Arguments).Length > 32767);
+            NativeProcessInvocation invocation = ProjectInputs.Read<NativeProcessInvocation>(
+                Path.Combine(Path.GetDirectoryName(file)!, "command.invocation.json"));
+            CoreTests.Equal("@" + file, invocation.Arguments[^1]);
+            CoreTests.Equal(0, TestCli.Run(["accept", "--project", path, "--run", run]).Code);
+            string other = Path.Combine(directory, "other.arguments.json");
+            Files.WriteNew(other, new CommandArguments(Schema.Version, "process-invocation", ["check-synchronization"]));
+            string empty = Path.Combine(directory, "empty.arguments.json");
+            Files.WriteNew(empty, new CommandArguments(Schema.Version, "command-arguments", []));
+            foreach (string invalid in new[] { other, empty, Path.Combine(directory, "missing.arguments.json") })
+            {
+                var failure = TestCli.Run(["@" + invalid]);
+                CoreTests.True(failure.Code == 2 && failure.Json.Contains("\"command-error\"", StringComparison.Ordinal));
+            }
+        });
     }
 
     public static void RegisterNative(Action<string, Action> test, string root, string work)

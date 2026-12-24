@@ -3193,6 +3193,15 @@ Common options:
 | `--format` | `json` (default), `text`, or `summary` |
 | `--timeout` | 1..7200 seconds; default 30, per subprocess stage |
 
+Every command also accepts one `@<file>` argument in place of its whole argument
+list. The file is a schema-4 `command-arguments` document whose `arguments` array
+replaces it verbatim, for example
+`{"schema_version": 4, "kind": "command-arguments", "arguments": ["inspect-source", "--source", "A.cs"]}`.
+A relative file path resolves against the caller's directory; arguments inside
+the document are not expanded again. Project `run` invokes each child command
+this way and archives the document as the stage's `command.arguments.json`, so
+large compiler contexts are not bounded by the platform command-line length.
+
 Default C# context is Debug, nullable-enabled C# 14/net10.0, with runtime
 framework references and the standard Debug/TRACE/framework symbols.
 `WINDOWS` is not automatically defined for a plain net10.0 target.

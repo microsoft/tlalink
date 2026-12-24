@@ -56,3 +56,4 @@ public sealed record StageEvidenceInspection(int SchemaVersion, string Kind, str
     List<Issue> Diagnostics, string Boundary);
 public sealed record NativeProcessInvocation(int SchemaVersion, string Kind, string Executable,
     List<string> Arguments, string WorkingDirectory, int TimeoutSeconds);
+public sealed record CommandArguments(int SchemaVersion, string Kind, List<string> Arguments);

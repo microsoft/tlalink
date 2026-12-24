@@ -470,8 +470,11 @@ public static partial class ProjectWorkflow
 
     private static JsonElement InvokeCli(List<string> arguments, string output, int timeout)
     {
-        arguments.InsertRange(0, CliHost ?? [typeof(Program).Assembly.Location]);
-        var execution = Invoke(CurrentDotNetHost(), arguments, output, timeout, "command", allowFailure: true);
+        // Project inputs can exceed the platform command-line limit, so the child reads its arguments from a file.
+        string file = Path.Combine(output, "command.arguments.json");
+        Files.WriteNew(file, new CommandArguments(Schema.Version, "command-arguments", arguments));
+        List<string> command = [.. CliHost ?? [typeof(Program).Assembly.Location], "@" + file];
+        var execution = Invoke(CurrentDotNetHost(), command, output, timeout, "command", allowFailure: true);
         try
         {
             using JsonDocument document = JsonDocument.Parse(execution.Text, new JsonDocumentOptions { AllowDuplicateProperties = false });
