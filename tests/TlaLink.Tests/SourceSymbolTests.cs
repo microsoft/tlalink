@@ -152,8 +152,8 @@ public static class SourceSymbolTests
             Fixture f = new(work);
             File.WriteAllText(f.First, """class Plain { /* @link not-json */ public void Run() {} }""");
             CoreTests.Equal("M:Plain.Run", f.Query("find", 0, "--name", "Run").Symbols.Single().Id);
-            CoreTests.Equal(2, TestCli.Run(["inspect-source", "--annotation-version", "4", "--source", f.First]).Code);
-            CoreTests.Equal(2, TestCli.Run(["symbols", "find", "--source", f.First, "--name", "Run",
+            CoreTests.Equal(2, TestCli.Run(["source", "inspect", "--annotation-version", "4", "--source", f.First]).Code);
+            CoreTests.Equal(2, TestCli.Run(["source", "symbols", "find", "--source", f.First, "--name", "Run",
                 "--annotation-version", "4"]).Code);
         });
         test("missing compilation context never yields success-shaped partial symbol results", () =>
@@ -209,7 +209,7 @@ public static class SourceSymbolTests
                 new[] { "show", "--id", "T:SymbolsProbe.Box`1", "--name", "Box" },
                 new[] { "invent", "--name", "Box" }
             })
-                CoreTests.Equal(2, TestCli.Run(["symbols", .. args, "--source", f.First, "--source", f.Second]).Code);
+                CoreTests.Equal(2, TestCli.Run(["source", "symbols", .. args, "--source", f.First, "--source", f.Second]).Code);
         });
     }
 
@@ -245,7 +245,7 @@ public static class SourceSymbolTests
         }
 
         public (int Code, string Json) Cli(string action, params string[] args) =>
-            TestCli.Run(["symbols", action, "--source", First, "--source", Second, .. args]);
+            TestCli.Run(["source", "symbols", action, "--source", First, "--source", Second, .. args]);
 
         public SourceSymbolsResult Query(string action, int expected, params string[] args)
         {

@@ -56,7 +56,7 @@ public static class CoreTests
                 [new("scope", "Synthetic scope review.", [], ["input.cs"])], "reviews");
             string projectPath = Path.Combine(root, "project.json");
             File.WriteAllText(projectPath, System.Text.Json.JsonSerializer.Serialize(project, Files.Json));
-            ProjectAcceptance.RecordReview(projectPath, project, new(Schema.Version, "acceptance-policy", project.Id, []), new(["record-review", "--obligation", "scope",
+            ProjectAcceptance.RecordReview(projectPath, project, new(Schema.Version, "acceptance-policy", project.Id, []), new(["project", "review", "--obligation", "scope",
                 "--reviewer", "test-only", "--rationale", "Synthetic relocation control.",
                 "--evidence", Path.Combine(root, "evidence.json"), "--evidence", @".\evidence.json",
                 "--evidence", Path.Combine(root, "input.cs")]));
@@ -103,7 +103,7 @@ public static class CoreTests
                 Diagnostics = [new(ErrorCode.WorkflowStageFailed, "precise native failure")]
             };
             string full = System.Text.Json.JsonSerializer.Serialize(receipt, Files.Json);
-            string summary = CommandSummary.Create(receipt, new(["run", "--format", "summary", "--output", work])).ToJsonString(Files.Json);
+            string summary = CommandSummary.Create(receipt, new(["project", "run", "--format", "summary", "--output", work])).ToJsonString(Files.Json);
             True(summary.Length < full.Length / 4);
             using var result = System.Text.Json.JsonDocument.Parse(summary);
             var root = result.RootElement;
@@ -120,22 +120,35 @@ public static class CoreTests
         });
         test("summary CLI errors retain nonzero exit and diagnostics instead of a success-shaped projection", () =>
         {
-            var result = TestCli.Run(["doctor", "--project", Path.Combine(work, "missing-project.json"), "--format", "summary"]);
+            var result = TestCli.Run(["project", "check", "--project", Path.Combine(work, "missing-project.json"), "--format", "summary"]);
             Equal(2, result.Code);
             using var document = System.Text.Json.JsonDocument.Parse(result.Json);
             Equal("command-error", document.RootElement.GetProperty("result_kind").GetString());
             Equal("incomplete", document.RootElement.GetProperty("status").GetString());
             True(document.RootElement.GetProperty("diagnostics").GetArrayLength() > 0);
         });
+        test("legacy top-level workflow verbs are rejected by the public CLI", () =>
+        {
+            TextWriter previous = Console.Out;
+            using StringWriter output = new();
+            try
+            {
+                Console.SetOut(output);
+                Equal(2, TlaLink.Program.Main(["doctor", "--project", "legacy.json"]));
+            }
+            finally { Console.SetOut(previous); }
+            True(output.ToString().Contains("task namespace", StringComparison.Ordinal));
+        });
         test("acceptance summary preserves current review status separately from recorded disposition", () =>
         {
             AcceptanceResult packet = AcceptanceSummaryTests.Packet(reviews: [
                 new("source-contract", "stale", new(Schema.Version, "review-decision", "source-contract",
                     new('0', 64), "accepted", "test-only", "old assertion", DateTimeOffset.UtcNow,
-                    new Dictionary<string, string> { ["large"] = new('x', 10000) }, []))
+                    new Dictionary<string, string> { ["large"] = new('x', 10000) }, []),
+                    "Synthetic source contract.", null)
             ]);
             var summary = System.Text.Json.Nodes.JsonNode.Parse(
-                CommandSummary.Create(packet, new(["accept", "--format", "summary"])).ToJsonString())!.AsObject();
+                CommandSummary.Create(packet, new(["project", "accept", "--format", "summary"])).ToJsonString())!.AsObject();
             Equal("stale", summary["review_status"]![0]!["status"]!.GetValue<string>());
             Equal("accepted", summary["review_status"]![0]!["disposition"]!.GetValue<string>());
             Equal("test-only", summary["review_status"]![0]!["reviewer"]!.GetValue<string>());
@@ -200,10 +213,26 @@ public static class CoreTests
         {
             foreach (string command in CliOptions.AnnotationCommands)
             {
-                var missing = TestCli.Run([command]);
+                string[] prefix = command switch {
+                    "links" => ["links", "check"],
+                    "inspect-source" => ["source", "inspect"],
+                    "inspect" => ["tla", "inspect"],
+                    "check" => ["tla", "check"],
+                    "review" => ["tla", "review"],
+                    "instrument" => ["tla", "instrument"],
+                    "validate-trace" => ["tla", "validate-trace"],
+                    "inspect-integrated" => ["integrated", "inspect"],
+                    "verify-integrated" => ["integrated", "verify"],
+                    "test-integrated" => ["integrated", "test"],
+                    "check-veil" => ["veil", "check"],
+                    "instrument-veil" => ["veil", "instrument"],
+                    "validate-veil-trace" => ["veil", "validate-trace"],
+                    _ => throw new InvalidOperationException(command)
+                };
+                var missing = TestCli.Run(prefix);
                 Equal(2, missing.Code);
                 True(missing.Json.Contains("TL001", StringComparison.Ordinal));
-                var unsupported = TestCli.Run([command, "--annotation-version", "2"]);
+                var unsupported = TestCli.Run([.. prefix, "--annotation-version", "2"]);
                 Equal(2, unsupported.Code);
                 True(unsupported.Json.Contains("TL001", StringComparison.Ordinal));
             }

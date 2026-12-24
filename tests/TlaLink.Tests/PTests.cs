@@ -89,11 +89,11 @@ public static class PTests
         PAnalysis original = ProjectInputs.Read<PAnalysis>(configPath);
         void Save<T>(string path, T value) => File.WriteAllText(path, JsonSerializer.Serialize(value, Files.Json));
         string? healthy = null;
-        string Run(PAnalysis config, int expected, string command = "check-p")
+        string Run(PAnalysis config, int expected, string command = "check")
         {
             Save(configPath, config);
             string output = Path.Combine(work, "p-" + Guid.NewGuid().ToString("N"));
-            var response = TestCli.Run([command, "--config", configPath, "--p", compiler, "--output", output, "--timeout", "60"]);
+            var response = TestCli.Run(["p", command, "--config", configPath, "--p", compiler, "--output", output, "--timeout", "60"]);
             if (response.Code != expected) throw new InvalidOperationException(response.Json);
             return output;
         }
@@ -132,13 +132,13 @@ public static class PTests
                      new("panel::decision", "", "", "Authored decision correspondence.", ["No refinement claim."])],
                     [], Scope: "scope.json"));
             string output = Path.Combine(directory, "result");
-            var response = TestCli.Run(["inspect-p", "--config", Path.Combine(directory, "analysis.json"),
+            var response = TestCli.Run(["p", "inspect", "--config", Path.Combine(directory, "analysis.json"),
                 "--p", compiler, "--output", output, "--timeout", "60"]);
             if (response.Code != 0) throw new InvalidOperationException(response.Json);
             PPacket packet = ProjectInputs.Read<PPacket>(Path.Combine(output, "result.json"));
             CoreTests.Equal("event", packet.Links.Single(l => l.Id == "panel::command").Specification.Kind);
             CoreTests.Equal("function", packet.Links.Single(l => l.Id == "panel::decision").Specification.Kind);
-            CoreTests.Equal(0, TestCli.Run(["read-p", "--result", Path.Combine(output, "result.json")]).Code);
+            CoreTests.Equal(0, TestCli.Run(["p", "read", "--result", Path.Combine(output, "result.json")]).Code);
         });
         test("P configuration rejects unknown fields duplicate IDs and missing external artifacts", () =>
         {
@@ -173,7 +173,7 @@ public static class PTests
             CoreTests.Equal("explored-schedules", packet.Claim);
             CoreTests.Equal("Credit.ReturnCredit", packet.Links.Single().Specification.Name);
             CoreTests.True(packet.Inventory.Any(d => d.Kind == "testcase" && d.Name == "tcCredit"));
-            CoreTests.Equal(0, TestCli.Run(["read-p", "--result", Path.Combine(output, "result.json"), "--current", "true"]).Code);
+            CoreTests.Equal(0, TestCli.Run(["p", "read", "--result", Path.Combine(output, "result.json"), "--current", "true"]).Code);
         });
         test("P native extra-credit mutation is a property rejection not a tool failure", () =>
         {
@@ -184,12 +184,12 @@ public static class PTests
             PPacket packet = ProjectInputs.Read<PPacket>(Path.Combine(output, "result.json"));
             CoreTests.Equal("rejected", packet.Status);
             CoreTests.True(packet.Diagnostics.Any(d => d.Is(ErrorCode.PAssertionFailed)));
-            CoreTests.Equal(0, TestCli.Run(["read-p", "--result", Path.Combine(output, "result.json")]).Code);
+            CoreTests.Equal(0, TestCli.Run(["p", "read", "--result", Path.Combine(output, "result.json")]).Code);
             Save(configPath, original);
         });
         test("P native source inspection does not imply exploration", () =>
         {
-            string output = Run(original, 0, "inspect-p");
+            string output = Run(original, 0, "inspect");
             PPacket packet = ProjectInputs.Read<PPacket>(Path.Combine(output, "result.json"));
             CoreTests.Equal("ready", packet.Status);
             CoreTests.Equal("structural-links", packet.Claim);
@@ -237,7 +237,7 @@ public static class PTests
             {
                 packet.Claim = "exhaustive-finite-model";
                 Save(resultPath, packet);
-                CoreTests.Equal(1, TestCli.Run(["read-p", "--result", resultPath]).Code);
+                CoreTests.Equal(1, TestCli.Run(["p", "read", "--result", resultPath]).Code);
             }
             finally { File.WriteAllText(resultPath, originalResult); }
             string log = Path.Combine(output, "p-check.stdout.log");
@@ -245,7 +245,7 @@ public static class PTests
             try
             {
                 File.AppendAllText(log, "\nchanged");
-                CoreTests.Equal(1, TestCli.Run(["read-p", "--result", resultPath]).Code);
+                CoreTests.Equal(1, TestCli.Run(["p", "read", "--result", resultPath]).Code);
             }
             finally { File.WriteAllText(log, before); }
             string source = Path.Combine(fixture, "Credit.cs");
@@ -253,8 +253,8 @@ public static class PTests
             try
             {
                 File.AppendAllText(source, "\n");
-                CoreTests.Equal(0, TestCli.Run(["read-p", "--result", resultPath]).Code);
-                CoreTests.Equal(2, TestCli.Run(["read-p", "--result", resultPath, "--current", "true"]).Code);
+                CoreTests.Equal(0, TestCli.Run(["p", "read", "--result", resultPath]).Code);
+                CoreTests.Equal(2, TestCli.Run(["p", "read", "--result", resultPath, "--current", "true"]).Code);
             }
             finally { File.WriteAllText(source, before); Save(configPath, original); }
         });
@@ -270,18 +270,18 @@ public static class PTests
             AcceptancePolicy policy = new(Schema.Version, "acceptance-policy", "p-credit",
                 [new("sample", "credit", "model", "passed", Bindings: ["credit-p::credit-return"], ConfigSha256: Files.Hash(configPath), Claim: "explored-schedules")]);
             Save(projectPath, project); Save(policyPath, policy);
-            CoreTests.Equal(0, TestCli.Run(["doctor", "--project", projectPath]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "check", "--project", projectPath]).Code);
             string output = Path.Combine(work, "p-workflow");
-            var response = TestCli.Run(["run", "--project", projectPath, "--scenario", "credit", "--output", output]);
+            var response = TestCli.Run(["project", "run", "--project", projectPath, "--scenario", "credit", "--output", output]);
             if (response.Code != 0) throw new InvalidOperationException(response.Json);
-            var accepted = TestCli.Run(["accept", "--project", projectPath, "--run", output]);
+            var accepted = TestCli.Run(["project", "accept", "--project", projectPath, "--run", output]);
             if (accepted.Code != 0) throw new InvalidOperationException(accepted.Json);
             try
             {
                 Save(policyPath, policy with { Requirements = [policy.Requirements[0] with { Claim = "exhaustive-finite-model" }] });
-                CoreTests.True(TestCli.Run(["accept", "--project", projectPath, "--run", output]).Code != 0);
+                CoreTests.True(TestCli.Run(["project", "accept", "--project", projectPath, "--run", output]).Code != 0);
                 Save(configPath, original with { Schedules = 1 });
-                CoreTests.Equal(2, TestCli.Run(["doctor", "--project", projectPath]).Code);
+                CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", projectPath]).Code);
             }
             finally { Save(configPath, original); Save(policyPath, policy); }
         });

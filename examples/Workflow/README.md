@@ -37,10 +37,9 @@ The `credits` component lives beside its code in
 ## Run it
 
 ```powershell
-.\TlaLink.ps1 doctor --project .\examples\Workflow\tlalink.project.json --scenario lanes
-.\TlaLink.ps1 plan --project .\examples\Workflow\tlalink.project.json --scenario lanes
-.\TlaLink.ps1 run --project .\examples\Workflow\tlalink.project.json --scenario lanes --output .\Results\lanes-new
-.\TlaLink.ps1 accept --project .\examples\Workflow\tlalink.project.json --run .\Results\lanes-new
+.\TlaLink.ps1 project check --project .\examples\Workflow\tlalink.project.json --scenario lanes
+.\TlaLink.ps1 project run --project .\examples\Workflow\tlalink.project.json --scenario lanes --output .\Results\lanes-new
+.\TlaLink.ps1 project accept --project .\examples\Workflow\tlalink.project.json --run .\Results\lanes-new
 ```
 
 Use `--scenario credits` or `--scenario cancellation` for the other scenarios.

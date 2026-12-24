@@ -24,7 +24,7 @@ public static class SourcePreparationTests
             string path = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json");
             string output = path + ".prepared";
             Files.WriteNew(path, manifest);
-            var result = TestCli.Run(["prepare-sources", "--manifest", path, "--output", output, "--format", "summary"]);
+            var result = TestCli.Run(["source", "prepare", "--manifest", path, "--output", output, "--format", "summary"]);
             return (result.Code, result.Json, output, path);
         }
         PreparationTarget repeated = new("M:Gadget.Apply", "ExpressionStatement", "total = 1 ;", 2, 2);
@@ -37,7 +37,7 @@ public static class SourcePreparationTests
             PreparedSources ledger = ProjectInputs.Read<PreparedSources>(Path.Combine(result.Output, "prepared-sources.json"));
             CoreTests.Equal("8", ledger.Compiler.LanguageVersion);
             CoreTests.Equal("8", CSharpLanguages.Archived(ledger.Fingerprints));
-            CoreTests.Equal(0, TestCli.Run(["check-prepared-sources", "--result",
+            CoreTests.Equal(0, TestCli.Run(["source", "check-prepared", "--result",
                 Path.Combine(result.Output, "prepared-sources.json")]).Code);
         });
         test("source preparation uses symbols and syntax tokens rather than layout or surrounding text", () =>
@@ -59,10 +59,10 @@ public static class SourcePreparationTests
             CoreTests.Equal(Files.Hash(source), ledger.Files.Single().SourceSha256);
             CoreTests.Equal(Files.Hash(copy), ledger.Files.Single().Sha256);
             string receipt = Path.Combine(result.Output, "prepared-sources.json");
-            CoreTests.Equal(0, TestCli.Run(["check-prepared-sources", "--result", receipt]).Code);
+            CoreTests.Equal(0, TestCli.Run(["source", "check-prepared", "--result", receipt]).Code);
             File.WriteAllText(Path.Combine(result.Output, "unexpected.cs"), "class Extra {}");
-            CoreTests.Equal(2, TestCli.Run(["check-prepared-sources", "--result", receipt]).Code);
-            CoreTests.Equal(2, TestCli.Run(["prepare-sources", "--manifest", result.ManifestPath,
+            CoreTests.Equal(2, TestCli.Run(["source", "check-prepared", "--result", receipt]).Code);
+            CoreTests.Equal(2, TestCli.Run(["source", "prepare", "--manifest", result.ManifestPath,
                 "--output", result.Output]).Code);
         });
         test("preparation retains original encoding BOM and line endings for comment-only copies", () =>
@@ -157,7 +157,7 @@ public static class SourcePreparationTests
             CoreTests.True(!File.Exists(Path.Combine(result.Output, "Context.cs")));
             string receipt = Path.Combine(result.Output, "prepared-sources.json");
             File.AppendAllText(context, " ");
-            CoreTests.Equal(2, TestCli.Run(["check-prepared-sources", "--result", receipt]).Code);
+            CoreTests.Equal(2, TestCli.Run(["source", "check-prepared", "--result", receipt]).Code);
         });
         test("shared compiler context imports resolve their own relative pins and reject cycles", () =>
         {
@@ -178,7 +178,7 @@ public static class SourcePreparationTests
             CoreTests.True(!File.Exists(Path.Combine(good.Output, "Helper.cs")));
             File.WriteAllText(import, JsonSerializer.Serialize(context with { ContextImports = ["context.json"] }, Files.Json));
             CoreTests.Equal(2, Run(manifest).Code);
-            CoreTests.Equal(2, TestCli.Run(["check-prepared-sources", "--result",
+            CoreTests.Equal(2, TestCli.Run(["source", "check-prepared", "--result",
                 Path.Combine(good.Output, "prepared-sources.json")]).Code);
         });
         test("preparation resolves generic explicit interface implementations by their declared symbol identity", () =>
@@ -224,7 +224,7 @@ public static class SourcePreparationTests
             System.Text.Json.Nodes.JsonNode node = JsonSerializer.SerializeToNode(Manifest(), Files.Json)!;
             node["files"]![0] = null;
             Files.WriteNew(path, node);
-            var result = TestCli.Run(["prepare-sources", "--manifest", path, "--output", path + ".output"]);
+            var result = TestCli.Run(["source", "prepare", "--manifest", path, "--output", path + ".output"]);
             CoreTests.Equal(2, result.Code);
             CoreTests.True(result.Json.Contains("SP001", StringComparison.Ordinal));
             CoreTests.True(!Directory.Exists(path + ".output"));
@@ -252,11 +252,11 @@ public static class SourcePreparationTests
                 ])], new(jar, Files.Hash(jar)));
             string path = Path.Combine(directory, "prepare.json"), output = Path.Combine(directory, "prepared");
             Files.WriteNew(path, manifest);
-            var result = TestCli.Run(["prepare-sources", "--manifest", path, "--output", output]);
+            var result = TestCli.Run(["source", "prepare", "--manifest", path, "--output", output]);
             CoreTests.Equal(2, result.Code);
             CoreTests.True(!Directory.Exists(output));
             Files.WriteNew(path + ".copy", manifest with { Files = [manifest.Files[0] with { Annotations = [] }] });
-            result = TestCli.Run(["prepare-sources", "--manifest", path + ".copy", "--output", output]);
+            result = TestCli.Run(["source", "prepare", "--manifest", path + ".copy", "--output", output]);
             if (result.Code != 0) throw new InvalidOperationException(result.Json);
             ModelScope parsed = ModelScope.Load([Path.Combine(output, "Sample.tla")], jar, 30);
             CoreTests.True(parsed.Diagnostics.All(d => d.Severity != "error"));

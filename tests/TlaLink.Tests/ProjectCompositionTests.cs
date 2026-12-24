@@ -36,11 +36,11 @@ public static class ProjectCompositionTests
             CoreTests.Equal(f.Source, ProjectInputs.Resolve(f.Path, expanded.ExpandedProject.Obligations.Single().Inputs.Single()));
             CoreTests.Equal(4, expanded.Fingerprints.Count);
             CoreTests.True(expanded.Fingerprints.Keys.All(FilePaths.IsAbsolute));
-            var cli = TestCli.Run(["expand", "--project", f.Path]);
+            var cli = TestCli.Run(["project", "expand", "--project", f.Path]);
             CoreTests.Equal(0, cli.Code);
             CoreTests.True(cli.Json.Contains("project-expansion", StringComparison.Ordinal));
             string schema = System.IO.Path.Combine(f.Root, "project.schema.json");
-            CoreTests.Equal(0, TestCli.Run(["project-schema", "--output", schema]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "schema", "--output", schema]).Code);
             JsonObject editor = JsonNode.Parse(File.ReadAllText(schema))!.AsObject();
             CoreTests.Equal(7, editor["oneOf"]!.AsArray().Count);
             CoreTests.Equal("project-component", editor["$defs"]!["component"]!["properties"]!["kind"]!["const"]!.GetValue<string>());
@@ -124,8 +124,29 @@ public static class ProjectCompositionTests
             AnalysisProject original = ProjectComposition.Read(f.Path, p => archived[p]);
             CoreTests.Equal(Schema.Hash(before.ExpandedProject), Schema.Hash(original));
         });
+        test("separate scenarios may reuse conventional stage IDs across components", () =>
+        {
+            Fixture f = new(work);
+            JsonObject root = JsonNode.Parse(File.ReadAllText(f.Path))!.AsObject();
+            JsonObject component = JsonNode.Parse(File.ReadAllText(f.ComponentPath))!.AsObject();
+            string second = System.IO.Path.Combine(f.Root, "second.json");
+            JsonObject copy = component.DeepClone().AsObject();
+            copy["id"] = "second";
+            copy["obligations"] = new JsonArray();
+            copy["check_obligations"] = new JsonArray();
+            Save(second, copy);
+            root["components"]!.AsArray().Add("second.json");
+            root["scenarios"]!.AsArray().Add(new JsonObject {
+                ["id"] = "second-scenario",
+                ["components"] = new JsonArray("second")
+            });
+            Save(f.Path, root);
+            AnalysisProject expanded = ProjectComposition.Read(f.Path);
+            CoreTests.Equal(2, expanded.Scenarios.Count);
+            CoreTests.True(expanded.Scenarios.All(scenario => scenario.Stages.Single().Id == "counter-safety"));
+        });
         foreach (string defect in new[] { "unknown-field", "wrong-schema", "missing-component", "duplicate-import",
-            "duplicate-component", "duplicate-stage", "cycle", "unknown-selection", "unknown-profile",
+            "duplicate-component", "cycle", "unknown-selection", "unknown-profile",
             "mixed-profile", "profile-kind", "unknown-input-set", "duplicate-input-set", "duplicate-profile" })
             test("component authoring rejects " + defect + " with an authored-file diagnostic", () => {
                 Fixture f = new(work);
@@ -140,10 +161,8 @@ public static class ProjectCompositionTests
                     case "missing-component": root["components"] = new JsonArray("missing.json"); break;
                     case "duplicate-import": root["components"]!.AsArray().Add(root["components"]![0]!.GetValue<string>()); break;
                     case "duplicate-component":
-                    case "duplicate-stage":
                         string second = System.IO.Path.Combine(f.Root, "second.json");
                         JsonObject copy = component.DeepClone().AsObject();
-                        if (defect == "duplicate-stage") copy["id"] = "second";
                         Save(second, copy);
                         root["components"]!.AsArray().Add("second.json");
                         break;
@@ -160,7 +179,7 @@ public static class ProjectCompositionTests
                 Save(f.ComponentPath, component);
                 Save(f.SetsPath, sets);
                 Save(f.ProfilesPath, profiles);
-                var result = TestCli.Run(["expand", "--project", f.Path]);
+                var result = TestCli.Run(["project", "expand", "--project", f.Path]);
                 CoreTests.Equal(2, result.Code);
                 CoreTests.True(result.Json.Contains("json", StringComparison.Ordinal));
             });
@@ -171,7 +190,7 @@ public static class ProjectCompositionTests
             string retention = System.IO.Path.Combine(f.Root, "retention.json");
             Save(retention, new { schema_version = Schema.Version, kind = "evidence-retention", pins = Array.Empty<object>(),
                 review_projects = new[] { "project.json" } });
-            var result = TestCli.Run(["gc", "--store", store, "--pins", retention]);
+            var result = TestCli.Run(["evidence", "gc", "--store", store, "--pins", retention]);
             CoreTests.Equal(0, result.Code);
             using JsonDocument json = JsonDocument.Parse(result.Json);
             CoreTests.True(json.RootElement.GetProperty("fingerprints").TryGetProperty(f.ComponentPath, out _));
@@ -183,21 +202,21 @@ public static class ProjectCompositionTests
         test("composed native workflow saves and independently reconstructs its expanded project", () => {
             Fixture f = new(work, TestTools.Jar(root));
             string output = System.IO.Path.Combine(f.Root, "run");
-            var execution = TestCli.Run(["run", "--project", f.Path, "--scenario", "complete", "--output", output]);
+            var execution = TestCli.Run(["project", "run", "--project", f.Path, "--scenario", "complete", "--output", output]);
             if (execution.Code != 0) throw new InvalidOperationException(execution.Json);
             CoreTests.True(File.Exists(System.IO.Path.Combine(output, "expanded-project.json")));
-            CoreTests.Equal(0, TestCli.Run(["accept", "--project", f.Path, "--run", output]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", f.Path, "--run", output]).Code);
             string runPath = System.IO.Path.Combine(output, "run.json");
             string originalRun = File.ReadAllText(runPath);
             WorkflowRun missing = ProjectInputs.Read<WorkflowRun>(runPath);
             missing.Artifacts.Remove("expanded-project.json");
             Save(runPath, missing);
-            var absent = TestCli.Run(["accept", "--project", f.Path, "--run", output]);
+            var absent = TestCli.Run(["project", "accept", "--project", f.Path, "--run", output]);
             CoreTests.True(absent.Code != 0 && absent.Json.Contains("missing its expanded", StringComparison.Ordinal));
             File.WriteAllText(runPath, originalRun);
             string original = File.ReadAllText(f.ComponentPath);
             File.AppendAllText(f.ComponentPath, "\n");
-            var stale = TestCli.Run(["accept", "--project", f.Path, "--run", output]);
+            var stale = TestCli.Run(["project", "accept", "--project", f.Path, "--run", output]);
             CoreTests.Equal(2, stale.Code);
             CoreTests.True(stale.Json.Contains("Stale current input", StringComparison.Ordinal));
             using (JsonDocument classification = JsonDocument.Parse(stale.Json))
@@ -211,7 +230,7 @@ public static class ProjectCompositionTests
             WorkflowRun run = ProjectInputs.Read<WorkflowRun>(runPath);
             run.Artifacts["expanded-project.json"] = Files.Hash(snapshotPath);
             Save(runPath, run);
-            var corrupted = TestCli.Run(["accept", "--project", f.Path, "--run", output]);
+            var corrupted = TestCli.Run(["project", "accept", "--project", f.Path, "--run", output]);
             CoreTests.True(corrupted.Code != 0 && corrupted.Json.Contains("archived authoring", StringComparison.Ordinal));
         });
         test("native stored TLC evidence supports current-policy review consolidation without another search", () => {
@@ -219,7 +238,7 @@ public static class ProjectCompositionTests
             ProjectAuthoring authored = ProjectInputs.Read<ProjectAuthoring>(f.Path);
             Save(f.Path, authored with { ResultStore = "results" });
             string output = System.IO.Path.Combine(f.Root, "recorded");
-            var execution = TestCli.Run(["run", "--project", f.Path, "--scenario", "complete", "--output", output]);
+            var execution = TestCli.Run(["project", "run", "--project", f.Path, "--scenario", "complete", "--output", output]);
             if (execution.Code != 0) throw new InvalidOperationException(execution.Json);
             string runPath = System.IO.Path.Combine(output, "run.json");
             byte[] recordedRun = File.ReadAllBytes(runPath);
@@ -233,7 +252,7 @@ public static class ProjectCompositionTests
             AcceptancePolicy policy = ProjectInputs.Read<AcceptancePolicy>(policyPath);
             Save(policyPath, policy with { Requirements = policy.Requirements.Select(r =>
                 r with { Reviews = ["adequacy"] }).ToList() });
-            var reassessed = TestCli.Run(["accept", "--project", f.Path, "--run", output]);
+            var reassessed = TestCli.Run(["project", "accept", "--project", f.Path, "--run", output]);
             if (reassessed.Code != 1) throw new InvalidOperationException(reassessed.Json);
             using JsonDocument result = JsonDocument.Parse(reassessed.Json);
             CoreTests.Equal("consistent", result.RootElement.GetProperty("archive_status").GetString());

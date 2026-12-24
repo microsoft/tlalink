@@ -38,10 +38,10 @@ Restoring the C# project is a separate setup step:
 
 ```powershell
 dotnet restore .\examples\Evidence\src\Increment\Regression.csproj --configfile .\NuGet.Config
-.\TlaLink.ps1 doctor --project .\examples\Evidence\tlalink.project.json --scenario arithmetic
-.\TlaLink.ps1 run --project .\examples\Evidence\tlalink.project.json --scenario arithmetic --output .\Results\arithmetic-new
-.\TlaLink.ps1 accept --project .\examples\Evidence\tlalink.project.json --run .\Results\arithmetic-new
-.\TlaLink.ps1 report --project .\examples\Evidence\tlalink.project.json --run .\Results\arithmetic-new --output .\Results\arithmetic-report.md
+.\TlaLink.ps1 project check --project .\examples\Evidence\tlalink.project.json --scenario arithmetic
+.\TlaLink.ps1 project run --project .\examples\Evidence\tlalink.project.json --scenario arithmetic --output .\Results\arithmetic-new
+.\TlaLink.ps1 project accept --project .\examples\Evidence\tlalink.project.json --run .\Results\arithmetic-new
+.\TlaLink.ps1 project report --project .\examples\Evidence\tlalink.project.json --run .\Results\arithmetic-new --output .\Results\arithmetic-report.md
 ```
 
 The report is a readable Markdown summary of the evidence and what remains open.

@@ -135,17 +135,18 @@ try {
             }
         }
         Test 'installed tool resolves C# symbols with its packaged Roslyn dependencies' {
-            $result = Invoke-Tool @('symbols', 'find', '--source', '.\Counter.cs', '--name', 'Step')
+            $result = Invoke-Tool @('source', 'symbols', 'find', '--source', '.\Counter.cs', '--name', 'Step')
             if ($result.status -cne 'found' -or $result.match_count -ne 1 -or
                 $result.symbols[0].id -cne 'M:ComponentsExample.Counter.Step') {
                 throw 'Installed Roslyn source query did not resolve the selected declaration.'
             }
-            if ($result.fingerprints.PSObject.Properties.Name -notcontains (Join-Path $installed 'TlaLink.dll')) {
+            if ($result.fingerprints.'tool:tlalink-sha256' -cne
+                (Get-FileHash -LiteralPath (Join-Path $installed 'TlaLink.dll')).Hash.ToLowerInvariant()) {
                 throw 'Query did not run from the isolated installed tool.'
             }
         }
         Test 'installed tool generates the typed project schema without a checkout' {
-            $result = Invoke-Tool @('project-schema', '--output', '.\project.schema.json')
+            $result = Invoke-Tool @('project', 'schema', '--output', '.\project.schema.json')
             $schema = Get-Content -LiteralPath '.\project.schema.json' -Raw | ConvertFrom-Json
             if ($result.status -cne 'ready' -or
                 $schema.'$schema' -cne 'https://json-schema.org/draft/2020-12/schema') {
@@ -153,7 +154,7 @@ try {
             }
         }
         Test 'installed tool retains incomplete exit semantics for missing sources' {
-            $result = Invoke-Tool @('symbols', 'find', '--source', '.\Missing.cs', '--name', 'Step') 2
+            $result = Invoke-Tool @('source', 'symbols', 'find', '--source', '.\Missing.cs', '--name', 'Step') 2
             if ($result.status -cne 'incomplete' -or @($result.diagnostics).Count -eq 0) {
                 throw 'Missing source did not produce explicit incomplete diagnostics.'
             }
@@ -193,7 +194,7 @@ try {
                 foreach ($name in @('Demo.cs', 'Demo.tla', 'demo-scope.json')) {
                     Copy-Item -LiteralPath (Join-Path $root "examples\$name") -Destination $consumer
                 }
-                $result = Invoke-Tool @('instrument', '--annotation-version', '4',
+                $result = Invoke-Tool @('tla', 'instrument', '--annotation-version', '4',
                     '--source', '.\Demo.cs', '--scope', '.\demo-scope.json', '--target', 'demo',
                     '--jar', $Jar, '--output', '.\instrumented')
                 if ($result.kind -cne 'instrumentation-manifest' -or @($result.events).Count -ne 2) {

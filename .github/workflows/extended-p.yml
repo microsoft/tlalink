@@ -77,7 +77,7 @@ jobs:
           dotnet build .\TlaLink.sln -c Release --configfile .\NuGet.Config --nologo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($env:SELECTED_ENGINES -in @('all', 'pobserve')) {
-            & .\TlaLink.ps1 check-regression --config .\examples\Dispatcher\src\observation-regression.json --output .\Results\extended-p-ci\observations
+            & .\TlaLink.ps1 regression check --config .\examples\Dispatcher\src\observation-regression.json --output .\Results\extended-p-ci\observations
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
@@ -120,11 +120,11 @@ jobs:
           $failed = $false
           foreach ($engine in $engines) {
             $project = ".\Results\extended-p-ci\projects\$engine\project.json"
-            & .\TlaLink.ps1 doctor --project $project --scenario dispatcher 2>&1 |
+            & .\TlaLink.ps1 project check --project $project --scenario dispatcher 2>&1 |
               Tee-Object -FilePath ".\Results\extended-p-ci\$engine-doctor.log"
             if ($LASTEXITCODE -ne 0) { $failed = $true; continue }
             $run = ".\Results\extended-p-ci\runs\$engine"
-            & .\TlaLink.ps1 run --project $project --scenario dispatcher --output $run 2>&1 |
+            & .\TlaLink.ps1 project run --project $project --scenario dispatcher --output $run 2>&1 |
               Tee-Object -FilePath ".\Results\extended-p-ci\$engine-run.log"
             if ($LASTEXITCODE -ne 0) { $failed = $true }
             if (Test-Path "$run\run.json") {
@@ -145,7 +145,7 @@ jobs:
                 }
               }
             } else { $failed = $true }
-            & .\TlaLink.ps1 accept --project $project --run $run --format json 2>&1 |
+            & .\TlaLink.ps1 project accept --project $project --run $run --format json 2>&1 |
               Tee-Object -FilePath ".\Results\extended-p-ci\$engine-accept-pending.log"
             if ($LASTEXITCODE -eq 0) { throw 'CI must not discharge the required human build/source review.' }
             $acceptance = Get-Content ".\Results\extended-p-ci\$engine-accept-pending.log" -Raw | ConvertFrom-Json
@@ -154,7 +154,7 @@ jobs:
               $failed = $true
             }
             if ($engine -eq 'pobserve') {
-              & .\TlaLink.ps1 check-p --config .\Results\extended-p-ci\projects\pobserve\parser-error.json `
+              & .\TlaLink.ps1 p check --config .\Results\extended-p-ci\projects\pobserve\parser-error.json `
                 --p .\.tools\extended-p-ci\p-3.1.0-compiler\p.dll `
                 --output .\Results\extended-p-ci\parser-error --timeout 240 2>&1 |
                 Tee-Object -FilePath .\Results\extended-p-ci\parser-error.log

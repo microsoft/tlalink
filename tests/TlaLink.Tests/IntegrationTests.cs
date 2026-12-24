@@ -14,7 +14,7 @@ public static class IntegrationTests
         string scope = Path.Combine(area, "scope.json");
         File.Copy(Path.Combine(root, "examples", "demo-scope.json"), scope);
         string jar = TestTools.Jar(root);
-        string[] Common(string command) => [command, "--annotation-version", "4", "--source", source,
+        string[] Common(string command) => ["tla", command, "--annotation-version", "4", "--source", source,
             "--scope", scope, "--target", "demo", "--model", model, "--jar", jar];
         (int Code, string Json) Call(string[] args, int expected)
         {
@@ -65,7 +65,7 @@ public static class IntegrationTests
         });
         test("model-only readiness pins authoritative parser and closure", () =>
         {
-            var result = Call(["inputs", "--model", model, "--jar", jar], 0);
+            var result = Call(["tla", "inputs", "--model", model, "--jar", jar], 0);
             using JsonDocument packet = JsonDocument.Parse(result.Json);
             JsonElement fingerprints = packet.RootElement.GetProperty("fingerprints");
             CoreTests.Equal("ready", packet.RootElement.GetProperty("status").GetString());
@@ -81,7 +81,7 @@ public static class IntegrationTests
                 "EXTENDS Naturals\n(* @tla 2 model demo; *)", StringComparison.Ordinal)); Call(Common("check"), 1); }
             finally { File.WriteAllText(model, original); }
         });
-        test("missing parser input is incomplete", () => Call(["inputs", "--model", Path.Combine(area, "absent.tla"), "--jar", jar], 2));
+        test("missing parser input is incomplete", () => Call(["tla", "inputs", "--model", Path.Combine(area, "absent.tla"), "--jar", jar], 2));
         test("unannotated inspection retains native inventory but fails required source links", () =>
         {
             string plainSource = Path.Combine(area, "Plain.cs"), plainModel = Path.Combine(area, "Plain.tla");
@@ -90,14 +90,14 @@ public static class IntegrationTests
             string plainScope = Path.Combine(area, "plain-scope.json");
             Files.WriteNew(plainScope, new CorrespondenceConfiguration(Schema.Version, "correspondence-scope", Markup.Version,
                 [new("plain", "tla", [plainModel], RequiredBindings: ["plain::value"])], []));
-            var result = Call(["inspect", "--annotation-version", "4", "--source", plainSource,
+            var result = Call(["tla", "inspect", "--annotation-version", "4", "--source", plainSource,
                 "--scope", plainScope, "--target", "plain", "--model", plainModel, "--jar", jar], 1);
             using JsonDocument packet = JsonDocument.Parse(result.Json);
             CoreTests.Equal("failed", packet.RootElement.GetProperty("links_status").GetString());
             CoreTests.True(packet.RootElement.GetProperty("inventory").EnumerateArray().Any(e => e.GetProperty("name").GetString() == "Value"));
         });
         test("unknown option fails closed", () => Call([.. Common("check"), "--guess", "true"], 2));
-        test("inputs cannot accidentally accept source/snapshot options", () => Call(["inputs", "--model", model, "--jar", jar, "--source", source], 2));
+        test("inputs cannot accidentally accept source/snapshot options", () => Call(["tla", "inputs", "--model", model, "--jar", jar, "--source", source], 2));
         test("semantically invalid TLA is incomplete, not source/model mismatch acceptance", () =>
         {
             string invalid = Path.Combine(area, "Invalid.tla");
@@ -105,7 +105,7 @@ public static class IntegrationTests
             string invalidScope = Path.Combine(area, "invalid-scope.json");
             Files.WriteNew(invalidScope, new CorrespondenceConfiguration(Schema.Version, "correspondence-scope", Markup.Version,
                 [new("demo", "tla", [invalid], RequiredBindings: ["demo::active", "demo::Admit", "demo::Release"])], []));
-            var result = Call(["check", "--annotation-version", "4", "--source", source,
+            var result = Call(["tla", "check", "--annotation-version", "4", "--source", source,
                 "--scope", invalidScope, "--target", "demo", "--model", invalid, "--jar", jar], 2);
             CoreTests.True(result.Json.Contains("UndefinedOperator", StringComparison.Ordinal));
         });

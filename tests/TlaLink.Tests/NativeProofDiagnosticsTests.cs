@@ -145,18 +145,18 @@ public static class NativeProofDiagnosticsTests
             PPacket p = new() { Command = "check-p", Engine = "pverifier", Config = "config.json",
                 ConfigSha256 = new('0', 64), TimeoutSeconds = 10,
                 ProofDiagnostics = PProofOutput.Read(Fixture("PVerifierGoals.stdout.txt")) };
-            PAnalysisSummary ps = (PAnalysisSummary)CommandSummary.Create(p, new CliOptions(["check-p"]));
+            PAnalysisSummary ps = (PAnalysisSummary)CommandSummary.Create(p, new CliOptions(["p", "check"]));
             CoreTests.Equal(p.ProofDiagnostics, ps.ProofDiagnostics);
             DafnyResult d = new(Schema.Version, "dafny-result", "rejected", "not-established", "config.json",
                 new('0', 64), "dafny", "output", 10, [], "rejected", "not-run", [], [], [], [], [], "boundary")
                 { ProofDiagnostics = DafnyProofOutput.Read(Fixture("DafnyPostcondition.jsonl")) };
-            DafnySummary ds = (DafnySummary)CommandSummary.Create(d, new CliOptions(["check-dafny"]));
+            DafnySummary ds = (DafnySummary)CommandSummary.Create(d, new CliOptions(["dafny", "check"]));
             CoreTests.Equal(d.ProofDiagnostics, ds.ProofDiagnostics);
             ApalachePacket a = new() { Config = "config.json", ConfigSha256 = new('0', 64), Mode = "typecheck",
                 Directory = "output", Java = "java", Jar = "apalache.jar", Model = "Credit.tla", TimeoutSeconds = 10 };
             List<ApalachePhaseTiming> intervals = ApalacheTiming.Read(Fixture("Apalache.stdout.txt"));
             a.Processes.Add(new("typing", [], 0, false, 1.48) { PhaseTimings = intervals });
-            ApalacheSummary summary = (ApalacheSummary)CommandSummary.Create(a, new CliOptions(["check-apalache"]));
+            ApalacheSummary summary = (ApalacheSummary)CommandSummary.Create(a, new CliOptions(["apalache", "check"]));
             CoreTests.Equal(intervals, summary.PhaseTimings["typing"]);
             CoreTests.Equal(1.48, summary.Processes.Single().DurationSeconds);
         });
@@ -220,7 +220,7 @@ public static class NativeProofDiagnosticsTests
                 string config = Path.Combine(directory, control.File + ".json");
                 Files.WriteNew(config, new DafnyAnalysis(Schema.Version, "dafny-analysis", [control.File]));
                 string output = Path.Combine(directory, control.File + ".evidence");
-                var run = TestCli.Run(["check-dafny", "--config", config, "--dafny", TestTools.Dafny(root),
+                var run = TestCli.Run(["dafny", "check", "--config", config, "--dafny", TestTools.Dafny(root),
                     "--output", output, "--timeout", "30"]);
                 if (run.Code != control.Code) throw new InvalidOperationException(run.Json);
                 DafnyResult receipt = ProjectInputs.Read<DafnyResult>(Path.Combine(output, "result.json"));

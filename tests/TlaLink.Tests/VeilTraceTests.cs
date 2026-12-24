@@ -190,16 +190,16 @@ internal static class VeilTraceTests
         string project = Path.Combine(directory, "tlalink.project.json");
         test("Veil project records C# execution and accepts archived causal evidence", () =>
         {
-            CoreTests.Equal(0, TestCli.Run(["doctor", "--project", project, "--scenario", "counter"]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "check", "--project", project, "--scenario", "counter"]).Code);
             string run = Path.Combine(directory, "accepted");
-            var execution = TestCli.Run(["run", "--project", project, "--scenario", "counter", "--output", run]);
+            var execution = TestCli.Run(["project", "run", "--project", project, "--scenario", "counter", "--output", run]);
             if (execution.Code != 0) throw new InvalidOperationException(execution.Json);
             string result = Path.Combine(run, "record", "engine", "result.json");
-            CoreTests.Equal(0, TestCli.Run(["read-veil-trace", "--result", result]).Code);
-            CoreTests.Equal(0, TestCli.Run(["accept", "--project", project, "--run", run]).Code);
+            CoreTests.Equal(0, TestCli.Run(["veil", "read-trace", "--result", result]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", project, "--run", run]).Code);
             VeilTraceResult recorded = ProjectInputs.Read<VeilTraceResult>(result);
             string budgetOutput = Path.Combine(directory, "budget");
-            var exhausted = TestCli.Run(["validate-veil-trace", "--annotation-version", "4",
+            var exhausted = TestCli.Run(["veil", "validate-trace", "--annotation-version", "4",
                 "--config", Path.Combine(directory, "counter-budget.json"),
                 "--manifest", recorded.Manifest, "--trace", recorded.Trace,
                 "--execution", recorded.Execution, "--output", budgetOutput, "--timeout", "120"]);
@@ -207,7 +207,7 @@ internal static class VeilTraceTests
             VeilTraceResult limited = ProjectInputs.Read<VeilTraceResult>(
                 Path.Combine(budgetOutput, "result.json"));
             CoreTests.Equal("incomplete", limited.Status);
-            var archivedBudget = TestCli.Run(["read-veil-trace", "--result",
+            var archivedBudget = TestCli.Run(["veil", "read-trace", "--result",
                 Path.Combine(budgetOutput, "result.json"), "--current", "true"]);
             CoreTests.Equal(2, archivedBudget.Code);
             using (JsonDocument inspected = JsonDocument.Parse(archivedBudget.Json))
@@ -219,7 +219,7 @@ internal static class VeilTraceTests
             altered["observed_bindings"] = new JsonArray();
             string forged = Path.Combine(run, "record", "engine", "forged.json");
             File.WriteAllText(forged, altered.ToJsonString());
-            CoreTests.Equal(1, TestCli.Run(["read-veil-trace", "--result", forged]).Code);
+            CoreTests.Equal(1, TestCli.Run(["veil", "read-trace", "--result", forged]).Code);
             string graph = Path.Combine(run, "record", "engine", "graph.json");
             string originalGraph = File.ReadAllText(graph), originalResult = File.ReadAllText(result);
             try
@@ -230,7 +230,7 @@ internal static class VeilTraceTests
                 JsonObject resealed = JsonNode.Parse(originalResult)!.AsObject();
                 resealed["artifacts"]!["graph.json"] = Files.Hash(graph);
                 File.WriteAllText(result, resealed.ToJsonString());
-                using var inspected = JsonDocument.Parse(TestCli.Run(["read-veil-trace", "--result", result]).Json);
+                using var inspected = JsonDocument.Parse(TestCli.Run(["veil", "read-trace", "--result", result]).Json);
                 CoreTests.Equal("inconsistent", inspected.RootElement.GetProperty("semantic_status").GetString()!);
             }
             finally
@@ -250,7 +250,7 @@ internal static class VeilTraceTests
                 "require level < 2", StringComparison.Ordinal));
             string scopedProject = Path.Combine(control, "tlalink.project.json");
             string run = Path.Combine(control, "rejected");
-            var execution = TestCli.Run(["run", "--project", scopedProject, "--scenario", "counter",
+            var execution = TestCli.Run(["project", "run", "--project", scopedProject, "--scenario", "counter",
                 "--output", run]);
             if (execution.Code != 0) throw new InvalidOperationException(execution.Json);
             using var evidence = JsonDocument.Parse(File.ReadAllText(Path.Combine(run, "record", "engine", "result.json")));
@@ -258,9 +258,9 @@ internal static class VeilTraceTests
             CoreTests.Equal("not-established", evidence.RootElement.GetProperty("claim").GetString()!);
             CoreTests.Equal(ErrorCode.TraceRejected.Id(),
                 evidence.RootElement.GetProperty("diagnostics")[0].GetProperty("code").GetString()!);
-            CoreTests.Equal(0, TestCli.Run(["read-veil-trace", "--result",
+            CoreTests.Equal(0, TestCli.Run(["veil", "read-trace", "--result",
                 Path.Combine(run, "record", "engine", "result.json")]).Code);
-            using var acceptance = JsonDocument.Parse(TestCli.Run(["accept", "--project", scopedProject,
+            using var acceptance = JsonDocument.Parse(TestCli.Run(["project", "accept", "--project", scopedProject,
                 "--run", run]).Json);
             CoreTests.Equal("not-accepted", acceptance.RootElement.GetProperty("acceptance_status").GetString()!);
         });
@@ -295,17 +295,17 @@ internal static class VeilTraceTests
         {
             string project = Path.Combine(directory, scenario == "overlap"
                 ? "gate-overlap.project.json" : "gate-overlap-wrong.project.json");
-            var preflight = TestCli.Run(["doctor", "--project", project, "--scenario", scenario]);
+            var preflight = TestCli.Run(["project", "check", "--project", project, "--scenario", scenario]);
             if (preflight.Code != 0) throw new InvalidOperationException(preflight.Json);
             string run = Path.Combine(directory, "run-" + scenario);
-            var execution = TestCli.Run(["run", "--project", project, "--scenario", scenario,
+            var execution = TestCli.Run(["project", "run", "--project", project, "--scenario", scenario,
                 "--output", run]);
             if (execution.Code != 0) throw new InvalidOperationException(execution.Json);
             string resultPath = Path.Combine(run, "record", "engine", "result.json");
             VeilTraceResult result = ProjectInputs.Read<VeilTraceResult>(resultPath);
             CoreTests.Equal(scenario == "overlap" ? "conforms" : "rejected", result.Status);
-            CoreTests.Equal(0, TestCli.Run(["read-veil-trace", "--result", resultPath]).Code);
-            var acceptance = TestCli.Run(["accept", "--project", project, "--run", run]);
+            CoreTests.Equal(0, TestCli.Run(["veil", "read-trace", "--result", resultPath]).Code);
+            var acceptance = TestCli.Run(["project", "accept", "--project", project, "--run", run]);
             CoreTests.Equal(1, acceptance.Code);
             using (JsonDocument assessment = JsonDocument.Parse(acceptance.Json))
                 CoreTests.Equal("not-accepted",
@@ -349,17 +349,17 @@ internal static class VeilTraceTests
         string project = Path.Combine(directory, "lifetime.project.json");
         foreach (string scenario in new[] { "fault-before-disposal", "clean-disposal" })
         {
-            var preflight = TestCli.Run(["doctor", "--project", project, "--scenario", scenario]);
+            var preflight = TestCli.Run(["project", "check", "--project", project, "--scenario", scenario]);
             if (preflight.Code != 0) throw new InvalidOperationException(preflight.Json);
             string run = Path.Combine(directory, "run-" + scenario);
-            var execution = TestCli.Run(["run", "--project", project, "--scenario", scenario,
+            var execution = TestCli.Run(["project", "run", "--project", project, "--scenario", scenario,
                 "--output", run]);
             if (execution.Code != 0) throw new InvalidOperationException(execution.Json);
             string receipt = Path.Combine(run, "record", "engine", "result.json");
             VeilTraceResult result = ProjectInputs.Read<VeilTraceResult>(receipt);
             CoreTests.Equal("conforms", result.Status);
-            CoreTests.Equal(0, TestCli.Run(["read-veil-trace", "--result", receipt]).Code);
-            var acceptance = TestCli.Run(["accept", "--project", project, "--run", run]);
+            CoreTests.Equal(0, TestCli.Run(["veil", "read-trace", "--result", receipt]).Code);
+            var acceptance = TestCli.Run(["project", "accept", "--project", project, "--run", run]);
             if (acceptance.Code != 0) throw new InvalidOperationException(acceptance.Json);
             TraceEnvelope trace = TraceDocuments.Read(result.Trace);
             string[] steps = trace.Events.Select(e => e.Step).ToArray();
@@ -401,7 +401,7 @@ internal static class VeilTraceTests
             File.Copy(Path.Combine(owned, file), Path.Combine(directory, file));
         string config = Path.Combine(directory, name + ".json");
         string output = Path.Combine(directory, "instrumented");
-        var instrument = TestCli.Run(["instrument-veil", "--annotation-version", "4",
+        var instrument = TestCli.Run(["veil", "instrument", "--annotation-version", "4",
             "--config", config, "--output", output, "--timeout", "120"]);
         if (instrument.Code != 0) throw new InvalidOperationException(instrument.Json);
         string generated = Path.Combine(output, "generated");
@@ -415,7 +415,7 @@ internal static class VeilTraceTests
         }
         string project = CaptureProject(root, directory, generated, manifest);
         string trace = Path.Combine(directory, "trace.json"), execution = Path.Combine(directory, "execution");
-        var run = TestCli.Run(["execute", "--manifest", binding, "--project", project,
+        var run = TestCli.Run(["tla", "execute", "--manifest", binding, "--project", project,
             "--trace", trace, "--output", execution, "--timeout", "120"]);
         if (run.Code != 0) throw new InvalidOperationException(run.Json);
         TraceEnvelope captured = TraceDocuments.Read(trace);
@@ -424,7 +424,7 @@ internal static class VeilTraceTests
             e.States?.TryGetValue("gate::instance", out Dictionary<string, TraceScalar>? values) == true &&
             values.Count == 3));
         string validation = Path.Combine(directory, "validation");
-        var checkedResult = TestCli.Run(["validate-veil-trace", "--annotation-version", "4",
+        var checkedResult = TestCli.Run(["veil", "validate-trace", "--annotation-version", "4",
             "--config", config, "--manifest", binding, "--trace", trace,
             "--execution", Path.Combine(execution, "execution.json"), "--output", validation,
             "--timeout", "120"]);
@@ -436,7 +436,7 @@ internal static class VeilTraceTests
         if (expected == "rejected")
             CoreTests.Equal(ErrorCode.TraceRejected.Id(), result.Diagnostics.Single().Code);
         string receipt = Path.Combine(validation, "result.json");
-        CoreTests.Equal(0, TestCli.Run(["read-veil-trace", "--result", receipt]).Code);
+        CoreTests.Equal(0, TestCli.Run(["veil", "read-trace", "--result", receipt]).Code);
         if (expected == "conforms")
         {
             string graph = Path.Combine(validation, "graph.json");
@@ -449,7 +449,7 @@ internal static class VeilTraceTests
                 JsonObject resealed = JsonNode.Parse(originalReceipt)!.AsObject();
                 resealed["artifacts"]!["graph.json"] = Files.Hash(graph);
                 File.WriteAllText(receipt, resealed.ToJsonString());
-                using JsonDocument inspected = JsonDocument.Parse(TestCli.Run(["read-veil-trace",
+                using JsonDocument inspected = JsonDocument.Parse(TestCli.Run(["veil", "read-trace",
                     "--result", receipt]).Json);
                 CoreTests.Equal("inconsistent",
                     inspected.RootElement.GetProperty("semantic_status").GetString()!);
@@ -472,7 +472,7 @@ internal static class VeilTraceTests
             File.Copy(Path.Combine(fixtures, file), Path.Combine(directory, file));
         string config = Path.Combine(directory, "counter-import-trace.json");
         string output = Path.Combine(directory, "instrumented");
-        var instrument = TestCli.Run(["instrument-veil", "--annotation-version", "4",
+        var instrument = TestCli.Run(["veil", "instrument", "--annotation-version", "4",
             "--config", config, "--output", output, "--timeout", "120"]);
         if (instrument.Code != 0) throw new InvalidOperationException(instrument.Json);
         string generated = Path.Combine(output, "generated");
@@ -481,7 +481,7 @@ internal static class VeilTraceTests
         CoreTests.Equal(1, manifest.Events.Count);
         string project = CaptureProject(root, directory, generated, manifest);
         string trace = Path.Combine(directory, "trace.json"), execution = Path.Combine(directory, "execution");
-        var run = TestCli.Run(["execute", "--manifest", binding, "--project", project,
+        var run = TestCli.Run(["tla", "execute", "--manifest", binding, "--project", project,
             "--trace", trace, "--output", execution, "--timeout", "120"]);
         if (run.Code != 0) throw new InvalidOperationException(run.Json);
         TraceEnvelope captured = TraceDocuments.Read(trace);
@@ -490,7 +490,7 @@ internal static class VeilTraceTests
             e.Arguments is [var argument] && argument.Kind == JsonValueKind.Number &&
             argument.Integer == 1));
         string validation = Path.Combine(directory, "validation");
-        var checkedResult = TestCli.Run(["validate-veil-trace", "--annotation-version", "4",
+        var checkedResult = TestCli.Run(["veil", "validate-trace", "--annotation-version", "4",
             "--config", config, "--manifest", binding, "--trace", trace,
             "--execution", Path.Combine(execution, "execution.json"), "--output", validation,
             "--timeout", "120"]);
@@ -503,11 +503,11 @@ internal static class VeilTraceTests
             CoreTests.Equal(true, result.Artifacts.ContainsKey(artifact));
         using (JsonDocument audit = JsonDocument.Parse(Files.Read(Path.Combine(validation, "module-audit.json"))))
             CoreTests.Equal("CounterStep", audit.RootElement[0].GetProperty("module").GetString()!);
-        var archived = TestCli.Run(["read-veil-trace", "--result", receipt, "--current", "true"]);
+        var archived = TestCli.Run(["veil", "read-trace", "--result", receipt, "--current", "true"]);
         if (archived.Code != 0) throw new InvalidOperationException(archived.Json);
         string helper = Path.Combine(directory, "CounterStep.lean");
         File.Copy(Path.Combine(fixtures, "CounterStepAltered.lean"), helper, true);
-        var stale = TestCli.Run(["read-veil-trace", "--result", receipt, "--current", "true"]);
+        var stale = TestCli.Run(["veil", "read-trace", "--result", receipt, "--current", "true"]);
         CoreTests.Equal(2, stale.Code);
         using (JsonDocument inspection = JsonDocument.Parse(stale.Json))
         {
@@ -515,7 +515,7 @@ internal static class VeilTraceTests
             CoreTests.Equal("consistent", inspection.RootElement.GetProperty("semantic_status").GetString()!);
             CoreTests.Equal("stale", inspection.RootElement.GetProperty("current_applicability").GetString()!);
         }
-        CoreTests.Equal(0, TestCli.Run(["read-veil-trace", "--result", receipt,
+        CoreTests.Equal(0, TestCli.Run(["veil", "read-trace", "--result", receipt,
             "--current", "false"]).Code);
     }
 

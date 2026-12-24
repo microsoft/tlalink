@@ -48,12 +48,12 @@ public static class TypedResultTests
         test("typed summaries never silently project an undeclared result shape", () =>
         {
             CoreTests.ThrowsAny<InputException>(() => CommandSummary.Create(
-                new { Kind = "unregistered", Status = "passed" }, new(["doctor", "--format", "summary"])));
+                new { Kind = "unregistered", Status = "passed" }, new(["project", "check", "--format", "summary"])));
             CommandFailure failure = new(Schema.Version, "command-error", "run", "incomplete",
                 [new(ErrorCode.WorkflowStageFailed, "Synthetic native failure.")]);
             CoreTests.Equal("incomplete", ProjectWorkflow.Outcome("tlc", failure));
             CoreTests.True(!AnalysisDocuments.MatchesStage("tlc", failure));
-            CommandSummaryResult summary = CommandSummary.Create(failure, new(["run", "--format", "summary"]));
+            CommandSummaryResult summary = CommandSummary.Create(failure, new(["project", "run", "--format", "summary"]));
             CoreTests.True(summary is FailureSummary { Status: "incomplete", Diagnostics.Count: 1 });
         });
         test("source review baselines decode the complete typed packet without losing pins or diagnostics", () =>

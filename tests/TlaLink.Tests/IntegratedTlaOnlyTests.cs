@@ -20,7 +20,7 @@ public static class IntegratedTlaOnlyTests
         {
             string directory = Fixture("tla-only");
             string output = Path.Combine(directory, "result");
-            var response = TestCli.Run(["inspect-integrated", "--annotation-version", "4", "--bindings",
+            var response = TestCli.Run(["integrated", "inspect", "--annotation-version", "4", "--bindings",
                 Path.Combine(directory, "bindings.json"), "--jar", jar, "--output", output]);
             if (response.Code != 0) throw new InvalidOperationException(response.Json);
             string resultPath = Path.Combine(output, "result.json");
@@ -42,7 +42,7 @@ public static class IntegratedTlaOnlyTests
                 CoreTests.Equal(0, IntegratedEvidence.Validate(result with { Tla = recased },
                     Path.Combine(output, "inputs")).Count);
             }
-            CoreTests.Equal(0, TestCli.Run(["read-integrated", "--result", resultPath, "--current", "true"]).Code);
+            CoreTests.Equal(0, TestCli.Run(["integrated", "read", "--result", resultPath, "--current", "true"]).Code);
             CoreTests.True(IntegratedEvidence.Validate(result with {
                 Tla = result.Tla with { Links = [] }
             }, Path.Combine(output, "inputs")).Count > 0);
@@ -58,8 +58,8 @@ public static class IntegratedTlaOnlyTests
                 }] }
             }, Path.Combine(output, "inputs")).Count > 0);
             File.AppendAllText(Path.Combine(directory, "CounterModel.tla"), "\n");
-            CoreTests.Equal(0, TestCli.Run(["read-integrated", "--result", resultPath]).Code);
-            CoreTests.Equal(2, TestCli.Run(["read-integrated", "--result", resultPath, "--current", "true"]).Code);
+            CoreTests.Equal(0, TestCli.Run(["integrated", "read", "--result", resultPath]).Code);
+            CoreTests.Equal(2, TestCli.Run(["integrated", "read", "--result", resultPath, "--current", "true"]).Code);
         });
         test("TLA-only project inspection requires only the selected JAR and cannot become a proof stage", () =>
         {
@@ -74,24 +74,24 @@ public static class IntegratedTlaOnlyTests
                 new AcceptancePolicy(Schema.Version, "acceptance-policy", project.Id,
                     [new("links", "scope", "links", "passed")]));
             string output = Path.Combine(directory, "run");
-            var run = TestCli.Run(["run", "--project", path, "--scenario", "scope", "--output", output]);
+            var run = TestCli.Run(["project", "run", "--project", path, "--scenario", "scope", "--output", output]);
             if (run.Code != 0) throw new InvalidOperationException(run.Json);
-            CoreTests.Equal(0, TestCli.Run(["accept", "--project", path, "--run", output]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", path, "--run", output]).Code);
             foreach (string kind in new[] { "verify", "oracle" })
             {
                 AnalysisProject invalid = project with {
                     Scenarios = [new("scope", [new("links", kind, [], 30, Bindings: "bindings.json")])]
                 };
                 File.WriteAllText(path, JsonSerializer.Serialize(invalid, Files.Json));
-                CoreTests.Equal(2, TestCli.Run(["doctor", "--project", path, "--scenario", "scope"]).Code);
+                CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", path, "--scenario", "scope"]).Code);
             }
         });
         test("TLA-only manifests reject proof and oracle commands rather than reporting vacuous success", () =>
         {
             string directory = Fixture("tla-only-commands");
-            foreach (string command in new[] { "verify-integrated", "test-integrated" })
+            foreach (string command in new[] { "verify", "test" })
             {
-                var response = TestCli.Run([command, "--annotation-version", "4", "--bindings",
+                var response = TestCli.Run(["integrated", command, "--annotation-version", "4", "--bindings",
                     Path.Combine(directory, "bindings.json"), "--jar", jar, "--output", Path.Combine(directory, command)]);
                 CoreTests.Equal(2, response.Code);
                 CoreTests.True(response.Json.Contains("require selected Dafny bindings", StringComparison.Ordinal));

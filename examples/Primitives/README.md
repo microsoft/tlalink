@@ -69,12 +69,11 @@ model inputs and requires the kind module in each consumer's import closure.
 After the separately documented tool setup, run from the repository root:
 
 ```powershell
-.\TlaLink.ps1 doctor --project .\examples\Primitives\tlalink.project.json
-.\TlaLink.ps1 plan --project .\examples\Primitives\tlalink.project.json --format summary
-.\TlaLink.ps1 run --project .\examples\Primitives\tlalink.project.json --scenario region --output .\Results\primitives\runs\region-new
-.\TlaLink.ps1 accept --project .\examples\Primitives\tlalink.project.json --run .\Results\primitives\runs\region-new --format summary
-.\TlaLink.ps1 run --project .\examples\Primitives\tlalink.project.json --scenario permit-gate --output .\Results\primitives\runs\permit-gate-new
-.\TlaLink.ps1 accept --project .\examples\Primitives\tlalink.project.json --run .\Results\primitives\runs\permit-gate-new --output .\Results\primitives\permit-gate-new.acceptance.json --format summary
+.\TlaLink.ps1 project check --project .\examples\Primitives\tlalink.project.json
+.\TlaLink.ps1 project run --project .\examples\Primitives\tlalink.project.json --scenario region --output .\Results\primitives\runs\region-new
+.\TlaLink.ps1 project accept --project .\examples\Primitives\tlalink.project.json --run .\Results\primitives\runs\region-new --format summary
+.\TlaLink.ps1 project run --project .\examples\Primitives\tlalink.project.json --scenario permit-gate --output .\Results\primitives\runs\permit-gate-new
+.\TlaLink.ps1 project accept --project .\examples\Primitives\tlalink.project.json --run .\Results\primitives\runs\permit-gate-new --output .\Results\primitives\permit-gate-new.acceptance.json --format summary
 ```
 
 The verification scenario does not need the primitive's own support; it
@@ -82,9 +81,9 @@ establishes it. Its accepted receipt is evidence for the inspection, which an
 agent records explicitly after reading the source, manifest and argument:
 
 ```powershell
-.\TlaLink.ps1 record-review --project .\examples\Primitives\tlalink.project.json --obligation permit-gate-inspection --origin agent --reviewer "agent:self-review" --rationale "See the inspection argument and the accepted harness scenario." --evidence "primitives\permit-gate\inspection.md" --evidence "..\..\Results\primitives\permit-gate-new.acceptance.json"
-.\TlaLink.ps1 run --project .\examples\Primitives\tlalink.project.json --scenario uploader --output .\Results\primitives\runs\uploader-new
-.\TlaLink.ps1 accept --project .\examples\Primitives\tlalink.project.json --run .\Results\primitives\runs\uploader-new --format summary
+.\TlaLink.ps1 project review --project .\examples\Primitives\tlalink.project.json --obligation permit-gate-inspection --origin agent --reviewer "agent:self-review" --rationale "See the inspection argument and the accepted harness scenario." --evidence "primitives\permit-gate\inspection.md" --evidence "..\..\Results\primitives\permit-gate-new.acceptance.json"
+.\TlaLink.ps1 project run --project .\examples\Primitives\tlalink.project.json --scenario uploader --output .\Results\primitives\runs\uploader-new
+.\TlaLink.ps1 project accept --project .\examples\Primitives\tlalink.project.json --run .\Results\primitives\runs\uploader-new --format summary
 ```
 
 Accepting `uploader` requires current primitive support: the accepted inspection

@@ -21,7 +21,7 @@ internal static class VeilTests
         string[] Links(string name) => ["--annotation-version", "4", "--scope", Local(name + "-scope.json"),
             "--target", name, "--source", Local(name == "lamp" ? "Lamp.cs" : "Gate.cs"), "--timeout", "120"];
         string Prove(string name, string output, int code = 0) =>
-            Run(code, "check-veil", "--annotation-version", "4", "--config", Local(name + ".json"),
+            Run(code, "veil", "check", "--annotation-version", "4", "--config", Local(name + ".json"),
                 "--output", Local(output), "--timeout", "120", "--format", "summary");
 
         test("Veil keeps safety exploration, temporal search and temporal proof distinct", () =>
@@ -42,7 +42,7 @@ internal static class VeilTests
                     if (mode == "temporal") CoreTests.Equal(1, search.GetProperty("properties_checked").GetInt32());
                     else CoreTests.Equal("veil-finite-safety-deadlock", result.GetProperty("claim").GetString()!);
                 }
-                Run(0, "read-veil", "--result", Local(Path.Combine(mode, "result.json")));
+                Run(0, "veil", "read", "--result", Local(Path.Combine(mode, "result.json")));
             }
         });
         test("Compiled Veil searches retain finite and temporal claims", () =>
@@ -53,14 +53,14 @@ internal static class VeilTests
                 CoreTests.Equal("passed", packet.RootElement.GetProperty("status").GetString()!);
                 CoreTests.Equal(4L, packet.RootElement.GetProperty("search").GetProperty("explored_states").GetInt64());
                 CoreTests.Equal("atLimit", packet.RootElement.GetProperty("unlinked_actions")[0].GetString()!);
-                Run(0, "read-veil", "--result", Local(Path.Combine(name, "result.json")), "--current", "true");
+                Run(0, "veil", "read", "--result", Local(Path.Combine(name, "result.json")), "--current", "true");
             }
             string original = Local(Path.Combine("lamp-compiled", "result.json"));
             var changed = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(original))!;
             changed["unlinked_actions"] = new System.Text.Json.Nodes.JsonArray();
             string tampered = Local(Path.Combine("lamp-compiled", "altered-links.json"));
             File.WriteAllText(tampered, changed.ToJsonString());
-            using var inspection = JsonDocument.Parse(Run(1, "read-veil", "--result", tampered));
+            using var inspection = JsonDocument.Parse(Run(1, "veil", "read", "--result", tampered));
             CoreTests.Equal("inconsistent", inspection.RootElement.GetProperty("semantic_status").GetString()!);
         });
         test("Veil finite pass requires completed native exhaustion", () =>
@@ -111,7 +111,7 @@ internal static class VeilTests
         {
             using var proof = JsonDocument.Parse(Prove("lamp", "lamp-proof"));
             CoreTests.Equal(6, proof.RootElement.GetProperty("proof_count").GetInt32());
-            string[] read = ["read-veil", "--result", Local(Path.Combine("lamp-proof", "result.json")), "--current", "true"];
+            string[] read = ["veil", "read", "--result", Local(Path.Combine("lamp-proof", "result.json")), "--current", "true"];
             Run(0, read);
             File.Copy(Path.Combine(fixtures, "Bookkeeping.cs"), Local("Lamp.cs"), true);
             Run(0, ["links", "check", .. Links("lamp")]);
@@ -133,16 +133,16 @@ internal static class VeilTests
             CoreTests.Equal("jump", argument.GetProperty("name").GetString()!);
             CoreTests.Equal(true, argument.GetProperty("value").GetBoolean());
             var path = Local(Path.Combine("jump", "result.json"));
-            Run(0, "read-veil", "--result", path);
+            Run(0, "veil", "read", "--result", path);
             using var compiled = JsonDocument.Parse(Prove("lamp-compiled", "jump-compiled", 1));
             CoreTests.Equal("safety_failure", compiled.RootElement.GetProperty("search").GetProperty("violation").GetString()!);
             CoreTests.Equal("lamp::raise", compiled.RootElement.GetProperty("steps")[1].GetProperty("bindings")[0].GetString()!);
-            Run(0, "read-veil", "--result", Local(Path.Combine("jump-compiled", "result.json")));
+            Run(0, "veil", "read", "--result", Local(Path.Combine("jump-compiled", "result.json")));
             var altered = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
             altered["steps"]![1]!["arguments"]![0]!["value"] = false;
             var copy = Local(Path.Combine("jump", "altered.json"));
             File.WriteAllText(copy, altered.ToJsonString());
-            using var read = JsonDocument.Parse(Run(1, "read-veil", "--result", copy));
+            using var read = JsonDocument.Parse(Run(1, "veil", "read", "--result", copy));
             CoreTests.Equal("inconsistent", read.RootElement.GetProperty("semantic_status").GetString()!);
         });
         test("Veil off-by-one model resolves but lacks the preservation theorem", () =>
