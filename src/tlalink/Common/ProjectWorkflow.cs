@@ -38,7 +38,17 @@ public static partial class ProjectWorkflow
         List<CheckCoverage> coverage = ProjectInputs.Coverage(project, policy, scenarios.Select(s => s.Id));
         List<Issue> coverageIssues = coverage.SelectMany(o => o.Gaps.Select(gap =>
             new Issue(ErrorCode.WorkflowPrerequisiteMissing, o.Id + ": " + gap))).ToList();
-        List<Issue> blocking = [.. SynchronizationWorkflow.Blocking(regions, primitives), .. assumptionIssues];
+        List<Issue> primitiveReviewIssues = primitives
+            .SelectMany(primitive => primitive.Primitive.Verification.Scenarios.SelectMany(scenario =>
+                policy.Requirements.Where(requirement => requirement.Scenario == scenario &&
+                    requirement.Reviews?.Contains(primitive.Primitive.Verification.Inspection, StringComparer.Ordinal) == true)
+                .Select(requirement => new Issue(ErrorCode.InvalidWorkflowInput,
+                    "Primitive " + primitive.Primitive.Id + " verification scenario " + scenario +
+                    " cannot require its own inspection " + primitive.Primitive.Verification.Inspection +
+                    " (requirement " + requirement.Id + "); use a separate scenario-correspondence obligation so verification can be accepted before primitive inspection."))))
+            .DistinctBy(issue => issue.Message, StringComparer.Ordinal)
+            .ToList();
+        List<Issue> blocking = [.. SynchronizationWorkflow.Blocking(regions, primitives), .. assumptionIssues, .. primitiveReviewIssues];
         if (options.Command is "doctor" or "plan")
         {
             ProjectPlan report = new(

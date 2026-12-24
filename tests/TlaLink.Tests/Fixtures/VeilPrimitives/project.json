@@ -43,6 +43,7 @@
   ],
   "obligations": [{
     "id": "gate-inspection",
+    "origin": "agent",
     "claim": "The lock-protected gate implementation follows the selected native kind transitions.",
     "inputs": ["PermitGate.cs", "GateClient.cs", "GateModel.lean", "scope.json", "primitive.json"],
     "assumptions": [

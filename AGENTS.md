@@ -270,6 +270,18 @@ Skills do not install tools, approve correspondence or discharge human gates.
 - Investigate counterexamples before changing code, models or properties;
   rerun affected controls after changes. Do not tune independent requirements
   or approved configuration pins to fit observed outcomes.
+- Make routine source/model correspondence an agent-origin review. Agents own
+  the detailed phase, interleaving, failure, cleanup, control, trace and
+  reduction-boundary inspection and may record a reasoned agent decision with
+  concrete evidence. Use a human-origin obligation only for an explicit
+  product-intent, trust-boundary, fairness, residual-risk or disputed-review
+  decision that source, contracts and evidence cannot resolve. First inspect
+  the implementation, callers, contracts, relevant history, controls and tests;
+  do not escalate a question the agent can answer. Group review reporting by
+  actionable production claim rather than mirroring every internal obligation.
+  Create a human-facing decision card only for a concrete unresolved choice;
+  do not create no-action cards, a blanket human gate or a request for a person
+  to repeat transition-by-transition review.
 - Keep agent self-review distinct from required human review. Never assert
   a user's approval or record yourself as the human reviewer. Instructions
   and self-checks are not an automatic guarantee of model adequacy or C#

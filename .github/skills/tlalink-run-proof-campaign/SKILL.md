@@ -52,9 +52,81 @@ For each important claim:
    `termination false` when every stuck state is a deadlock.
 5. Add only justified support invariants. A missing action/property preservation
    obligation means the property is not inductive as authored.
-6. Keep human correspondence reviews pending.
+6. Declare source/model correspondence as an agent-origin review by default.
+   The reviewing agent must revisit the C# independently, record concrete
+   evidence and state assumptions, omissions and confidence in its rationale.
 
 Never weaken a property, hide an action or invent causality to make a stage pass.
+
+### Escalate review ownership deliberately
+
+This is an agent-centric workflow. Agents own detailed correspondence review,
+including source phases, competing accesses, awaits, callbacks, exceptions,
+cleanup, controls, traces and reduction boundaries. Record an accepted
+agent-origin review only when its evidence supports the scoped claim.
+
+Use a human-origin obligation only when a person must decide something that
+cannot be established from the available source, contracts and evidence:
+
+- the intended product claim or acceptable residual risk;
+- a new or disputed trust-boundary, environment or fairness assumption;
+- materially conflicting agent reviews;
+- ambiguous source behavior or an intentional omission relevant to the claim;
+- acceptance of a reduction without the theorem required for its stated claim.
+
+Before escalating, exhaust agent-accessible evidence: inspect the implementation
+and its callers, follow competing state access and cleanup, read declared
+interface contracts, inspect relevant history when intent is unclear, and run
+the smallest useful control, test or trace. Uncertainty, time pressure, a large
+diff or lack of a general refinement proof is not a human decision. If evidence
+can answer the question, answer it and record the finding.
+
+Do not create a blanket human gate for ordinary source/model correspondence,
+ask a person to reperform the transition-by-transition review, or leave a
+human obligation pending merely because formal evidence does not prove general
+C# refinement. Escalate the specific unresolved decision and keep mechanically
+or agent-verifiable correspondence under agent ownership.
+
+### Create a claim card only for a human decision
+
+Do not create cards for agent-resolved claims, accepted reviews, evidence
+inventory, residual-risk disclosure or “no action” status. Put those facts in
+the ordinary campaign report. If no question requires human authority, report
+`Human actions: none` once and produce no claim cards.
+
+Create a card only after the agent has exhausted implementation, caller,
+contract, history, test, control and trace evidence and one concrete decision
+still requires product authority or risk acceptance. The agent prefills every
+fact and recommendation; the person should need only choose an option and may
+add a short rationale.
+
+```markdown
+## Decision: <one concrete question>
+
+**Why a human must decide:** <authority or product choice evidence cannot supply>
+**Affected production claim:** <observable behavior and scope>
+**Agent finding:** <conclusion from implementation and evidence inspection>
+**Evidence:** <links to stable current receipts>
+**Assumptions and residual risk:** <only facts relevant to this decision>
+
+**Options**
+- [ ] <option one> - <consequence>
+- [ ] <option two> - <consequence>
+- [ ] defer - <consequence of deferral>
+
+**Agent recommendation:** <option and concise reason>
+**Human rationale:** <optional>
+```
+
+Group lower-level obligations into one card when they require the same human
+decision. Split cards only when decisions can be made independently or require
+different authorities. Never mirror stages, models, theorem receipts or review
+obligations as separate cards.
+
+Treat cards as presentation, not fingerprinted review evidence. Record reviews
+against stable implementation-inspection, native-result, control, trace or
+acceptance receipts. Otherwise a wording-only card edit unnecessarily makes
+reviews stale.
 
 ### Reduce state only through a justified abstraction
 
@@ -74,8 +146,10 @@ state counts and theorem/review boundaries separately.
 ## 4. Use one project workflow
 
 Declare explicit compiler context, scenarios, stage dependencies, requirements,
-config hashes, check obligations and review obligations. Keep generated runs in
-new ignored output directories.
+config hashes, check obligations and review obligations. Give routine
+correspondence obligations `origin: "agent"`; give only the explicit escalation
+decisions above `origin: "human"`. Keep generated runs in new ignored output
+directories.
 
 ```powershell
 .\TlaLink.ps1 doctor --project <project> --scenario <scenario>
@@ -121,5 +195,7 @@ If a concise diagnostic still requires unrelated log reconstruction, improve
 TlaLink with a focused public regression instead of adding a consumer workaround.
 
 Report the risk/boundary, native outcome and bounds, control result, C# replay
-result, archive currentness, acceptance/reviews, assumptions and remaining
-uncaptured behavior. Do not collapse them into a generic “verified” claim.
+result, archive currentness, acceptance/reviews, assumptions, agent confidence,
+human escalations and remaining uncaptured behavior. Do not collapse them into
+a generic “verified” claim. Create the decision card above only for a genuine
+human escalation; otherwise report `Human actions: none`.
