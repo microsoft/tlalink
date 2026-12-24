@@ -52,6 +52,7 @@ public static class TestCli
 
     public static (int Code, string Json) Run(string[] args)
     {
+        args = Normalize(args);
         TextWriter previous = Console.Out;
         using StringWriter writer = new(System.Globalization.CultureInfo.InvariantCulture);
         try
@@ -61,6 +62,40 @@ public static class TestCli
             return (code, writer.ToString());
         }
         finally { Console.SetOut(previous); }
+    }
+
+    private static string[] Normalize(string[] args)
+    {
+        if (args.Length == 0 || args[0] is "project" or "campaign" or "evidence" or "source" or "links" or
+            "tla" or "veil" or "dafny" or "apalache" or "p" or "regression" or "integrated" or
+            "synchronization" or "toolchain")
+            return args;
+        string[] prefix = args[0] switch {
+            "doctor" => ["project", "check"], "run" => ["project", "run"],
+            "accept" => ["project", "accept"], "record-review" => ["project", "review"],
+            "expand" => ["project", "expand"], "project-schema" => ["project", "schema"],
+            "check-stage" => ["project", "check-stage"],
+            "report" when args.Contains("--project", StringComparer.Ordinal) => ["project", "report"],
+            "report" => ["evidence", "report"], "gc" => ["evidence", "gc"],
+            "inspect-source" => ["source", "inspect"], "prepare-sources" => ["source", "prepare"],
+            "check-prepared-sources" => ["source", "check-prepared"],
+            "symbols" => ["source", "symbols"],
+            "inspect" => ["tla", "inspect"], "check" => ["tla", "check"], "review" => ["tla", "review"],
+            "inputs" => ["tla", "inputs"], "instrument" => ["tla", "instrument"],
+            "execute" => ["tla", "execute"], "validate-trace" => ["tla", "validate-trace"],
+            "check-veil" => ["veil", "check"], "read-veil" => ["veil", "read"],
+            "instrument-veil" => ["veil", "instrument"], "validate-veil-trace" => ["veil", "validate-trace"],
+            "read-veil-trace" => ["veil", "read-trace"],
+            "check-dafny" => ["dafny", "check"], "read-dafny" => ["dafny", "read"],
+            "check-apalache" => ["apalache", "check"], "read-apalache" => ["apalache", "read"],
+            "inspect-p" => ["p", "inspect"], "check-p" => ["p", "check"], "read-p" => ["p", "read"],
+            "check-regression" => ["regression", "check"], "read-regression" => ["regression", "read"],
+            "inspect-integrated" => ["integrated", "inspect"], "verify-integrated" => ["integrated", "verify"],
+            "test-integrated" => ["integrated", "test"], "read-integrated" => ["integrated", "read"],
+            "check-synchronization" => ["synchronization", "check"],
+            _ => []
+        };
+        return prefix.Length == 0 ? args : [.. prefix, .. args[1..]];
     }
 
     public static void Restore(string project, string output, string config)

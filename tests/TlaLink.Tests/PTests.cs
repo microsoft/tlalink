@@ -89,11 +89,11 @@ public static class PTests
         PAnalysis original = ProjectInputs.Read<PAnalysis>(configPath);
         void Save<T>(string path, T value) => File.WriteAllText(path, JsonSerializer.Serialize(value, Files.Json));
         string? healthy = null;
-        string Run(PAnalysis config, int expected, string command = "check-p")
+        string Run(PAnalysis config, int expected, string command = "check")
         {
             Save(configPath, config);
             string output = Path.Combine(work, "p-" + Guid.NewGuid().ToString("N"));
-            var response = TestCli.Run([command, "--config", configPath, "--p", compiler, "--output", output, "--timeout", "60"]);
+            var response = TestCli.Run(["p", command, "--config", configPath, "--p", compiler, "--output", output, "--timeout", "60"]);
             if (response.Code != expected) throw new InvalidOperationException(response.Json);
             return output;
         }
@@ -189,7 +189,7 @@ public static class PTests
         });
         test("P native source inspection does not imply exploration", () =>
         {
-            string output = Run(original, 0, "inspect-p");
+            string output = Run(original, 0, "inspect");
             PPacket packet = ProjectInputs.Read<PPacket>(Path.Combine(output, "result.json"));
             CoreTests.Equal("ready", packet.Status);
             CoreTests.Equal("structural-links", packet.Claim);

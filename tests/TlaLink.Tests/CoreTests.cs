@@ -127,6 +127,18 @@ public static class CoreTests
             Equal("incomplete", document.RootElement.GetProperty("status").GetString());
             True(document.RootElement.GetProperty("diagnostics").GetArrayLength() > 0);
         });
+        test("legacy top-level workflow verbs are rejected by the public CLI", () =>
+        {
+            TextWriter previous = Console.Out;
+            using StringWriter output = new();
+            try
+            {
+                Console.SetOut(output);
+                Equal(2, TlaLink.Program.Main(["doctor", "--project", "legacy.json"]));
+            }
+            finally { Console.SetOut(previous); }
+            True(output.ToString().Contains("task namespace", StringComparison.Ordinal));
+        });
         test("acceptance summary preserves current review status separately from recorded disposition", () =>
         {
             AcceptanceResult packet = AcceptanceSummaryTests.Packet(reviews: [

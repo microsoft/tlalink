@@ -479,7 +479,7 @@ public static partial class ProjectWorkflow
             Jar();
         }
         arguments.AddRange(["--timeout", stage.TimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
-        if (arguments[0] is "veil" or "integrated" or "p")
+        if (arguments[0] is "veil" or "integrated")
             arguments.AddRange(["--annotation-version", project.AnnotationVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         IAnalysisResult result = AnalysisDocuments.Read(InvokeCli(arguments, output, stage.TimeoutSeconds * 8));
         MergePins(result, pins);

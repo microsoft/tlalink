@@ -317,12 +317,12 @@ public static class ApalacheTests
             ApalacheAnalysis scope = Analysis(pilot) with { ConstInit = null };
             File.WriteAllText(dependency, "---- MODULE PreflightDependency ----\nASSUME TRUE\n====\n");
             Configure(scope);
-            foreach (string command in new[] { "doctor", "run" })
+            foreach (string command in new[] { "check", "run" })
             {
                 string output = Path.Combine(directory, "blocked-" + command);
                 var result = TestCli.Run(command == "run"
-                    ? [command, "--project", projectPath, "--output", output]
-                    : [command, "--project", projectPath]);
+                    ? ["project", command, "--project", projectPath, "--output", output]
+                    : ["project", command, "--project", projectPath]);
                 CoreTests.Equal(2, result.Code);
                 CoreTests.True(result.Json.Contains("PreflightDependency", StringComparison.Ordinal));
                 CoreTests.True(!Directory.Exists(output));
