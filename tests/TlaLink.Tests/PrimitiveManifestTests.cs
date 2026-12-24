@@ -484,7 +484,7 @@ public static class PrimitiveManifestTests
         public string Run(string scenario, string name)
         {
             string output = System.IO.Path.Combine(Directory, "runs", name);
-            var response = Cli("run", "--scenario", scenario, "--output", output);
+            var response = Cli("project run", "--scenario", scenario, "--output", output);
             if (response.Code != 0) throw new InvalidOperationException(response.Json);
             return output;
         }
@@ -495,7 +495,7 @@ public static class PrimitiveManifestTests
                 "--reviewer", "synthetic-test-agent", "--rationale", "Synthetic inspection control; not human approval.",
                 "--evidence", System.IO.Path.Combine(Directory, "primitives", "permit-gate", "inspection.md")];
             if (receipt != null) arguments.AddRange(["--evidence", receipt]);
-            return Cli("record-review", [.. arguments]);
+            return Cli("project review", [.. arguments]);
         }
 
         public string Status() => ProjectAcceptance.ReviewStatus(Path, ProjectInputs.Load(Path).Project, "permit-gate-inspection");
