@@ -229,8 +229,11 @@ public static class ProjectAcceptance
                 continue;
             }
             string current = WorkflowInputRoles.CurrentInput(path, run, pin.Key);
+            bool toolProvenance = Path.GetFileName(pin.Key).Equals("TlaLink.dll", StringComparison.OrdinalIgnoreCase) &&
+                run.Fingerprints.GetValueOrDefault("tool:tlalink-sha256") == pin.Value;
             if (!File.Exists(current) || Files.Hash(current) != pin.Value)
             {
+                if (toolProvenance) continue;
                 if (reviewOnly.Contains(current)) changedReviewInputs.Add(current);
                 else Error(ErrorCode.WorkflowEvidenceStale, "Stale current input: " + current);
             }

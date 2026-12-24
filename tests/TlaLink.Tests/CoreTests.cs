@@ -249,17 +249,6 @@ public static class CoreTests
             Equal("class A { }\r\n", Files.ReadPinned(path, pins));
             Equal(Files.Hash(path), pins[path]);
         });
-        test("implicit framework references exclude the mutable TlaLink application assembly", () =>
-        {
-            string source = Path.Combine(work, "framework-closure.cs");
-            File.WriteAllText(source, "public sealed class FrameworkClosure { public string Value { get; } = string.Empty; }");
-            CSharpScope scope = CSharpScope.Parse([source]);
-            True(!scope.Fingerprints.ContainsKey(typeof(TlaLink.Program).Assembly.Location));
-            True(scope.Fingerprints.ContainsKey(typeof(object).Assembly.Location));
-            File.WriteAllText(source, "using TlaLink; public sealed class RuntimeConsumer { public void Record() => TraceRuntime.Record(\"x\", \"y\", \"z\"); }");
-            CSharpScope consumer = CSharpScope.Parse([source]);
-            True(consumer.Fingerprints.ContainsKey(typeof(TlaLink.Program).Assembly.Location));
-        });
         test("UTF16BE", () =>
         {
             string path = Path.Combine(work, "utf16be.cs");

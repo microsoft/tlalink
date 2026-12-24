@@ -61,14 +61,9 @@ public sealed partial class CSharpScope
         Dictionary<string, string> sourcePins = new(FilePaths.Comparer);
         Dictionary<string, string> texts = paths.ToDictionary(p => p, p => Files.ReadPinned(p, sourcePins), FilePaths.Comparer);
         List<SyntaxTree> trees = paths.Select(p => CSharpSyntaxTree.ParseText(SourceText.From(texts[p]), parse, p)).Cast<SyntaxTree>().ToList();
-        string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
         string[] framework = includeFrameworkReferences ? ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")
-            ?? throw new InputException("Cannot establish .NET framework references.")).Split(Path.PathSeparator)
-            .Where(path => FilePaths.Comparer.Equals(Path.GetDirectoryName(path), runtime)).ToArray() : [];
-        string[] implicitReferences = includeFrameworkReferences ? [typeof(Program).Assembly.Location] : [];
-        string[] explicitReferences = (references ?? []).Select(FilePaths.Full).Distinct(FilePaths.Comparer).ToArray();
-        string[] referencePaths = framework.Concat(implicitReferences).Concat(explicitReferences)
-            .Distinct(FilePaths.Comparer).ToArray();
+            ?? throw new InputException("Cannot establish .NET framework references.")).Split(Path.PathSeparator) : [];
+        string[] referencePaths = framework.Concat(references ?? []).Select(FilePaths.Full).Distinct(FilePaths.Comparer).ToArray();
         CSharpCompilationOptions compilationOptions = new(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true,
             nullableContextOptions: nullable);
         if (publicKey != null)
@@ -79,14 +74,11 @@ public sealed partial class CSharpScope
             referencePaths.Select(p => MetadataReference.CreateFromFile(p)),
             compilationOptions);
         CSharpScope result = new() { Compilation = compilation };
-        string[] usedReferences = compilation.GetUsedAssemblyReferences()
-            .OfType<PortableExecutableReference>().Select(reference => reference.FilePath).OfType<string>()
-            .Concat(explicitReferences).Distinct(FilePaths.Comparer).ToArray();
-        foreach (string reference in usedReferences) Files.Pin(result.Fingerprints, reference, Files.Hash(reference));
+        foreach (string reference in referencePaths) Files.Pin(result.Fingerprints, reference, Files.Hash(reference));
         result.Fingerprints["compiler:defines"] = string.Join(",", symbols.Order());
         if (assemblyName != null) result.Fingerprints["compiler:assembly_name"] = assemblyName;
         if (publicKey != null) result.Fingerprints["compiler:public_key"] = publicKey.ToLowerInvariant();
-        result.Fingerprints["tool:csharp-references"] = System.Text.Json.JsonSerializer.Serialize(usedReferences, Files.Json);
+        result.Fingerprints["tool:csharp-references"] = System.Text.Json.JsonSerializer.Serialize(referencePaths, Files.Json);
         result.Fingerprints["tool:csharp-context"] = System.Text.Json.JsonSerializer.Serialize(
             new CSharpCompilerContext(languageVersion, nullable.ToString(), includeFrameworkReferences), Files.Json);
         foreach (SyntaxTree tree in trees)
