@@ -325,8 +325,7 @@ be content, not part of compiling the test runner.
 ```powershell
 dotnet build .\TlaLink.sln
 dotnet run --project .\tests\TlaLink.Tests\TlaLink.Tests.csproj -- . --core
-.\TlaLink.ps1 doctor --project .\examples\Workflow\tlalink.project.json --scenario lanes
-.\TlaLink.ps1 plan --project .\examples\Workflow\tlalink.project.json --scenario lanes
+.\TlaLink.ps1 project check --project .\examples\Workflow\tlalink.project.json --scenario lanes
 .\TlaLink.ps1 review --annotation-version 4 --source .\examples\Demo.cs --scope .\examples\demo-scope.json --target demo --model .\examples\Demo.tla --jar .\.tools\tla\v1.8.0\tla2tools.jar --step demo::Admit
 ```
 
