@@ -28,7 +28,8 @@ public static class ProjectEditorSchema
             ("executionProfiles", "project-execution-profiles", typeof(ProjectExecutionProfiles)),
             ("correspondenceScope", "correspondence-scope", typeof(CorrespondenceConfiguration)),
             ("primitive", "primitive", typeof(PrimitiveManifest)),
-            ("environment", "environment", typeof(EnvironmentManifest))
+            ("environment", "environment", typeof(EnvironmentManifest)),
+            ("leanCil", "leancil-verify", typeof(LeanCilAnalysis))
         ];
         foreach (var document in documents)
         {
@@ -78,7 +79,7 @@ public static class ProjectEditorSchema
                 if (properties.ContainsKey("language") && properties.ContainsKey("inputs") &&
                     properties.ContainsKey("required_bindings"))
                 {
-                    properties["language"]!["enum"] = new JsonArray("tla", "dafny", "p", "veil");
+                    properties["language"]!["enum"] = new JsonArray("tla", "dafny", "p", "veil", "lean");
                     properties["inputs"]!["minItems"] = 1;
                     properties["inputs"]!["maxItems"] = 1000;
                     properties["inputs"]!["uniqueItems"] = true;

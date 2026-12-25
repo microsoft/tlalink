@@ -13,14 +13,15 @@
     <PackageId>TlaLink</PackageId>
     <Version>0.1.0-alpha.1</Version>
     <Authors>Microsoft</Authors>
-    <Description>Local C# source/model correspondence, explicit Rust execution traces, and formal-analysis evidence using Roslyn, TLA+, Veil, Dafny and P.</Description>
-    <PackageTags>formal-methods;roslyn;tla;veil;dafny</PackageTags>
+    <Description>Local C# source/model correspondence, compiled-method LeanCIL proofs, explicit Rust execution traces, and formal-analysis evidence using Roslyn, TLA+, Veil, Dafny and P.</Description>
+    <PackageTags>formal-methods;roslyn;tla;veil;dafny;leancil</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/microsoft/tlalink</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="LeanCil\LeanCilBridge.lean" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="%(Filename)%(Extension)" />
     <None Update="Veil\VeilBridge.lean;Veil\VeilTraceBridge.lean;Veil\veil.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="%(Filename)%(Extension)" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <None Include="..\..\LICENSE" Pack="true" PackagePath="\" />

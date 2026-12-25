@@ -73,6 +73,9 @@ internal sealed record NativeLinkIndex(List<NativeDeclarationSpan> Spans,
                     new(d.Name, d.Module, d.Kind, new(d.Path, d.Line, d.EndLine, d.Column), ""), d.Start, d.End)));
                 foreach (var pin in evidence.Fingerprints) Files.Pin(pins, pin.Key, pin.Value);
             }
+            else if (group.Key == "lean")
+                throw new InputException(ErrorCode.WorkflowPrerequisiteMissing,
+                    "Plain Lean theorem endpoints are checked by leancil check, not the model navigation frontends.");
             else
             {
                 string home = PProcess.PinCompiler(FilePaths.Full(options.Required("p")), pins);

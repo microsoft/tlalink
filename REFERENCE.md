@@ -9,6 +9,7 @@ root-relative because this document lives beside the README.
 ## Contents
 
 - [Overview](#overview)
+- [LeanCIL compiled-method proofs](#leancil-compiled-method-proofs)
 - [Human-readable evidence reports](#human-readable-evidence-reports)
 - [Requirements and build](#requirements-and-build)
 - [.NET tool package](#net-tool-package)
@@ -67,6 +68,130 @@ All maintained public JSON documents use **schema 4** and a document
 C# executions, atomicity, general refinement or liveness. Dafny verification
 proves the supplied Dafny program, not the linked C#.** See [DESIGN.md](DESIGN.md) for the
 precise evidence boundary and [AGENTS.md](AGENTS.md) for the agent workflow.
+
+## LeanCIL compiled-method proofs
+
+LeanCIL proves named sequential contracts over compiled Release CIL and its
+reachable managed callees. It does not prove caller concurrency or Monitor
+ownership. TlaLink itself remains net10.0; the pinned optional LeanCIL backend
+requires net11.0 Release inputs, a .NET 11 SDK in the pinned feature band and
+Lean 4.35.0. Provision them explicitly; analysis never installs tools.
+
+```powershell
+.\scripts\Initialize-LeanCil.ps1 -LeanDirectory <installed-lean> -DotNet <dotnet-host> -Plan
+.\scripts\Initialize-LeanCil.ps1 -LeanDirectory <installed-lean> -DotNet <dotnet-host>
+.\TlaLink.ps1 leancil check --config .\leancil.json --output .\runs\leaf --timeout 1200
+.\TlaLink.ps1 leancil read --result .\runs\leaf\result.json --current true
+```
+
+Setup builds the exact source revision in `native-toolchain.json` into a new
+distribution and prints its four tool pins for the config's `tools` object.
+Its default Linux directory is under Linux home; when TlaLink itself runs on
+Linux, explicit relative directories are also valid. The Windows setup defaults
+to the ignored `.tools` cache. A pre-existing setup destination is not overwritten.
+No LeanCIL binaries are included in the .NET tool package.
+
+The strict config has the following shape; replace illustrative hashes with
+independently selected bytes:
+
+```json
+{
+  "schema_version": 4,
+  "kind": "leancil-verify",
+  "name": "rundown-completion",
+  "assembly": "bin/Release/net11.0/Leaf.dll",
+  "configuration": "Release",
+  "target_framework": "net11.0",
+  "tools": {
+    "dotnet": { "path": "<host>", "sha256": "<64 hex>" },
+    "leancil": { "path": "<distribution>/Nethermind.LeanCIL.dll", "sha256": "<64 hex>" },
+    "lean": { "path": "<lean>/bin/lean", "sha256": "<64 hex>" },
+    "lake": { "path": "<lean>/bin/lake", "sha256": "<64 hex>" }
+  },
+  "sources": ["Leaf.cs"],
+  "references": [],
+  "contract_imports": [],
+  "correspondence_scope": "leaf-scope.json",
+  "methods": [{
+    "binding": "rundown::complete",
+    "cil_signature": "LeanCilExample.RundownLeaf::Complete(uint)",
+    "type_arguments": [],
+    "proof": "Complete.lean",
+    "theorem": "RundownProof.correctness",
+    "imports": []
+  }]
+}
+```
+
+The correspondence scope selects a `language = "lean"` target with explicit
+proof inputs. Each proof owns its method binding in an immediately preceding
+`/- @link ... -/` comment. Plain Lean endpoints are checked by this backend,
+not the general model-navigation frontends. The source selector must identify
+a whole method. Custom-modifier/function-pointer source signatures are currently
+rejected explicitly. Generic instantiations use explicit native type arguments
+and must match the source method's compiled definition token.
+
+Each selected theorem must conclude `CIL.Safety.Ensures` or
+`CIL.Safety.MethodContract.Holds` for the extracted program and entry zero.
+Imported entries may use `HoldsGiven` with exactly `Extracted.ImportsHold`
+and a linked-program contract for entry zero; the native certificate must record
+actual imported slots.
+Other theorem shapes are rejected, even if they mention an extracted symbol.
+The allowlist is exactly `propext`, `Classical.choice`, `Quot.sound`; `sorryAx`
+and custom axioms are rejected. Preconditions and the theorem's adequacy remain
+review obligations.
+
+Declared Lean `imports` are explicit proof-relative modules. The adapter copies
+them into a fresh local Lake package. Such configs additionally select
+`framework_source`, the detached source checkout produced by setup. The adapter
+copies that exact Git revision locally into the package without fetching remote
+dependencies, and verifies its CIL sources against the selected distribution.
+External `contract_imports` additionally require `assembly`, `implementation`,
+`implementation_sha256` and `interface_sha256`. Their sidecar `sha256` does not
+replace either independent native import pin. Imported contracts remain conditional
+premises, not authenticated provider proofs.
+
+Project stages select one config:
+
+```json
+{
+  "id": "compiled-completion",
+  "kind": "leancil-verify",
+  "depends_on": [],
+  "timeout_seconds": 1200,
+  "config": "leancil.json"
+}
+```
+
+Acceptance requires the independently approved config hash and claim
+`leancil-compiled-contract` for a pass, or `not-established` and diagnostic
+`WF012` for a completed proof rejection. Unsupported CIL, missing tools, native
+resource limits, deadlines and unrecognized output are incomplete, not rejection
+controls. The timeout covers the entire selected stage, including native library
+preparation.
+
+`leancil-result` receipts retain input/artifact closures, method bindings,
+native blocker sites and call chains, extraction identities, proof audits and
+native certificates. `read` and project acceptance reconstruct archive consistency
+without rerunning Lean or LeanCIL; optional currentness reports changed input bytes.
+Campaign reports identify the compiled sequential boundary separately from model
+checking and caller concurrency.
+
+Run the focused native lane with explicitly selected tools:
+
+```powershell
+$env:TLALINK_DOTNET11 = "<dotnet-host>"
+$env:TLALINK_LEANCIL = "<distribution>\Nethermind.LeanCIL.dll"
+$env:TLALINK_LEAN = "<lean>\bin\lean.exe"
+$env:TLALINK_LAKE = "<lean>\bin\lake.exe"
+dotnet run --project .\tests\TlaLink.Tests\TlaLink.Tests.csproj -- . --leancil
+```
+
+This lane is separate from core/default tests and fails on unavailable
+prerequisites. It checks a compiled decrement against a natural-number transition,
+the reachable helper closure, proof and unrelated-theorem rejection, actual
+callee-body binary drift, import pin rejection, missing tools and the unchanged
+locking rundown's explicit Monitor blockers.
 
 ## Human-readable evidence reports
 

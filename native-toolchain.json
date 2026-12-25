@@ -1,6 +1,27 @@
 {
   "schema_version": 4,
   "kind": "native-toolchain",
+  "leancil": {
+    "repository": "https://github.com/NethermindEth/LeanCIL.git",
+    "commit": "c0e6d185186cccf398ba25e630d18fcc25e82624",
+    "target_framework": "net11.0",
+    "dotnet_sdk": "11.0.100",
+    "lean_version": "4.35.0",
+    "lean_platforms": {
+      "win-x64": {
+        "version": "4.35.0",
+        "directory": "lean-4.35.0-windows",
+        "archive_url": "https://github.com/leanprover/lean4/releases/download/v4.35.0/lean-4.35.0-windows.zip",
+        "archive_sha256": "5fc033e93e1a7bc59c5ebf311103d2c9cd18d4b3eddda4ffa3414e8adb0ef79e"
+      },
+      "linux-x64": {
+        "version": "4.35.0",
+        "directory": "lean-4.35.0-linux",
+        "archive_url": "https://github.com/leanprover/lean4/releases/download/v4.35.0/lean-4.35.0-linux.tar.zst",
+        "archive_sha256": "7289597a44543246c9227b8cae501767e095ce17f6d448b95fc4a8dc97268f6d"
+      }
+    }
+  },
   "rust": {
     "version": "1.101.0",
     "minimum_version": "1.98.0",

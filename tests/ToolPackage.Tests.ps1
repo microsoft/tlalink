@@ -62,7 +62,7 @@ try {
             }
             foreach ($path in @('LICENSE', 'README.md', 'licenses/dotnet-sdk-LICENSE.txt',
                 'licenses/dotnet-sdk-ThirdPartyNotices.txt', 'tools/net10.0/any/TlaLink.deps.json',
-                'tools/net10.0/any/TlaLink.runtimeconfig.json')) {
+                'tools/net10.0/any/TlaLink.runtimeconfig.json', 'tools/net10.0/any/LeanCilBridge.lean')) {
                 if (!$archive.GetEntry($path)) { throw "Missing package asset: $path" }
             }
             $modules = @(Get-ChildItem -LiteralPath (Join-Path $root 'src\tlalink\Tla\Primitives') -Filter 'TlaLink*.tla')

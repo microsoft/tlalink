@@ -1,0 +1,99 @@
+name: Explicit LeanCIL native controls
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-controls:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x64
+          - os: windows-2025
+            platform: win-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      NATIVE_PLATFORM: ${{ matrix.platform }}
+    steps:
+      - name: Check out selected source revision
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Read native SDK pin
+        id: toolchain
+        run: |
+          $pin = (Get-Content -LiteralPath .\native-toolchain.json -Raw | ConvertFrom-Json).leancil
+          "sdk=$($pin.dotnet_sdk)" >> $env:GITHUB_OUTPUT
+
+      - name: Provision explicit compiler prerequisites
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+          dotnet-version: ${{ steps.toolchain.outputs.sdk }}
+
+      - name: Provision SHA256-pinned Lean distribution
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pin = (Get-Content -LiteralPath .\native-toolchain.json -Raw | ConvertFrom-Json).leancil
+          $archivePin = $pin.lean_platforms.($env:NATIVE_PLATFORM)
+          $tools = if ($IsLinux) {
+            [IO.Path]::Combine($HOME, '.local', 'share', 'tlalink', 'tools', 'lean', $pin.lean_version)
+          } else {
+            Join-Path $env:RUNNER_TEMP "tlalink-lean-$($pin.lean_version)"
+          }
+          New-Item -ItemType Directory -Path $tools | Out-Null
+          $archive = Join-Path $tools ([Uri]$archivePin.archive_url).Segments[-1]
+          Invoke-WebRequest -Uri $archivePin.archive_url -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $archivePin.archive_sha256) {
+            throw 'Lean archive SHA256 mismatch.'
+          }
+          if ($IsWindows) {
+            Expand-Archive -LiteralPath $archive -DestinationPath $tools
+          } else {
+            tar --zstd -xf $archive -C $tools
+            if ($LASTEXITCODE -ne 0) { throw 'Lean archive extraction failed.' }
+          }
+          "LEAN_DISTRIBUTION=$(Join-Path $tools $archivePin.directory)" >> $env:GITHUB_ENV
+
+      - name: Build pinned LeanCIL explicitly
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dotnet = (Get-Command dotnet -CommandType Application).Source
+          $setup = & .\scripts\Initialize-LeanCil.ps1 -LeanDirectory $env:LEAN_DISTRIBUTION -DotNet $dotnet
+          $tools = ($setup -join "`n") | ConvertFrom-Json
+          "TLALINK_DOTNET11=$($tools.dotnet.path)" >> $env:GITHUB_ENV
+          "TLALINK_LEANCIL=$($tools.leancil.path)" >> $env:GITHUB_ENV
+          "TLALINK_LEAN=$($tools.lean.path)" >> $env:GITHUB_ENV
+          "TLALINK_LAKE=$($tools.lake.path)" >> $env:GITHUB_ENV
+
+      - name: Build TlaLink and run native proof controls
+        run: |
+          dotnet build .\TlaLink.sln -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $reports = Join-Path $env:RUNNER_TEMP 'tlalink-leancil'
+          New-Item -ItemType Directory -Path $reports | Out-Null
+          $tests = Join-Path $PWD 'tests\TlaLink.Tests\bin\Release\net10.0\TlaLink.Tests.dll'
+          dotnet $tests . (Join-Path $reports 'results.json') --leancil 2>&1 |
+            Tee-Object -FilePath (Join-Path $reports 'native.log')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload native reports
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: leancil-${{ matrix.platform }}
+          path: ${{ runner.temp }}/tlalink-leancil
+          if-no-files-found: warn
+          retention-days: 7

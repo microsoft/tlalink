@@ -7,6 +7,7 @@ public static class ExecutionSemantics
         "veil-inductive" or "veil-model-check" or "veil-temporal-check" or
             "veil-temporal-proof" or "veil-trace" => "veil-1",
         "lean-verify" => "lean-1",
+        "leancil-verify" => "leancil-1",
         "csharp-regression" => "regression-1",
         "rust-trace" => "rust-trace-2",
         "rust-source" => "rust-source-2",

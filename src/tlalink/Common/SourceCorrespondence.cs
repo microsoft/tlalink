@@ -42,11 +42,11 @@ public static class CorrespondenceInputs
         List<FormalTarget> targets = [];
         foreach (FormalTarget target in config.Targets)
         {
-            if (target.Language is not ("tla" or "dafny" or "p" or "veil") || target.Inputs.Count is 0 or > 1000 ||
+            if (target.Language is not ("tla" or "dafny" or "p" or "veil" or "lean") || target.Inputs.Count is 0 or > 1000 ||
                 target.Inputs.Any(string.IsNullOrWhiteSpace) || target.Language == "tla" && target.Inputs.Count != 1)
                 throw new InputException(ErrorCode.InvalidAnnotation,
                     "Formal targets need explicit native inputs; TLA+ needs one root, Veil lists its root before ordered imports.");
-            string extension = target.Language switch { "tla" => ".tla", "dafny" => ".dfy", "veil" => ".lean", _ => ".p" };
+            string extension = target.Language switch { "tla" => ".tla", "dafny" => ".dfy", "veil" or "lean" => ".lean", _ => ".p" };
             List<string> inputs = target.Inputs.Select(p => FilePaths.Full(p, root)).ToList();
             if (inputs.Any(p => !File.Exists(p) || !Path.GetExtension(p).Equals(extension, StringComparison.OrdinalIgnoreCase)) ||
                 inputs.Distinct(FilePaths.Comparer).Count() != inputs.Count)

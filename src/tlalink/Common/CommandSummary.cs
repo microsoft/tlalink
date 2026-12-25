@@ -67,6 +67,7 @@ public static class CommandSummary
             DafnyResult native => new DafnySummary(native.Status, native.Claim, native.Directory, native.ProofStatus,
                 native.AuditStatus, native.Stages, native.Diagnostics, native.Boundary)
                 { ProofDiagnostics = native.ProofDiagnostics, ProofTimings = native.ProofTimings },
+            LeanCilResult native => new LeanCilSummary(native.Status, native.Claim, native.Methods, native.Diagnostics, native.Boundary),
             CSharpRegressionResult regression => new RegressionSummary(regression.Status, regression.Claim,
                 regression.Directory, regression.Diagnostics, regression.Boundary),
             RustTraceResult rust => new RustTraceSummary(rust.Status, rust.Claim, rust.Directory,

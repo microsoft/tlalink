@@ -396,8 +396,12 @@ not unrelated runtime or backend suites.
   documentation examples must be independently authored synthetic material,
   not derived from private consumer work. Use the allowlisted source export script.
 - WSL-native Lean and Veil use `~/.local/share/tlalink/tools/veil` in the
-  Linux filesystem, not a mounted checkout. Use one root Veil module per target
-  with explicit imported inputs and model-owned `/- @link ... -/` comments. Select finite
+  Linux filesystem, not a mounted checkout.
+  Linux-native tools and workspaces run under the Linux home directory when
+  invoked from Windows. When the whole TlaLink workflow runs on Linux, ordinary
+  relative workspace paths are appropriate; avoid Windows/Linux path translation.
+  Use one root Veil module per target with explicit imported inputs and
+  model-owned `/- @link ... -/` comments. Select finite
   deadlock checks, temporal searches, induction and temporal proofs separately.
   Check reachability, termination, fairness, stuttering and correspondence
   independently. Inspect native counterexamples in `search.json`.
