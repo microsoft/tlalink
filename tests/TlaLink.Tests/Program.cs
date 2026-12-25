@@ -19,13 +19,13 @@ public static class Program
         }
         string root = FilePaths.Full(args.FirstOrDefault() ?? Path.Combine(AppContext.BaseDirectory, @"..\..\..\..\.."));
         string[] testArguments = args.Skip(1).ToArray();
-        string[] selections = ["--core", "--trace", "--apalache", "--p", "--diagnostics", "--integrated", "--workflow", "--evidence", "--primitives", "--symbols", "--links", "--frontend", "--veil", "--veil-kinds", "--veil-trace", "--veil-scale"];
+        string[] selections = ["--core", "--trace", "--rust", "--apalache", "--p", "--diagnostics", "--integrated", "--workflow", "--evidence", "--primitives", "--symbols", "--links", "--frontend", "--veil", "--veil-kinds", "--veil-trace", "--veil-scale"];
         if (testArguments.Length > 2 ||
             testArguments.Count(a => a.StartsWith("--", StringComparison.Ordinal)) > 1 ||
             testArguments.Count(a => !a.StartsWith("--", StringComparison.Ordinal)) > 1 ||
             testArguments.Any(a => a.StartsWith("--", StringComparison.Ordinal) && !selections.Contains(a)))
         {
-            Console.Error.WriteLine("Usage: TlaLink.Tests [root [report.json] [--core|--trace|--apalache|--p|--diagnostics|--integrated|--workflow|--evidence|--primitives|--symbols|--links|--frontend|--veil|--veil-kinds|--veil-trace|--veil-scale]]");
+            Console.Error.WriteLine("Usage: TlaLink.Tests [root [report.json] [--core|--trace|--rust|--apalache|--p|--diagnostics|--integrated|--workflow|--evidence|--primitives|--symbols|--links|--frontend|--veil|--veil-kinds|--veil-trace|--veil-scale]]");
             return 2;
         }
         string? selection = testArguments.SingleOrDefault(a => a.StartsWith("--", StringComparison.Ordinal));
@@ -62,6 +62,13 @@ public static class Program
             using ToolHashSession session = new(TestTools.ImmutableAssets(root, selection), Path.Combine(work, "tool-hashes.json"));
             hashes = session;
             ToolHashTests.Register(Test, work);
+            if (selection == "--rust")
+            {
+                RustTraceTests.RegisterCore(Test);
+                RustTraceTests.RegisterNative(Test, root, work);
+                RustSourceTests.Register(Test, root, work);
+                return Finish();
+            }
             if (selection == "--veil-trace")
             {
                 VeilTraceTests.RegisterCore(Test);
@@ -98,6 +105,7 @@ public static class Program
             }
             if (selection is null or "--core")
             {
+                RustTraceTests.RegisterCore(Test);
                 Suite("veil-trace-contracts", directory => {
                     VeilTraceTests.RegisterCore(Test);
                     VeilTraceMatcherTests.Register(Test);

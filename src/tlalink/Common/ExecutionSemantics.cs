@@ -8,6 +8,8 @@ public static class ExecutionSemantics
             "veil-temporal-proof" or "veil-trace" => "veil-1",
         "lean-verify" => "lean-1",
         "csharp-regression" => "regression-1",
+        "rust-trace" => "rust-trace-1",
+        "rust-source" => "rust-source-1",
         "dafny-verify" or "inspect" or "verify" or "oracle" => "dafny-1",
         "apalache-typecheck" or "apalache-check" or "apalache-inductive" => "apalache-1",
         "p-inspect" or "p-pchecker" or "p-pex" or "p-psym" or "p-pverifier" or "p-pobserve" => "p-1",

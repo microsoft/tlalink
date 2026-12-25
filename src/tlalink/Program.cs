@@ -31,6 +31,8 @@ public static class Program
             if (options.Command is "instrument-veil" or "validate-veil-trace" or "read-veil-trace")
                 return VeilTraceBackend.Run(options);
             if (options.Command is "check-regression" or "read-regression") return CSharpRegression.Run(options);
+            if (options.Command is "check-rust" or "read-rust") return RustTrace.Run(options);
+            if (options.Command is "inspect-rust-source" or "read-rust-source" or "rust-symbols") return RustSource.Run(options);
             if (options.Command is "check-apalache" or "read-apalache") return ApalacheBackend.Run(options);
             if (options.Command is "inspect-p" or "check-p" or "read-p") return PBackend.Run(options);
             if (options.Command is "expand" or "doctor" or "run" or "check-stage" or "accept" or "record-review") return ProjectWorkflow.Run(options);

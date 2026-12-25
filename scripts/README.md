@@ -50,6 +50,27 @@ See [the full command contract](../REFERENCE.md#native-tool-restore) for selecti
 paths, prerequisites and incomplete outcomes. Extended P source builds remain
 the separate workflow below.
 
+## Rust toolchain and source bridge
+
+`Initialize-Rust.ps1` explicitly provisions the tested compiler, Cargo, standard
+libraries and Rust sources from SHA256-pinned official archives in
+`native-toolchain.json`. It installs only into the checkout's ignored `.tools`
+cache, never changes the machine toolchain, and checks installed bytes against
+freshly extracted archives before reusing an existing installation.
+`-Offline` requires all verified archives already present.
+
+`Build-RustBridge.ps1 -Toolchain <distribution> -Restore` resolves/fetches the
+helper's locked crate dependencies and builds its release executable separately.
+Without `-Restore` the build is offline. The shared descriptor owns the tested
+Rust release and analyzer crate version; the helper declares a Rust 1.98 minimum.
+Windows needs a Visual Studio x64 developer shell. No analysis command invokes
+either setup step.
+
+See the [Rust source fixture](../tests/TlaLink.Tests/Fixtures/RustSource/README.md)
+for the measured semantic capabilities and gaps, and the
+[Rust lifecycle example](../examples/RustLifecycle/README.md) for finite trace
+execution. The source helper is not currently bundled in the .NET package.
+
 ## Extended P (Windows x64 / PowerShell 7)
 
 `Initialize-ExtendedP.ps1` translates the maintained

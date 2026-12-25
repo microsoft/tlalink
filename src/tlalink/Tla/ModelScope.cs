@@ -11,7 +11,7 @@ public sealed class ModelScope
     public Dictionary<string, string> Fingerprints { get; } = new(FilePaths.Comparer);
 
     public static ModelScope Load(List<string> paths, string jar, int timeout, bool annotations = true,
-        IReadOnlyList<string>? modulePath = null)
+        IReadOnlyList<string>? modulePath = null, ImplementationLanguage implementationLanguage = ImplementationLanguage.CSharp)
     {
         ModelScope result = new();
         foreach (string path in paths.Distinct(FilePaths.Comparer))
@@ -28,7 +28,8 @@ public sealed class ModelScope
             List<(int Start, int End, string Content)> comments = FormalComments(document.Text);
             try
             {
-                result.Declarations.AddRange(FormalCorrespondence.Attach(path, document.Text, Spans(document, path), comments, instances: true));
+                result.Declarations.AddRange(FormalCorrespondence.Attach(path, document.Text, Spans(document, path), comments,
+                    instances: true, implementationLanguage: implementationLanguage));
                 result.Instances.AddRange(FormalCorrespondence.Instances(path, document.Text, document.Instances, comments));
             }
             catch (InputException error) { result.Diagnostics.Add(new(error.Code ?? ErrorCode.InvalidModelBinding, error.Message)); }

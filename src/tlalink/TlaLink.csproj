@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Rust\Bridge\target\**</DefaultItemExcludes>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <InvariantGlobalization>true</InvariantGlobalization>
     <PackAsTool>true</PackAsTool>
@@ -12,7 +13,7 @@
     <PackageId>TlaLink</PackageId>
     <Version>0.1.0-alpha.1</Version>
     <Authors>Microsoft</Authors>
-    <Description>Local C# source/model correspondence and explicit formal-analysis evidence using Roslyn, TLA+, Veil, Dafny and P.</Description>
+    <Description>Local C# source/model correspondence, explicit Rust execution traces, and formal-analysis evidence using Roslyn, TLA+, Veil, Dafny and P.</Description>
     <PackageTags>formal-methods;roslyn;tla;veil;dafny</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>

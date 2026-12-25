@@ -4,11 +4,15 @@ using TlaLink.Runtime;
 
 namespace TlaLink;
 
+public enum ImplementationLanguage { CSharp, Rust }
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ExecutionReceipt(int SchemaVersion, string ManifestSHA256, string TracePath, string TraceSHA256,
     Dictionary<string, string> CompileInputs, Dictionary<string, string> References, string Binary, string BinarySHA256,
     string Sdk, Dictionary<string, string> CompilerContext, List<string> BuildArguments, List<string> RunArguments, string Boundary)
 {
+    public ImplementationLanguage Language { get; init; } = ImplementationLanguage.CSharp;
+    public RustCompilerContext? Rust { get; init; }
     [JsonRequired]
     public string Kind { get; init; } = "execution-receipt";
     [JsonRequired]
@@ -65,6 +69,18 @@ public static class Execution
             !FilePaths.Full(trace).Equals(receipt.TracePath, FilePaths.Comparison) || receipt.TraceSHA256 != Files.Hash(trace))
             throw new InputException(ErrorCode.InvalidExecution, "Receipt does not bind this manifest and trace.");
         InstrumentManifest instrument = Instrumentation.ReadManifest(manifest);
+        if (receipt.Language == ImplementationLanguage.Rust)
+        {
+            RustExecution.CheckMissingConfiguration(receipt.MissingBuildInputs);
+            RustExecution.ValidateReceipt(receipt, instrument, TraceDocuments.Read(trace), p => p);
+            foreach (var pair in receipt.CompileInputs.Concat(receipt.References).Concat(receipt.BuildInputs))
+                Files.Pin(pins, pair.Key, pair.Value);
+            Files.Pin(pins, receipt.Binary, receipt.BinarySHA256);
+            Files.Pin(pins, FilePaths.Full(path), Files.Hash(path));
+            return;
+        }
+        if (receipt.Language != ImplementationLanguage.CSharp || receipt.Rust != null)
+            throw new InputException(ErrorCode.InvalidExecution, "Unsupported execution language or compiler context.");
         CheckContext(instrument, receipt.CompilerContext);
         CheckIdentity(instrument, receipt.Binary);
         foreach (var generated in instrument.GeneratedFiles)

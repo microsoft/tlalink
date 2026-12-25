@@ -1,7 +1,25 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using TlaLink.Runtime;
 
 namespace TlaLink;
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record Observation(string Id, string Operator, string Type, [property: JsonRequired] int Arity = 0);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record EventBinding(string Model, string Step, string Operator, int Arity, string Point,
+    string Classification, List<Observation> Observations, [property: JsonRequired] bool Entity = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? ArgumentTypes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<StateObservation>? States = null)
+{
+    [JsonRequired]
+    public string Binding { get; init; } = "";
+}
+/// <summary>A lock-consistent primitive snapshot after a bound site, not necessarily its exact post-state under interference.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record StateObservation(string Instance, string KindInstance, string Model, List<StateObservationField> Fields);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record StateObservationField(string Name, string Type);
 
 public sealed record TraceValidationInvocation(string Executable, string[] Arguments, string WorkingDirectory);
 

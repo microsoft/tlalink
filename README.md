@@ -62,7 +62,13 @@ the evidence, its scope and what remains unproven."** You do not need to read
 or write TLA+, Lean 4 with Veil, Dafny or P yourself.
 
 TlaLink does not include an agent or hosted AI service, and it does not upload
-your code. It is designed for the **C#/.NET toolchain**.
+your code. Its source-resolution and automatic-instrumentation workflow targets
+the **C#/.NET toolchain**. It also supports explicit, manually captured
+[Rust lifecycle traces](examples/RustLifecycle/README.md) through offline Cargo
+execution and the same finite TLC matcher, plus a separately built
+[Rust source bridge](tests/TlaLink.Tests/Fixtures/RustSource/README.md) for native
+symbols, types, references, calls and Cargo feature context. Rust does not yet
+provide source/model-link, automatic-instrumentation or concurrency-testing parity.
 
 For safety and temporal checks without a TLA+ model, try the
 [Lean 4 + Veil examples](examples/Veil/README.md). Veil also supports
@@ -296,6 +302,8 @@ access to the relevant sources and a shell. Then ask it to:
 | [Workflow](examples/Workflow/README.md) | A repeatable project, including a recorded-execution check. |
 | [Components](examples/Components/README.md) | The project layout in its smallest form, with shared inputs and time limits. |
 | [Evidence stages](examples/Evidence/README.md) | C# regressions and Dafny proofs in one project. |
+| [Rust lifecycle](examples/RustLifecycle/README.md) | Offline Cargo execution, manual finite traces, a defect control and archive validation. |
+| [Rust source bridge](tests/TlaLink.Tests/Fixtures/RustSource/README.md) | Rust-analyzer semantic facts, symbol queries, feature context and explicit parity limits. |
 | [Apalache](examples/Apalache/README.md) | Symbolic TLA+ type, bounded safety and induction checks. |
 | [Integrated bindings](examples/Integrated/README.md) | Comparing C# calls with verified Dafny results. |
 | [P](examples/P/README.md) | Linking C# to a P state machine checked with PChecker. |

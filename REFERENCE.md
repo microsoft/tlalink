@@ -20,6 +20,8 @@ root-relative because this document lives beside the README.
 - [Choosing tools and checkers](#choosing-tools-and-checkers)
 - [Apalache setup and analysis](#using-apalache-with-tla)
 - [P analysis workflow](#p-analysis-workflow)
+- [Rust execution and traces](#rust-execution-and-traces)
+- [Rust source inspection](#rust-source-inspection)
 - [Project workflow and acceptance](#project-workflow)
 - [Synchronization primitives](#synchronization-primitives)
 - [Evidence retention and recheck planning](#evidence-retention-and-recheck-planning)
@@ -43,7 +45,9 @@ You can run it directly or have a coding agent operate it; it is not a bundled
 agent or hosted AI service. Its implementation-facing integrations target the C#/.NET toolchain:
 Roslyn source resolution, explicit compiler context, compiled adapters and
 build/execution provenance. TLA+, Veil, Dafny and P are complementary formal backends,
-not support for arbitrary implementation languages.
+not support for arbitrary implementation languages. Rust additionally supports
+explicit Cargo execution and manual single-thread finite traces, not Roslyn
+source-resolution or instrumentation parity.
 All maintained public JSON documents use **schema 4** and a document
 `kind`; older formats are explicitly rejected, not silently upgraded.
 
@@ -3804,6 +3808,115 @@ Outputs include the TLC wrapper/config/log, result and content-addressed input
 copies. Hashes establish recorded consistency, not host authenticity or a proof
 that the compiler implements C# correctly.
 
+## Rust source inspection
+
+Build the separately provisioned helper with `scripts/Build-RustBridge.ps1`.
+`native-toolchain.json` pins one Rust release and the rust-analyzer crate version,
+with Rust 1.98 as the minimum. The helper is not bundled in the .NET package.
+
+```powershell
+.\TlaLink.ps1 rust inspect --config .\rust-source.json --output .\Results\rust-source
+.\TlaLink.ps1 rust symbols find --config .\rust-source.json --name Counter `
+  --output .\Results\rust-counter
+.\TlaLink.ps1 rust read-source --result .\Results\rust-source\result.json --current true
+```
+
+The schema-4 `rust-source-analysis` document selects `cargo_manifest`, explicit
+`sources`, `bridge`/`cargo`/`rustc` executable SHA256 pins, `features`,
+`no_default_features`, and optional `target`. All paths are document-relative.
+No dependency or helper provisioning occurs during inspection. The
+[runnable semantic fixture](tests/TlaLink.Tests/Fixtures/RustSource/README.md)
+shows complete setup and authoring.
+
+`rust symbols` supports `find` (`--name`), `show`, `references`, `callers`,
+`callees`, `describe` (`--id`), and `resolve` (`--file`, `--line`, optional
+`--column`). Use exact emitted native moniker IDs, which preserve namespace
+descriptor kinds; do not construct IDs by guessing names or source positions.
+Locations use one-based UTF-16 line/columns. A containing-declaration ID
+disambiguates nested position matches; remaining ambiguity is explicit.
+Every query takes a fresh `--output` directory. Exit 0 means structural
+readiness/resolution, 1 means no match/ambiguity, and 2 means incomplete.
+
+Results retain native source symbols, function/field types, selected references,
+explicit calls, await locations, native inactive-cfg spans, the selected compiler
+and Cargo feature context, and the analyzer's loaded input closure. Native HIR
+typing diagnostics remain explicit. `rust-source` project stages take exactly
+one analysis config and use ordinary execution/acceptance/reporting.
+Archive readers reconstruct typed projections without rerunning the helper.
+Current-file applicability and acceptance remain separate.
+
+These are selected source-navigation capabilities, not full Roslyn parity.
+Full compiler diagnostics, CFG/dominance, alias/lock/resource checks, implicit
+Drop/awaiter/operator effects, generated/procedural-macro context, Rust
+source/model links and automatic instrumentation remain unsupported.
+Source readiness does not establish runtime dispatch, memory safety or refinement.
+
+## Rust execution and traces
+
+```powershell
+.\TlaLink.ps1 rust check --config .\rust-trace.json --jar <pinned-tlc-jar> `
+  --output .\Results\rust-new --timeout 120
+.\TlaLink.ps1 rust read --result .\Results\rust-new\result.json --current true
+```
+
+`rust check` selects a strict schema-4 `rust-trace-analysis` document:
+
+```json
+{
+  "schema_version": 4,
+  "kind": "rust-trace-analysis",
+  "scope": "scope.json",
+  "target": "lifecycle",
+  "cargo_manifest": "Cargo.toml",
+  "binary": "rust-lifecycle",
+  "sources": ["main.rs", "trace_runtime.rs"],
+  "cargo": { "path": "<actual-cargo-executable>", "sha256": "<64-hex-byte-pin>" },
+  "rustc": { "path": "<actual-rustc-executable>", "sha256": "<64-hex-byte-pin>" },
+  "tlc_config": "Lifecycle.cfg"
+}
+```
+
+Paths resolve against this document. Cargo.toml, Cargo.lock and every selected
+source must exist; source globs and implicit discovery are unsupported. The Rust
+release must meet the 1.98 minimum in `native-toolchain.json`; setup and CI use
+its one exact tested release. Select actual compiler/Cargo binaries,
+not toolchain-launcher proxies. Install prerequisites in a separate setup step;
+Rust analysis never downloads or installs tools.
+
+The correspondence scope selects one TLA+ target and exact required bindings.
+Model-owned `@link` declarations need a reason describing manual correspondence
+and one zero-argument, unobserved `commit`/`transition` capture with actor and
+operation `1`. Source selectors, observations, hooks, entities, arguments and
+primitive snapshots are unsupported in this first slice. The trusted harness
+emits the ordinary schema-4 trace envelope with a complete trace, matching
+binding/executable identity, no asserted binary hashes, and one serial thread.
+Each event has exactly the preceding event as predecessor (none for the first);
+no extra causal edges or concurrent-thread claims are accepted.
+
+Rust runs in a new copied workspace with isolated Cargo configuration and
+compiler-confirmed source inputs. Build/runtime compiler libraries are pinned;
+system linker/platform libraries remain a declared trust boundary. Original
+capture, canonical trace and ordinary language-discriminated execution receipt
+are retained. `conforms` means finite trace inclusion, `rejected` means completed
+TLC exhaustion without a witness (`TL511`), and all unsupported/build/deadline
+cases are incomplete. Standalone exit codes are 0/1/2 respectively.
+
+Use a project stage with `kind = "rust-trace"`, one analysis `config`, a pinned
+project TLC JAR, and optional `arguments` for the harness. Other source/model
+stage settings, primitives, fairness and resource overrides are unsupported.
+The root C# compiler profile is unused by Rust stages; their typed Rust context
+is recorded separately. Project run/accept/report preserve the ordinary
+execution-versus-acceptance distinction, including successful rejection controls
+and explicitly required manual-correspondence reviews.
+
+`rust read` independently checks archived bytes, original capture preservation,
+execution identity and native TLC log/result consistency without re-execution.
+`--current true` checks current bytes and compiler-library inventory as well;
+missing/changed inputs are stale, not repaired. Reading evidence grants no review.
+The [runnable example](examples/RustLifecycle/README.md) includes an initializer,
+valid lifecycle and leaked-operation control. There is no Rust refinement,
+memory-safety, exhaustive-schedule or liveness claim.
+
 ## Tests and evidence
 
 `--links` runs formal-owned selector/capture and native CLI edit/check controls
@@ -3835,6 +3948,18 @@ parsing remains fresh, not a cached native result.
 `--trace` selects scalar argument, entity/guard, causal-order and whole-trace
 controls. It requires only the selected TLC JAR and pinned Java toolchain, not
 Dafny, Apalache or P.
+
+`--rust` selects native Cargo/TLC lifecycle, completed rejection control,
+project acceptance/report, archive integrity and source-drift checks, plus the
+rust-analyzer source bridge's declaration/type/reference/call, feature,
+position-resolution, typing-defect and source-stage controls. It requires
+the Rust release from `native-toolchain.json` and the selected TLC/JDK. Set
+`TLALINK_CARGO` and `TLALINK_RUSTC` to actual toolchain executables, or let the
+test host resolve them from the installed rustc sysroot. Windows requires its
+native linker environment. Backend-free Rust capture/dependency controls also
+Build the separately pinned helper first, or set `TLALINK_RUST_BRIDGE` to its
+explicit built executable. Backend-free Rust capture/dependency controls also
+run under `--core`; native Rust tests remain an explicit selection.
 
 `--evidence` selects focused native regression, standalone Dafny, TLC-resource,
 trace, acceptance/report and retention controls; it requires the selected

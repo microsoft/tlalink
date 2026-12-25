@@ -70,6 +70,8 @@ public static partial class ProjectWorkflow
                         stage.Kind == "oracle" ? "synchronous-int-bool-adapter; native signature resolution required" :
                             stage.Kind == "synchronization" ? SynchronizationWorkflow.StageCapability :
                             stage.Kind == "csharp-regression" ? "selected console-harness assertions; observed compiler inputs and loaded entry binary; no model conformance" :
+                            stage.Kind == "rust-trace" ? RustExecution.Boundary :
+                            stage.Kind == "rust-source" ? RustSource.Boundary :
                             VeilChecks.IsStage(stage.Kind) ? VeilChecks.Boundary(stage.Kind) :
                             stage.Kind == "veil-trace" ? "Complete finite native Veil graph and one causally matched C# execution; explicit hidden actions, no general refinement" :
                             stage.Kind == "dafny-verify" ? "native Dafny contracts and assumption audit; no C# correspondence or oracle execution" :
@@ -201,6 +203,12 @@ public static partial class ProjectWorkflow
             }
             if (stage.Kind == "csharp-regression")
                 _ = CSharpRegression.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
+            if (stage.Kind == "rust-trace")
+            {
+                needJar = true;
+                _ = RustTrace.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
+            }
+            if (stage.Kind == "rust-source") _ = RustSource.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
             if (stage.Kind == "dafny-verify")
             {
                 needDafny = true;
@@ -425,6 +433,21 @@ public static partial class ProjectWorkflow
         void Jar() => arguments.AddRange(["--jar", ProjectInputs.Resolve(path, project.Tools.Jar!.Path)]);
         if (stage.Kind == "lean-verify")
             return LeanVerification.Run(ProjectInputs.Resolve(path, stage.Config!), Path.Combine(output, "engine"), stage.TimeoutSeconds);
+        if (stage.Kind == "rust-trace")
+        {
+            RustTraceResult rust = RustTrace.Check(ProjectInputs.Resolve(path, stage.Config!),
+                ProjectInputs.Resolve(path, project.Tools.Jar!.Path), Path.Combine(output, "engine"),
+                stage.TimeoutSeconds, stage.Arguments ?? []);
+            MergePins(rust, pins);
+            return rust;
+        }
+        if (stage.Kind == "rust-source")
+        {
+            RustSourceResult rust = RustSource.Check(ProjectInputs.Resolve(path, stage.Config!),
+                Path.Combine(output, "engine"), stage.TimeoutSeconds);
+            MergePins(rust, pins);
+            return rust;
+        }
         if (VeilChecks.IsStage(stage.Kind))
         {
             arguments.AddRange(["veil", "check", "--config", ProjectInputs.Resolve(path, stage.Config!),
@@ -650,7 +673,9 @@ public static partial class ProjectWorkflow
         string? expectedKind = kind switch {
             "csharp-regression" => "csharp-regression-result", "dafny-verify" => "dafny-result",
             "lean-verify" => "lean-verification-result",
-            "tlc" => "tlc-result", "trace" => "trace-validation", "synchronization" => "synchronization-result", _ => null };
+            "tlc" => "tlc-result", "trace" => "trace-validation", "rust-trace" => "rust-trace-result",
+            "rust-source" => "rust-source-result",
+            "synchronization" => "synchronization-result", _ => null };
         if (kind == "veil-trace") expectedKind = "veil-trace-result";
         if (expectedKind != null && result.Kind != expectedKind) return "incomplete";
         if (VeilChecks.IsStage(kind) && !AnalysisDocuments.MatchesStage(kind, result)) return "incomplete";

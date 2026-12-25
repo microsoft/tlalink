@@ -1,0 +1,13 @@
+{
+  "schema_version": 4,
+  "kind": "correspondence-scope",
+  "annotation_version": 4,
+  "targets": [
+    {
+      "id": "lifecycle",
+      "language": "tla",
+      "inputs": ["Lifecycle.tla"],
+      "required_bindings": ["lifecycle::acquire", "lifecycle::release", "lifecycle::finish"]
+    }
+  ]
+}
