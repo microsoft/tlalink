@@ -463,11 +463,11 @@ private work, tools, build output, evidence, caches and Git history. It is a
 source bundle, not legal approval or a binary release.
 
 The current example/cache convention is `.tools\tla\v1.8.0\tla2tools.jar`,
-`.tools\dafny\Dafny.exe` and the P local-tool installation below. Tests accept
+`.tools\dafny\4.11.0\<platform>\Dafny.exe` (or `dafny` on Linux), and
+`.tools\p\3.1.0\p.dll`. Tests accept
 `TLALINK_TLA_JAR`, `TLALINK_DAFNY`, `TLALINK_P_COMPILER` and
 `TLALINK_APALACHE_JAR` overrides.
-On Linux the Dafny launcher is `.tools\dafny\dafny`; P's .NET 8 runtime
-must also be installed for native P tests.
+P's .NET 8 runtime must also be installed for native P tests.
 Missing prerequisites fail explicitly. For backend-independent tests:
 
 ```powershell
@@ -1143,7 +1143,7 @@ fresh process. Models are explicit `.p` files/directories; implicit `.pproj`
 discovery, foreign implementation files and handwritten P parsing are not used.
 
 ```powershell
-$p = ".\.tools\p\.store\p\3.1.0\p\3.1.0\tools\net8.0\any\p.dll"
+$p = ".\.tools\p\3.1.0\p.dll"
 .\TlaLink.ps1 p inspect --config .\examples\P\credit.json --p $p --output .\Results\p-links
 .\TlaLink.ps1 p check --config .\examples\P\credit.json --p $p --output .\Results\p-credit --timeout 60
 .\TlaLink.ps1 p read --result .\Results\p-credit\result.json --current true
@@ -1152,6 +1152,9 @@ dotnet run --project .\tests\TlaLink.Tests\TlaLink.Tests.csproj -- . --p
 
 The strict `p-analysis` manifest selects an engine, explicit P/C# inputs,
 a correspondence `scope`, binding IDs, assumptions and exploration bounds.
+C# sources compile with `--reference`, `--define`, `--language-version` and
+`--framework-references implicit|explicit` as with
+[source inventory](#current-c-source-inventory).
 Inline C# bindings name qualified native P endpoints such as
 `credit-p::Credit.ReturnCredit`; the manifest does not duplicate those endpoints.
 A binding is a reviewable
@@ -1482,6 +1485,14 @@ the stage's optional `arguments`. No arbitrary shell commands are accepted.
 The compiler profile is explicit: net10.0 with `language_version` set to `"8"`
 or `"14"`, nullable enabled, unchecked,
 unsafe enabled, explicit references and optional replacement defines.
+Optional `framework_references` is `"implicit"` (the default: the host
+runtime's trusted platform assemblies plus `references`) or `"explicit"`
+(`references` only; at least one is required). Use explicit mode when
+`references` already supply a complete framework reference closure, such as a
+targeting pack and its shared-framework packs, because implicit host assemblies
+would otherwise duplicate their identities. Child commands receive the selection
+as `--framework-references`. Trace and oracle stages execute C# on the implicit
+.NET 10 framework and reject explicit mode.
 Unsupported settings fail rather than approximate another build.
 
 TLC and trace stages optionally select `"resources": {"workers": 2,
@@ -1626,6 +1637,8 @@ entry-point `arguments`, and optional `configuration` (`Debug`, the default, or
 independent of the trace/Roslyn profile: net10.0 or net10.0-windows, C# 8 or 14,
 nullable enable/disable, explicit checked/unsafe flags, exact `defines`
 (including SDK/configuration symbols) and explicit additional references.
+The SDK build supplies its implicit framework, so `framework_references` must
+remain `"implicit"`.
 Actual sources must match the declared sources plus SDK-generated assembly-info,
 framework-attributes and global-usings files. Single-target SDK console projects
 are supported; arbitrary shell commands and testhost/TRX guessing are not.
@@ -2284,7 +2297,9 @@ to start. Standalone:
 ```
 
 `--jar` is required when an environment declares a module or the scope has
-TLA+ targets.
+TLA+ targets. `--reference`, `--define`, `--language-version 8|14` and
+`--framework-references implicit|explicit` select the compiler context as with
+[source inventory](#current-c-source-inventory).
 
 Exit codes are 0 (passed), 1 (rejected) and 2 (incomplete or invalid input).
 
@@ -2684,9 +2699,9 @@ alone is not sufficient. No package installation or public service is involved.
 Using the repository-local tool cache:
 
 ```powershell
-.\TlaLink.ps1 integrated inspect --annotation-version 4 --bindings .\examples\Integrated\bindings.json --dafny .\.tools\dafny\Dafny.exe --jar .\.tools\tla\v1.8.0\tla2tools.jar --output .\Results\integrated-review-new
-.\TlaLink.ps1 integrated verify --annotation-version 4 --bindings .\examples\Integrated\bindings.json --dafny .\.tools\dafny\Dafny.exe --jar .\.tools\tla\v1.8.0\tla2tools.jar --output .\Results\integrated-proof-new
-.\TlaLink.ps1 integrated test --annotation-version 4 --bindings .\examples\Integrated\bindings.json --dafny .\.tools\dafny\Dafny.exe --jar .\.tools\tla\v1.8.0\tla2tools.jar --output .\Results\integrated-test-new --timeout 60
+.\TlaLink.ps1 integrated inspect --annotation-version 4 --bindings .\examples\Integrated\bindings.json --dafny .\.tools\dafny\4.11.0\win-x64\Dafny.exe --jar .\.tools\tla\v1.8.0\tla2tools.jar --output .\Results\integrated-review-new
+.\TlaLink.ps1 integrated verify --annotation-version 4 --bindings .\examples\Integrated\bindings.json --dafny .\.tools\dafny\4.11.0\win-x64\Dafny.exe --jar .\.tools\tla\v1.8.0\tla2tools.jar --output .\Results\integrated-proof-new
+.\TlaLink.ps1 integrated test --annotation-version 4 --bindings .\examples\Integrated\bindings.json --dafny .\.tools\dafny\4.11.0\win-x64\Dafny.exe --jar .\.tools\tla\v1.8.0\tla2tools.jar --output .\Results\integrated-test-new --timeout 60
 .\TlaLink.ps1 integrated read --result .\Results\integrated-test-new\result.json --current true
 ```
 
@@ -2704,7 +2719,9 @@ bytes, not only source files. Keep shared-machine disk usage in mind.
 | `test-integrated` | The above plus verified concrete call preconditions, generated Dafny C# oracle/runtime and actual C# adapter comparisons |
 | `read-integrated` | Archived byte consistency and optional current-file applicability, separately from recorded outcomes; no rerun or project acceptance |
 
-Integrated commands accept `--reference`, `--define`, `--timeout`, `--format`
+Integrated commands accept `--reference`, `--define`, `--language-version`,
+`--framework-references implicit|explicit` (explicit is unsupported by
+`test-integrated`, which executes C#), `--timeout`, `--format`
 and `--baseline` (a prior current-format result). A baseline detects changed, added or
 removed maintained inputs; it does not replace review. `--jar` is required only
 when the manifest selects TLA+ models. Existing TLA-only commands retain their
@@ -3401,13 +3418,15 @@ rejects a build whose observed assembly name differs. Optional hexadecimal
 key; it requires `assembly_name` and never supplies or requests a private key.
 References and replacement
 defines are explicit profile inputs; omitted defines use the standalone
-frontend defaults. Optional `context_sources` is an array of `{ "path": "...",
+frontend defaults. Optional `framework_references` (`"implicit"` by default, or
+`"explicit"` with at least one reference) selects whether the host framework
+assemblies are added, as in analysis projects. Optional `context_sources` is an array of `{ "path": "...",
 "sha256": "..." }` C# inputs needed only for resolution, not copied output.
 The complete selected reference/source/define context is fingerprinted.
 
 Use `context_imports` to share those pinned compiler-only sources. Each explicit
 path names another schema-4 `source-preparation` manifest with empty `files`,
-no `jar`, no reference/define overrides, and the same supported standalone
+no `jar`, no reference/define/framework-reference overrides, and the same supported standalone
 compiler profile. Only its `context_sources` and nested context imports are
 selected; output edits are not inherited. Paths resolve against their declaring
 manifest. Import bytes are fingerprinted, cycles and conflicting pins fail,
@@ -3469,6 +3488,15 @@ Common options:
 | `--snapshot` | Exclusive new report, never overwrite |
 | `--format` | `json` (default), `text`, or `summary` |
 | `--timeout` | 1..7200 seconds; default 30, per subprocess stage |
+
+Every command also accepts one `@<file>` argument in place of its whole argument
+list. The file is a schema-4 `command-arguments` document whose `arguments` array
+replaces it verbatim, for example
+`{"schema_version": 4, "kind": "command-arguments", "arguments": ["source", "inspect", "--source", "A.cs"]}`.
+A relative file path resolves against the caller's directory; arguments inside
+the document are not expanded again. Project `run` invokes each child command
+this way and archives the document as the stage's `command.arguments.json`, so
+large compiler contexts are not bounded by the platform command-line length.
 
 Default C# context is Debug, nullable-enabled C# 14/net10.0, with runtime
 framework references and the standard Debug/TRACE/framework symbols.

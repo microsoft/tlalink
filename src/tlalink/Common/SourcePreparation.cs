@@ -84,6 +84,7 @@ public static class SourcePreparation
         Require(compiler.TargetFramework == "net10.0" && CSharpLanguages.Supported(compiler.LanguageVersion) &&
             compiler.Nullable == "enable" && !compiler.Checked && compiler.AllowUnsafe,
             "Preparation requires net10.0, C# 8 or 14, nullable-enable, unchecked, unsafe compiler context.");
+        compiler.ValidateFrameworkReferences(ErrorCode.InvalidSourcePreparation);
         Require(manifest.Files.Count is > 0 and <= 1000, "Declare 1..1000 explicit files.");
         Require(!File.Exists(output) && !Directory.Exists(output), "Output must be a new directory.");
         string declaring = Path.GetDirectoryName(manifestPath)!;
@@ -115,7 +116,7 @@ public static class SourcePreparation
         string[] csharp = files.Select(f => f.Source).Where(IsCSharp).Concat(contexts).Distinct(FilePaths.Comparer).ToArray();
         CSharpScope? scope = csharp.Length == 0 ? null : CSharpScope.Parse(csharp.ToList(),
             compiler.References.Select(r => FilePaths.Full(r, declaring)), compiler.Defines,
-            languageVersion: compiler.LanguageVersion);
+            includeFrameworkReferences: compiler.IncludeFrameworkReferences, languageVersion: compiler.LanguageVersion);
         if (scope != null)
         {
             CompilationReady(scope.Compilation);
@@ -248,7 +249,8 @@ public static class SourcePreparation
                     shared.AnnotationVersion == manifest.AnnotationVersion && shared.Files.Count == 0 && shared.Jar == null &&
                     shared.Compiler.TargetFramework == "net10.0" && shared.Compiler.LanguageVersion == compiler.LanguageVersion &&
                     shared.Compiler.Nullable == "enable" && !shared.Compiler.Checked && shared.Compiler.AllowUnsafe &&
-                    shared.Compiler.Defines == null && shared.Compiler.References.Count == 0,
+                    shared.Compiler.Defines == null && shared.Compiler.References.Count == 0 &&
+                    shared.Compiler.FrameworkReferences == "implicit",
                     "Context imports must be context-only source-preparation manifests without compiler overrides.");
                 activeContexts.Add(path);
                 CollectContext(shared, Path.GetDirectoryName(path)!);

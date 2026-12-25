@@ -5,10 +5,10 @@
   "annotation_version": 4,
   "id": "dispatcher-campaign",
   "tools": {
-    "dafny": {"path": "../../.tools/dafny/Dafny.exe", "sha256": "AEBB6E5EA4AA1A8BA5432EE214C47255FD7AA5A583F5CAC8E83D27D9992C4DD0"},
+    "dafny": {"path": "../../.tools/dafny/4.11.0/win-x64/Dafny.exe", "sha256": "AEBB6E5EA4AA1A8BA5432EE214C47255FD7AA5A583F5CAC8E83D27D9992C4DD0"},
     "jar": {"path": "../../.tools/tla/v1.8.0/tla2tools.jar", "sha256": "D15655EEAFF4B3F7B3D65C46B838BC0F35D131B2EF4B1E473689B62C98D4726F"},
     "apalache": {"path": "../../.tools/apalache/0.62.4/lib/apalache.jar", "sha256": "E5223915507B65CC5F1638BD037EDE60F8A4FC1644AFF46355779F9B05DF9262"},
-    "p": {"path": "../../.tools/p/.store/p/3.1.0/p/3.1.0/tools/net8.0/any/p.dll", "sha256": "17714B4E3E3C232335DC3AD3EE60437862BF7B61EE2F738F52E28AD31F8B5A5E"}
+    "p": {"path": "../../.tools/p/3.1.0/p.dll", "sha256": "17714B4E3E3C232335DC3AD3EE60437862BF7B61EE2F738F52E28AD31F8B5A5E"}
   },
   "compiler": {
     "target_framework": "net10.0", "language_version": "14", "nullable": "enable",

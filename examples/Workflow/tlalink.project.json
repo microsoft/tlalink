@@ -6,7 +6,7 @@
   "id": "workflow-pilots",
   "tools": {
     "dafny": {
-      "path": "../../.tools/dafny/Dafny.exe",
+      "path": "../../.tools/dafny/4.11.0/win-x64/Dafny.exe",
       "sha256": "AEBB6E5EA4AA1A8BA5432EE214C47255FD7AA5A583F5CAC8E83D27D9992C4DD0"
     },
     "jar": {

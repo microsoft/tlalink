@@ -319,6 +319,7 @@ internal static class VeilBackend
                 i.Instance.KindInstance)))
             throw Invalid("A Veil instance must select a declared primitive kind module.");
         var source = CSharpScope.Parse(a.Sources, options.Many("reference"), options.Has("define") ? options.Many("define") : null,
+            includeFrameworkReferences: CSharpLanguages.IncludeFrameworkReferences(options),
             languageVersion: options.Get("language-version", CSharpLanguages.Default));
         source.RequireCompilable();
         List<Issue> issues = [];

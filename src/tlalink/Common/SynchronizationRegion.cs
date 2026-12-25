@@ -91,7 +91,7 @@ public static partial class SynchronizationRegion
         SynchronizationRegionReport report = Analyze(FilePaths.Full(options.Required("scope")), options.Many("reference"),
             options.Has("define") ? options.Many("define") : null, options.Get("language-version", CSharpLanguages.Default), pins,
             jar == null ? null : (model, path) => TlaBackend.Parse(model, jar, options.Timeout, path),
-            timeout: options.Timeout);
+            includeFrameworkReferences: CSharpLanguages.IncludeFrameworkReferences(options), timeout: options.Timeout);
         Program.PinTool(pins);
         if (jar != null)
         {
@@ -111,7 +111,7 @@ public static partial class SynchronizationRegion
     /// </summary>
     public static SynchronizationRegionReport Analyze(string scopePath, IEnumerable<string> references, IEnumerable<string>? defines,
         string languageVersion, Dictionary<string, string> pins, Func<string, IReadOnlyList<string>, TlaDocument>? parse,
-        Func<string, IReadOnlyList<string>, TlaDocument>? check = null, int timeout = 120)
+        Func<string, IReadOnlyList<string>, TlaDocument>? check = null, bool includeFrameworkReferences = true, int timeout = 120)
     {
         scopePath = FilePaths.Full(scopePath);
         CorrespondenceConfiguration config = CorrespondenceInputs.Load(scopePath, pins);
@@ -138,7 +138,8 @@ public static partial class SynchronizationRegion
         List<string> files = region.Concat(primitives.SelectMany(p => p.Sources)).Distinct(FilePaths.Comparer).ToList();
         if (files.Any(f => !File.Exists(f)))
             throw new InputException(ErrorCode.InvalidWorkflowInput, "Region and primitive sources must be existing explicit C# files.");
-        CSharpScope source = CSharpScope.Parse(files, references, defines, languageVersion: languageVersion, annotations: false);
+        CSharpScope source = CSharpScope.Parse(files, references, defines, includeFrameworkReferences: includeFrameworkReferences,
+            languageVersion: languageVersion, annotations: false);
         foreach (var pin in source.Fingerprints) Files.Pin(pins, pin.Key, pin.Value);
         return new Analysis(scopePath, declaration, region, source, primitives, environments, pins, parse, config,
             check ?? parse, timeout).Run();
@@ -192,10 +193,9 @@ public static partial class SynchronizationRegion
             {
                 foreach (Diagnostic error in errors.Take(100))
                 {
-                    FileLinePositionSpan span = error.Location.GetLineSpan();
-                    issues.Add(new(ErrorCode.SynchronizationRegionIncomplete, Path.GetFileName(span.Path) + ":" +
-                        (span.StartLinePosition.Line + 1) + ": " + error.Id + ": " + error.GetMessage(),
-                        new(span.Path, span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1, span.StartLinePosition.Character + 1)));
+                    Place? place = CSharpScope.SourcePlace(error.Location);
+                    issues.Add(new(ErrorCode.SynchronizationRegionIncomplete, (place == null ? "" :
+                        Path.GetFileName(place.Path) + ":" + place.Line + ": ") + error.Id + ": " + error.GetMessage(), place));
                 }
                 return Report("incomplete", regionPrimitives, regionEnvironments);
             }

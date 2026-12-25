@@ -295,7 +295,7 @@ public static partial class ProjectWorkflow
                 project.Compiler.LanguageVersion, regionPins, project.Tools.Jar == null ? null :
                     (model, modulePath) => ParsedModel(model, timeout, modulePath), project.Tools.Jar == null ? null :
                     (model, modulePath) => TlaBackend.Parse(model, ProjectInputs.Resolve(path, project.Tools.Jar.Path), timeout, modulePath),
-                timeout: timeout);
+                includeFrameworkReferences: project.Compiler.IncludeFrameworkReferences, timeout: timeout);
             foreach (var pin in regionPins) Files.Pin(pins, pin.Key, pin.Value);
             analyzed.Add(new(role, stages, region));
         }
@@ -417,7 +417,8 @@ public static partial class ProjectWorkflow
         }
         void Compiler()
         {
-            arguments.AddRange(["--language-version", project.Compiler.LanguageVersion]);
+            arguments.AddRange(["--language-version", project.Compiler.LanguageVersion,
+                "--framework-references", project.Compiler.FrameworkReferences]);
             Scope("--reference", project.Compiler.References);
             foreach (string define in project.Compiler.Defines ?? []) arguments.AddRange(["--define", define]);
         }
@@ -579,7 +580,8 @@ public static partial class ProjectWorkflow
             foreach (string reference in project.Compiler.References)
                 command.AddRange(["--reference", ProjectInputs.Resolve(path, reference)]);
             foreach (string define in project.Compiler.Defines ?? []) command.AddRange(["--define", define]);
-            command.AddRange(["--language-version", project.Compiler.LanguageVersion]);
+            command.AddRange(["--language-version", project.Compiler.LanguageVersion,
+                "--framework-references", project.Compiler.FrameworkReferences]);
             if (project.Compiler.AssemblyName != null)
                 command.AddRange(["--assembly-name", project.Compiler.AssemblyName]);
             if (project.Compiler.PublicKey != null)
@@ -665,8 +667,11 @@ public static partial class ProjectWorkflow
 
     private static JsonElement InvokeCli(List<string> arguments, string output, int timeout)
     {
-        arguments.InsertRange(0, CliHost ?? [typeof(Program).Assembly.Location]);
-        var execution = Invoke(CurrentDotNetHost(), arguments, output, timeout, "command", allowFailure: true);
+        // Project inputs can exceed the platform command-line limit, so the child reads its arguments from a file.
+        string file = Path.Combine(output, "command.arguments.json");
+        Files.WriteNew(file, new CommandArguments(Schema.Version, "command-arguments", arguments));
+        List<string> command = [.. CliHost ?? [typeof(Program).Assembly.Location], "@" + file];
+        var execution = Invoke(CurrentDotNetHost(), command, output, timeout, "command", allowFailure: true);
         try
         {
             using JsonDocument document = JsonDocument.Parse(execution.Text, new JsonDocumentOptions { AllowDuplicateProperties = false });

@@ -71,7 +71,10 @@ public static class ProjectEditorSchema
             if (obj["properties"] is JsonObject properties)
             {
                 if (properties.ContainsKey("language_version") && properties.ContainsKey("target_framework"))
+                {
                     properties["language_version"]!["enum"] = new JsonArray("8", "14");
+                    properties["framework_references"]!["enum"] = new JsonArray("implicit", "explicit");
+                }
                 if (properties.ContainsKey("language") && properties.ContainsKey("inputs") &&
                     properties.ContainsKey("required_bindings"))
                 {

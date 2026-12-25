@@ -172,6 +172,19 @@ public static class SynchronizationRegionTests
             File.WriteAllText(Path.Combine(directory, "Connection.cs"), "class Broken {");
             CoreTests.Equal(2, TestCli.Run(["synchronization", "check", "--scope", Path.Combine(directory, "scope.json")]).Code);
         });
+        test("check-synchronization reports location-free compiler errors as complete incomplete results", () =>
+        {
+            // A reference that is not metadata yields compiler errors without a source span; the
+            // synchronization result must still serialize with SR200 diagnostics and no file location.
+            string directory = Copy(work, "region-metadata");
+            string reference = Path.Combine(directory, "NotMetadata.dll");
+            File.WriteAllText(reference, "not a PE image");
+            var response = TestCli.Run(["synchronization", "check", "--scope", Path.Combine(directory, "scope.json"), "--reference", reference]);
+            CoreTests.Equal(2, response.Code);
+            SynchronizationResult result = (SynchronizationResult)AnalysisDocuments.Parse(response.Json);
+            CoreTests.True(result.Status == "incomplete" && result.Diagnostics.Count > 0 &&
+                result.Diagnostics.All(d => d.Code == "SR200") && result.Diagnostics.Any(d => d.Location == null));
+        });
         test("a synchronization stage runs without a model checker and its receipt is accepted", () =>
         {
             string directory = Copy(work, "region-workflow");
@@ -212,6 +225,85 @@ public static class SynchronizationRegionTests
             _ = Environment(directory, "evidence");
             var unknown = TestCli.Run(["project", "check", "--project", path]);
             CoreTests.True(unknown.Code != 0 && unknown.Json.Contains("transport-conformance", StringComparison.Ordinal));
+        });
+        test("project child commands read compiler contexts longer than the platform command line from a file", () =>
+        {
+            // Thousands of defines push the child check-synchronization argument list past the Windows
+            // command-line limit; the stage must still run by passing a command-arguments document as @file.
+            string directory = Copy(work, "region-long-context");
+            List<string> defines = [.. Enumerable.Range(0, 3000).Select(i => $"LONG_CONTEXT_{i:D4}")];
+            string path = Path.Combine(directory, "project.json");
+            Files.WriteNew(path, new ProjectAuthoring(Schema.Version, "analysis-project", "region-project", new(),
+                new("net10.0", "14", "enable", false, true, defines, []), "requirements.json",
+                [new("region", [new("connection", "synchronization", TimeoutSeconds: 60, Scope: "scope.json")])],
+                "reviews", AnnotationVersion: Markup.Version));
+            Files.WriteNew(Path.Combine(directory, "requirements.json"), new AcceptancePolicy(Schema.Version, "acceptance-policy", "region-project", [
+                new("connection-checked", "region", "connection", "passed")]));
+            string run = Path.Combine(directory, "runs", "region");
+            CoreTests.Equal(0, TestCli.Run(["project", "run", "--project", path, "--scenario", "region", "--output", run]).Code);
+            CoreTests.Equal("passed", ProjectInputs.Read<WorkflowRun>(Path.Combine(run, "run.json")).Stages.Single().Outcome);
+            string file = Directory.EnumerateFiles(run, "command.arguments.json", SearchOption.AllDirectories).Single();
+            CommandArguments arguments = ProjectInputs.Read<CommandArguments>(file);
+            CoreTests.True(arguments.Arguments.Take(2).SequenceEqual(["synchronization", "check"]) &&
+                defines.All(d => arguments.Arguments.Contains(d)) && string.Join(" ", arguments.Arguments).Length > 32767);
+            NativeProcessInvocation invocation = ProjectInputs.Read<NativeProcessInvocation>(
+                Path.Combine(Path.GetDirectoryName(file)!, "command.invocation.json"));
+            CoreTests.Equal("@" + file, invocation.Arguments[^1]);
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", path, "--run", run]).Code);
+            string other = Path.Combine(directory, "other.arguments.json");
+            Files.WriteNew(other, new CommandArguments(Schema.Version, "process-invocation", ["synchronization", "check"]));
+            string empty = Path.Combine(directory, "empty.arguments.json");
+            Files.WriteNew(empty, new CommandArguments(Schema.Version, "command-arguments", []));
+            foreach (string invalid in new[] { other, empty, Path.Combine(directory, "missing.arguments.json") })
+            {
+                var failure = TestCli.Run(["@" + invalid]);
+                CoreTests.True(failure.Code == 2 && failure.Json.Contains("\"command-error\"", StringComparison.Ordinal));
+            }
+        });
+        test("project compiler profiles with explicit framework references compile against their references only", () =>
+        {
+            // A project whose references are a complete framework closure selects explicit framework references; the
+            // synchronization child compiles without the host's implicit assemblies, and invalid or unsupported selections fail.
+            string directory = Copy(work, "region-explicit-framework");
+            string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+            List<string> framework = [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+                .Where(p => FilePaths.Comparer.Equals(Path.GetDirectoryName(p), runtime)).Distinct(FilePaths.Comparer)];
+            string path = Path.Combine(directory, "project.json");
+            ProjectAuthoring Project(CompilerProfile compiler, params StageAuthoring[] stages) =>
+                new(Schema.Version, "analysis-project", "region-project", new(), compiler, "requirements.json",
+                    [new("region", [new("connection", "synchronization", TimeoutSeconds: 60, Scope: "scope.json"), .. stages])],
+                    "reviews", AnnotationVersion: Markup.Version);
+            CompilerProfile explicitFramework = new("net10.0", "14", "enable", false, true, framework) { FrameworkReferences = "explicit" };
+            Files.WriteNew(path, Project(explicitFramework));
+            Files.WriteNew(Path.Combine(directory, "requirements.json"), new AcceptancePolicy(Schema.Version, "acceptance-policy", "region-project", [
+                new("connection-checked", "region", "connection", "passed")]));
+            string run = Path.Combine(directory, "runs", "region");
+            CoreTests.Equal(0, TestCli.Run(["project", "run", "--project", path, "--scenario", "region", "--output", run]).Code);
+            CoreTests.Equal("passed", ProjectInputs.Read<WorkflowRun>(Path.Combine(run, "run.json")).Stages.Single().Outcome);
+            List<string> arguments = ProjectInputs.Read<CommandArguments>(
+                Directory.EnumerateFiles(run, "command.arguments.json", SearchOption.AllDirectories).Single()).Arguments;
+            CoreTests.Equal("explicit", arguments[arguments.IndexOf("--framework-references") + 1]);
+            SynchronizationResult result = ProjectInputs.Read<SynchronizationResult>(
+                Directory.EnumerateFiles(run, "result.json", SearchOption.AllDirectories).Single());
+            CSharpCompilerContext context = JsonSerializer.Deserialize<CSharpCompilerContext>(result.Fingerprints["tool:csharp-context"], Files.Json)!;
+            List<string> compiled = JsonSerializer.Deserialize<List<string>>(result.Fingerprints["tool:csharp-references"], Files.Json)!;
+            CoreTests.True(!context.IncludeFrameworkReferences);
+            CoreTests.Equal(string.Join("\n", framework.Select(FilePaths.Full).Order(StringComparer.Ordinal)),
+                string.Join("\n", compiled.Order(StringComparer.Ordinal)));
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", path, "--run", run]).Code);
+            string jar = Path.Combine(directory, "unused.jar");
+            File.WriteAllText(jar, "pinned but not launched");
+            foreach (ProjectAuthoring invalid in new[] {
+                Project(explicitFramework with { References = [] }),
+                Project(explicitFramework with { FrameworkReferences = "host" }),
+                Project(explicitFramework, new StageAuthoring("trace", "trace", TimeoutSeconds: 60, Sources: ["Connection.cs"], Models: ["Connection.tla"],
+                    Config: "Connection.cfg", Scope: "scope.json", Target: "connection")) with { Tools = new(Jar: new(jar, Files.Hash(jar))) } })
+            {
+                string candidate = Path.Combine(directory, "invalid-" + Guid.NewGuid().ToString("N") + ".json");
+                Files.WriteNew(candidate, invalid);
+                var failure = TestCli.Run(["project", "check", "--project", candidate]);
+                CoreTests.True(failure.Code == 2 && failure.Json.Contains("framework_references", StringComparison.Ordinal));
+            }
         });
     }
 

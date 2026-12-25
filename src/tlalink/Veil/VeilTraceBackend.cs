@@ -78,10 +78,11 @@ internal static class VeilTraceBackend
     private static (List<ModelBinding> Models, List<Issue> Issues, CSharpScope Source) Bind(
         VeilTraceAnalysis config, CorrespondenceConfiguration scope, NativeLinkIndex links,
         Dictionary<string, string> pins, IEnumerable<string> references, IEnumerable<string>? defines, string language,
-        string? assemblyName, string? publicKey)
+        bool includeFrameworkReferences, string? assemblyName, string? publicKey)
     {
         CSharpScope source = CSharpScope.Parse(config.Sources, references, defines,
-            languageVersion: language, assemblyName: assemblyName, publicKey: publicKey);
+            includeFrameworkReferences: includeFrameworkReferences, languageVersion: language,
+            assemblyName: assemblyName, publicKey: publicKey);
         source.RequireCompilable();
         List<Issue> issues = [];
         List<string> required = CorrespondenceInputs.Target(scope, config.Target, "veil").RequiredBindings!;
@@ -136,7 +137,8 @@ internal static class VeilTraceBackend
     private static List<VeilViewMapping> PrepareViews(
         VeilTraceAnalysis config, CorrespondenceConfiguration scope, string model, string work,
         Dictionary<string, string> pins, int timeout, IEnumerable<string> references,
-        IEnumerable<string>? defines, string language, string? assemblyName, string? publicKey)
+        IEnumerable<string>? defines, string language, bool includeFrameworkReferences,
+        string? assemblyName, string? publicKey)
     {
         List<string> declared = scope.Synchronization?.Primitives ?? [];
         if (declared.Count == 0) return [];
@@ -149,7 +151,8 @@ internal static class VeilTraceBackend
         List<VeilPrimitiveInstance> instances = VeilPrimitiveInstances.Parse(model,
             Files.ReadPinned(model, pins), native.Spans);
         CSharpScope source = CSharpScope.Parse(config.Sources, references, defines,
-            languageVersion: language, assemblyName: assemblyName, publicKey: publicKey);
+            includeFrameworkReferences: includeFrameworkReferences, languageVersion: language,
+            assemblyName: assemblyName, publicKey: publicKey);
         source.RequireCompilable();
         PrimitiveStateCapture? capture = PrimitiveStateCapture.LoadVeil(config.Scope, scope, instances, source);
         foreach (var pin in source.Fingerprints) Files.Pin(pins, pin.Key, pin.Value);
@@ -312,12 +315,14 @@ internal static class VeilTraceBackend
         string output = FilePaths.Full(options.Required("output"));
         if (Directory.Exists(output) || File.Exists(output))
             throw Invalid("Veil trace output must be new.");
+        bool includeFrameworkReferences = CSharpLanguages.IncludeFrameworkReferences(options);
         if (options.Command == "instrument-veil")
         {
             List<VeilViewMapping> instrumentViews = PrepareViews(config, scope, model, Path.Combine(output, "preflight"),
                 pins, options.Timeout, options.Many("reference"),
                 options.Has("define") ? options.Many("define") : null,
                 options.Get("language-version", CSharpLanguages.Default),
+                includeFrameworkReferences,
                 options.Optional("assembly-name"), options.Optional("public-key"));
             var native = VeilBackend.ExportGraph(model, Path.Combine(output, "native"), options.Timeout,
                 pins, config.Parameters, config.StateLimit, Projection(instrumentViews),
@@ -330,6 +335,7 @@ internal static class VeilTraceBackend
             var (models, bindingIssues, source) = Bind(config, scope, links, pins, options.Many("reference"),
                 options.Has("define") ? options.Many("define") : null,
                 options.Get("language-version", CSharpLanguages.Default),
+                includeFrameworkReferences,
                 options.Optional("assembly-name"), options.Optional("public-key"));
             List<VeilPrimitiveInstance> instances = VeilPrimitiveInstances.Parse(model,
                 Files.ReadPinned(model, pins), links.Spans);
@@ -367,6 +373,7 @@ internal static class VeilTraceBackend
             pins, options.Timeout, options.Many("reference"),
             options.Has("define") ? options.Many("define") : null,
             options.Get("language-version", CSharpLanguages.Default),
+            includeFrameworkReferences,
             options.Optional("assembly-name"), options.Optional("public-key"));
         RequireSnapshots(bindings, views);
         var extracted = VeilBackend.ExportGraph(model, output, options.Timeout, pins, config.Parameters,
@@ -384,6 +391,7 @@ internal static class VeilTraceBackend
         var (matched, issues, _) = Bind(config, scope, indexed, pins, options.Many("reference"),
             options.Has("define") ? options.Many("define") : null,
             options.Get("language-version", CSharpLanguages.Default),
+            includeFrameworkReferences,
             options.Optional("assembly-name"), options.Optional("public-key"));
         if (issues.Any(i => i.Severity == "error") ||
             bindings.Events.Any(e => e.Model != config.Target || !matched.Any(m =>

@@ -137,7 +137,8 @@ public static class ToolchainRestore
                 if (File.Exists(destination)) File.Move(destination, replaced);
                 else Directory.Move(destination, replaced);
             }
-            try { Directory.Move(stage, destination); }
+            // Real-time scanning of freshly extracted executables can hold a staged tree open for seconds.
+            try { Files.MoveDirectory(stage, destination, attempts: 20); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 if (replaced != null && !Directory.Exists(destination) && !File.Exists(destination))

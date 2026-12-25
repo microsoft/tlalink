@@ -131,23 +131,16 @@ public static class TlcResultStore
         }
     }
 
-    // Scanners and indexers can briefly hold a freshly written file open, which makes the rename fail with
-    // access denied; retry before treating the entry as unstorable. A concurrent writer of the same key wins.
+    // Transient scanner locks are retried before treating the entry as unstorable. A concurrent writer of the
+    // same key wins.
     static bool MoveIntoPlace(string temporary, string final)
     {
-        for (int attempt = 1; ; attempt++)
+        try
         {
-            try
-            {
-                Directory.Move(temporary, final);
-                return true;
-            }
-            catch (IOException) when (Directory.Exists(final)) { return false; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 6)
-            {
-                Thread.Sleep(100 * attempt);
-            }
+            Files.MoveDirectory(temporary, final, attempts: 6);
+            return true;
         }
+        catch (IOException) when (Directory.Exists(final)) { return false; }
     }
 
     internal static void Copy(string entry, string destination)

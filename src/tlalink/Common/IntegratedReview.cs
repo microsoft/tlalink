@@ -21,8 +21,12 @@ public static class IntegratedReview
                 throw new InputException(ErrorCode.InvalidIntegratedInput, "Verification and oracle execution require selected Dafny bindings; TLA+-only inputs support inspection.");
             Program.PinTool(packet.Fingerprints);
             packet.Fingerprints["tool:integrated-schema"] = Schema.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            bool framework = CSharpLanguages.IncludeFrameworkReferences(options);
+            if (!framework && options.Command == "test-integrated")
+                throw new InputException(ErrorCode.InvalidIntegratedInput, "Oracle execution runs compiled C# on the implicit .NET 10 framework; explicit framework references are unsupported.");
             CSharpScope source = CSharpScope.Parse(manifest.Sources, options.Many("reference"),
                 options.Has("define") ? options.Many("define") : null,
+                includeFrameworkReferences: framework,
                 languageVersion: options.Get("language-version", CSharpLanguages.Default));
             source.ApplyCorrespondence(manifest.Configuration!);
             foreach (var pin in source.Fingerprints) Files.Pin(packet.Fingerprints, pin.Key, pin.Value);

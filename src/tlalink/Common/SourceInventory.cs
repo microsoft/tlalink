@@ -55,12 +55,7 @@ public static class SourceInventory
             "enable" => NullableContextOptions.Enable, "disable" => NullableContextOptions.Disable,
             _ => throw new InputException(ErrorCode.UnresolvedCompilation, "--nullable must be enable or disable.")
         };
-        bool framework = options.Get("framework-references", "implicit") switch {
-            "implicit" => true, "explicit" => false,
-            _ => throw new InputException(ErrorCode.UnresolvedCompilation, "--framework-references must be implicit or explicit.")
-        };
-        if (!framework && options.Many("reference").Count == 0)
-            throw new InputException(ErrorCode.UnresolvedCompilation, "Explicit framework references require --reference paths.");
+        bool framework = CSharpLanguages.IncludeFrameworkReferences(options);
         string language = options.Get("language-version", CSharpLanguages.Default);
         CSharpScope scope = CSharpScope.Parse(paths, options.Many("reference"),
             options.Has("define") ? options.Many("define") : null, nullable, framework, language, annotations);
@@ -140,12 +135,7 @@ public static class SourceInventory
         List<Issue> diagnostics = [.. scope.Diagnostics];
         List<SourceMember> members = [];
         foreach (Diagnostic error in scope.Compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error))
-        {
-            FileLinePositionSpan location = error.Location.GetLineSpan();
-            diagnostics.Add(new(ErrorCode.UnresolvedCompilation.Id(), "error", error.ToString(),
-                error.Location.IsInSource ? new(location.Path, location.StartLinePosition.Line + 1,
-                    location.EndLinePosition.Line + 1, location.StartLinePosition.Character + 1) : null));
-        }
+            diagnostics.Add(new(ErrorCode.UnresolvedCompilation.Id(), "error", error.ToString(), CSharpScope.SourcePlace(error.Location)));
         foreach (SyntaxTree tree in scope.Compilation.SyntaxTrees)
         {
             SemanticModel semantics = scope.Compilation.GetSemanticModel(tree);
