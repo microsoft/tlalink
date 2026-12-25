@@ -60,6 +60,10 @@ Skills do not install tools, approve correspondence or discharge human gates.
 
 ## Branch and PR workflow
 
+- Before marking a PR ready or reporting it as publication-ready, fetch and
+  integrate the latest target branch (normally `main`) into the PR branch,
+  resolve any conflicts, validate the integrated result, push it and confirm
+  that GitHub reports the PR mergeable.
 - While a PR is open, keep related work on its one existing feature branch and
   push subsequent changes there to update that PR. Do not create or switch to
   parallel branches, stacked branches or additional PRs without explicit user
@@ -340,6 +344,14 @@ The core suite needs no external backends. The example preflight/review
 commands require their selected pinned tools. Run the focused native tests
 for a changed backend and the full suite when appropriate after provisioning
 its prerequisites; see [testing](REFERENCE.md#tests-and-evidence).
+Before publication, map changed code to every affected CI job and test
+selection. The no-selector console suite does not include separately
+provisioned opt-in lanes such as `--veil`; run each affected focused selection
+in addition to core/default validation, and report any lane whose exact pinned
+prerequisites are unavailable. Do not call validation complete merely because
+the default console suite passed. Keep validation proportional: documentation-
+or guidance-only changes need only applicable documentation/schema/link checks,
+not unrelated runtime or backend suites.
 
 - The root solution, public tests and examples must not depend on `local`.
   Private consumer work packages, copied sources, proofs and evidence belong

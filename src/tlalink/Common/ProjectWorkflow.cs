@@ -580,7 +580,8 @@ public static partial class ProjectWorkflow
             foreach (string reference in project.Compiler.References)
                 command.AddRange(["--reference", ProjectInputs.Resolve(path, reference)]);
             foreach (string define in project.Compiler.Defines ?? []) command.AddRange(["--define", define]);
-            command.AddRange(["--language-version", project.Compiler.LanguageVersion]);
+            command.AddRange(["--language-version", project.Compiler.LanguageVersion,
+                "--framework-references", project.Compiler.FrameworkReferences]);
             if (project.Compiler.AssemblyName != null)
                 command.AddRange(["--assembly-name", project.Compiler.AssemblyName]);
             if (project.Compiler.PublicKey != null)
