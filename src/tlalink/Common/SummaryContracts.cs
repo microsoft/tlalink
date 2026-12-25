@@ -142,6 +142,15 @@ public sealed record DafnySummary(string Status, string Claim, string Directory,
 }
 public sealed record RegressionSummary(string Status, string Claim, string Directory,
     List<Issue> Diagnostics, string Boundary) : CommandSummaryResult("csharp-regression-result");
+public sealed record RustTraceSummary(string Status, string Claim, string Directory, int EventCount,
+    List<Issue> Diagnostics, string Boundary) : CommandSummaryResult("rust-trace-result");
+public sealed record RustSourceSummary(string Status, string Claim, string Directory, int Symbols, int Calls,
+    int References, List<Issue> Diagnostics, List<string> Limitations, RustSourceCompilerContext Compiler)
+    : CommandSummaryResult("rust-source-result");
+public sealed record RustLinksSummary(string Status, string Language, List<RustResolvedLink> Links,
+    List<Issue> Diagnostics, string Boundary) : CommandSummaryResult("rust-links-result");
+public sealed record RustLinkEditSummary(string Status, string Binding, RustSourceSymbol Source,
+    LinkEdit Edit, string Boundary) : CommandSummaryResult("rust-link-edit");
 public sealed record EvidenceInspectionSummary([property: JsonIgnore] string NativeKind, string ArchiveStatus,
     string CurrentApplicability, List<Issue> Diagnostics, string? SemanticStatus = null,
     string? RecordedStatus = null, string? AcceptanceStatus = null, string? AnalysisStatus = null,

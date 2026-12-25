@@ -238,17 +238,14 @@ public static class TraceValidation
         string log = stdout.GetAwaiter().GetResult() + "\n" + stderr.GetAwaiter().GetResult();
         File.WriteAllText(Path.Combine(output, "TLC.log"), log);
         CheckPins(pins);
-        bool witness = !timedOut && process.ExitCode == 12 && log.Contains("Invariant TLNotMatched is violated.", StringComparison.Ordinal);
-        bool rejected = !timedOut && process.ExitCode == 0 &&
-            log.Contains("Model checking completed. No error has been found.", StringComparison.Ordinal) &&
-            Regex.IsMatch(log, @"(?m)^\d+ states generated, \d+ distinct states found, 0 states left on queue\.");
+        string status = Classify(log, process.ExitCode, timedOut);
         TraceValidationResult result = new(
-            Schema.Version, "trace-validation", "validate-trace", witness ? "conforms" : rejected ? "rejected" : "incomplete",
+            Schema.Version, "trace-validation", "validate-trace", status,
             events.Length, manifest.BindingId, process.ExitCode, timedOut,
             requestedResources, resources, timeout,
             new(java.Java, arguments, output),
             new(init, next, hidden),
-            rejected
+            status == "rejected"
                 ? [new Issue(ErrorCode.TraceRejected, "The complete recorded execution has no witness in the selected model and hidden-step assumptions.")]
                 : [],
             Files.Hash(Path.Combine(output, "TlaLinkTraceCheck.tla")),
@@ -258,6 +255,11 @@ public static class TraceValidation
         Files.WriteNew(Path.Combine(output, "result.json"), result);
         return result;
     }
+
+    internal static string Classify(string log, int exitCode, bool timedOut) =>
+        !timedOut && exitCode == 12 && log.Contains("Invariant TLNotMatched is violated.", StringComparison.Ordinal) ? "conforms" :
+        !timedOut && exitCode == 0 && log.Contains("Model checking completed. No error has been found.", StringComparison.Ordinal) &&
+            Regex.IsMatch(log, @"(?m)^\d+ states generated, \d+ distinct states found, 0 states left on queue\.") ? "rejected" : "incomplete";
 
     private static void CheckPins(Dictionary<string, string> pins)
     {

@@ -32,6 +32,7 @@ public sealed record CaptureAnnotation(string Binding, CapturePoint? Point = nul
     List<string>? Observe = null, string? Guard = null, CapturedType? Type = null,
     string? Units = null, string? Reason = null, SchedulingHook? Hook = null) : SourceAnnotation
 {
+    public List<CapturedType>? ArgumentTypes { get; init; }
     [JsonIgnore]
     public override string Identity => Binding;
 

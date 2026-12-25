@@ -8,17 +8,6 @@ using Microsoft.CodeAnalysis.Text;
 namespace TlaLink;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record Observation(string Id, string Operator, string Type, [property: JsonRequired] int Arity = 0);
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record EventBinding(string Model, string Step, string Operator, int Arity, string Point,
-    string Classification, List<Observation> Observations, [property: JsonRequired] bool Entity = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? ArgumentTypes = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<StateObservation>? States = null)
-{
-    [JsonRequired]
-    public string Binding { get; init; } = "";
-}
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record InstrumentManifest(int SchemaVersion, string BindingId, Dictionary<string, string> Fingerprints,
     Dictionary<string, string> GeneratedFiles, List<EventBinding> Events, string Boundary)
 {
@@ -27,11 +16,6 @@ public sealed record InstrumentManifest(int SchemaVersion, string BindingId, Dic
     [JsonRequired]
     public int AnnotationVersion { get; init; } = Markup.Version;
 }
-/// <summary>A primitive instance snapshot taken after a bound site completes, compared with Kind!View(Model) in the post-state.</summary>
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record StateObservation(string Instance, string KindInstance, string Model, List<StateObservationField> Fields);
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record StateObservationField(string Name, string Type);
 public sealed record ModelBinding(string Model, Tag Tag, Endpoint Endpoint, int Arity);
 internal sealed record InstrumentationIdentity(Dictionary<string, string> Fingerprints, List<EventBinding> Events);
 
@@ -171,6 +155,9 @@ public static class Instrumentation
                     argumentTypes.Add(type == null ? throw new InputException(ErrorCode.InvalidInstrumentation, "Unresolved action argument type.") : TypeName(type));
                 }
             }
+            if (binding.Capture?.ArgumentTypes is { } explicitTypes &&
+                !explicitTypes.Select(t => t.ToString().ToLowerInvariant()).SequenceEqual(argumentTypes))
+                throw new InputException(ErrorCode.InvalidInstrumentation, "Explicit argument types disagree with compiler-resolved C# types.");
             ModelBinding? action = models.SingleOrDefault(m => m.Model == binding.Model && m.Tag.Kind == "step" && m.Tag.Identity == tag.Identity);
             if (classification == "transition" && action is null) throw new InputException(ErrorCode.InvalidInstrumentation, "Observable transition has no model action.");
             int identities = (action?.Arity ?? 0) - arguments.Count;

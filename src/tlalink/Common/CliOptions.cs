@@ -12,7 +12,7 @@ public sealed class CliOptions
     public string DisplayCommand { get; }
     public CliOptions(string[] args)
     {
-        if (args.Length == 0) throw new InputException("Usage: TlaLink <project|campaign|evidence|source|links|tla|veil|dafny|apalache|p|regression|integrated|synchronization|toolchain> <action> [--option value ...]");
+        if (args.Length == 0) throw new InputException("Usage: TlaLink <project|campaign|evidence|source|links|tla|veil|dafny|apalache|p|rust|regression|integrated|synchronization|toolchain> <action> [--option value ...]");
         int optionStart = 1;
         if (args[0] == "project")
         {
@@ -84,7 +84,7 @@ public sealed class CliOptions
             };
             optionStart = 2;
         }
-        else if (args[0] is "dafny" or "apalache" or "p" or "regression" or "integrated" or "synchronization")
+        else if (args[0] is "dafny" or "apalache" or "p" or "rust" or "regression" or "integrated" or "synchronization")
         {
             string group = args[0];
             Action = RequireAction(args, group + " <action>");
@@ -92,6 +92,10 @@ public sealed class CliOptions
                 ("dafny", "check") => "check-dafny", ("dafny", "read") => "read-dafny",
                 ("apalache", "check") => "check-apalache", ("apalache", "read") => "read-apalache",
                 ("p", "inspect") => "inspect-p", ("p", "check") => "check-p", ("p", "read") => "read-p",
+                ("rust", "check") => "check-rust", ("rust", "read") => "read-rust",
+                ("rust", "inspect") => "inspect-rust-source", ("rust", "read-source") => "read-rust-source",
+                ("rust", "symbols") => "rust-symbols",
+                ("rust", "links") => "rust-links",
                 ("regression", "check") => "check-regression", ("regression", "read") => "read-regression",
                 ("integrated", "inspect") => "inspect-integrated", ("integrated", "verify") => "verify-integrated",
                 ("integrated", "test") => "test-integrated", ("integrated", "read") => "read-integrated",
@@ -99,10 +103,18 @@ public sealed class CliOptions
                 _ => throw new InputException("Unknown " + group + " action: " + Action)
             };
             optionStart = 2;
+            if (group == "rust" && Action == "symbols")
+            {
+                Action = args.Length > 2 && args[2] is "find" or "show" or "resolve" or
+                    "references" or "callers" or "callees" or "describe" ? args[2] :
+                    throw new InputException(ErrorCode.InvalidSymbolQuery,
+                        "Usage: rust symbols <find|show|resolve|references|callers|callees|describe> --config <file> --output <new-directory>.");
+                optionStart = 3;
+            }
         }
         else Command = args[0];
         if (args[0] is not ("project" or "campaign" or "evidence" or "source" or "links" or "tla" or "veil" or
-            "dafny" or "apalache" or "p" or "regression" or "integrated" or "synchronization" or "toolchain"))
+            "dafny" or "apalache" or "p" or "rust" or "regression" or "integrated" or "synchronization" or "toolchain"))
             throw new InputException("Commands use a task namespace; run TlaLink without arguments for the namespace list.");
         if (Command == "toolchain")
             Action = args.Length > 1 && args[1] == "restore" ? args[1] :
@@ -145,6 +157,12 @@ public sealed class CliOptions
             ["inspect-p"] = ["config", "p", "output", "reference", "define", "timeout", "format"],
             ["check-p"] = ["config", "p", "output", "reference", "define", "timeout", "format"],
             ["read-p"] = ["result", "current", "format"],
+            ["check-rust"] = ["config", "jar", "output", "timeout", "format", "arg"],
+            ["read-rust"] = ["result", "current", "format"],
+            ["inspect-rust-source"] = ["config", "output", "timeout", "format"],
+            ["read-rust-source"] = ["result", "current", "format"],
+            ["rust-symbols"] = ["config", "output", "timeout", "format", "name", "id", "file", "line", "column"],
+            ["rust-links"] = ["config", "output", "timeout", "format", "jar", "binding", "symbol"],
             ["gc"] = ["store", "pins", "grace-hours", "apply", "exclusive", "output", "format"],
             ["expand"] = ["project", "output", "format"],
             ["project-schema"] = ["output", "format"],

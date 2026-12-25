@@ -59,6 +59,10 @@ public static class Markup
                 Name(capture.Binding);
                 ValidateList(capture.Observe, identifiers: true);
                 ValidateList(capture.Arguments, identifiers: false);
+                if (capture.ArgumentTypes != null && (capture.Arguments == null ||
+                    capture.ArgumentTypes.Count != capture.Arguments.Count ||
+                    capture.ArgumentTypes.Count is < 1 or > 8))
+                    throw new JsonException("Explicit capture argument types must match 1..8 arguments.");
                 if (new[] { capture.Actor, capture.Operation, capture.Connection, capture.Entity, capture.Guard, capture.Units, capture.Reason }
                     .Any(value => value != null && string.IsNullOrWhiteSpace(value))) throw new JsonException("Empty capture option.");
                 result.Add(new(capture, start, end));

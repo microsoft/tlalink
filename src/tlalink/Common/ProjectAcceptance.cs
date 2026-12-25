@@ -168,7 +168,7 @@ public static class ProjectAcceptance
             }
             if (stage.Kind != "tlc" && stage.StoredResults != null)
                 Error(ErrorCode.WorkflowStageInconsistent, "Only tlc stages can carry stored results: " + stage.Id);
-            if (result is CSharpRegressionResult or DafnyResult or VeilResult or VeilTraceResult)
+            if (result is CSharpRegressionResult or DafnyResult or VeilResult or VeilTraceResult or RustTraceResult or RustSourceResult)
             {
                 string engine = Path.Combine(directory, stage.Id, "engine");
                 IArtifactEvidence artifact = (IArtifactEvidence)result;
@@ -178,12 +178,16 @@ public static class ProjectAcceptance
                     issues.AddRange(result is CSharpRegressionResult regression ? CSharpRegression.Validate(regression, engine, true) :
                         result is VeilResult veil ? VeilBackend.Validate(veil, engine, true) :
                         result is VeilTraceResult veilTrace ? VeilTraceBackend.Validate(veilTrace, engine, true) :
+                        result is RustTraceResult rustTrace ? RustTrace.Validate(rustTrace, engine, true) :
+                        result is RustSourceResult rustSource ? RustSource.Validate(rustSource, engine, true) :
                         DafnyAnalysisBackend.Validate((DafnyResult)result, engine));
                 (int timeout, string configHash, string config) = result switch {
                     CSharpRegressionResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
                     DafnyResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
                     VeilResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
                     VeilTraceResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
+                    RustTraceResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
+                    RustSourceResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
                     _ => throw new InvalidOperationException("Unsupported native stage.")
                 };
                 if (timeout != selectedStage.TimeoutSeconds ||
@@ -192,6 +196,19 @@ public static class ProjectAcceptance
                     result is DafnyResult dafny && !FilePaths.Comparer.Equals(dafny.Dafny,
                         ProjectInputs.Resolve(path, project.Tools.Dafny!.Path)))
                     Error(ErrorCode.WorkflowStageInconsistent, "Native regression/Dafny evidence differs from the declared config/tool/deadline.");
+                if (result is RustTraceResult { Validation: { } validation } rust)
+                {
+                    ExecutionReceipt receipt = ProjectInputs.Read<ExecutionReceipt>(Path.Combine(engine, "execution", "execution.json"));
+                    string[] arguments = validation.Invocation.Arguments;
+                    int classPath = Array.IndexOf(arguments, "-cp");
+                    if (!receipt.RunArguments.Skip(2).SequenceEqual(selectedStage.Arguments ?? []) ||
+                        classPath < 0 || classPath + 1 >= arguments.Length ||
+                        rust.Fingerprints.GetValueOrDefault(ProjectInputs.Resolve(path, project.Tools.Jar!.Path)) !=
+                            project.Tools.Jar.Sha256.ToLowerInvariant() ||
+                        !File.Exists(arguments[classPath + 1]) ||
+                        Files.Hash(arguments[classPath + 1]) != project.Tools.Jar.Sha256.ToLowerInvariant())
+                        Error(ErrorCode.WorkflowStageInconsistent, "Rust harness arguments or TLC tool differ from the declared stage.");
+                }
             }
             if (result is SynchronizationResult synchronization &&
                 (!FilePaths.Comparer.Equals(synchronization.Region.Scope, RecordedPath(ProjectInputs.Resolve(path, selectedStage.Scope!))) ||

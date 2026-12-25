@@ -56,11 +56,96 @@ new builds retain their actual selected closure for review. Backend-bundled
 dependencies remain an explicit distribution boundary rather than being
 replaced merely to match a version number.
 
-The implementation-facing design targets the C#/.NET toolchain, not a
-language-neutral source abstraction. Roslyn supplies C# resolution and capture
-validation; compiler context, compiled adapters and loaded .NET binaries tie
-execution evidence to that implementation. TLA+, Veil, Dafny and P remain distinct
-formal backends supporting the C# workflow.
+The compiler-resolved implementation-facing design targets the C#/.NET
+toolchain, not a language-neutral source abstraction. Roslyn supplies C#
+resolution and capture validation; compiler context, compiled adapters and
+loaded .NET binaries tie execution evidence to that implementation. Rust adds a
+narrow manual-capture execution bridge and selected semantic source queries, not source-check parity. TLA+, Veil,
+Dafny and P remain distinct formal backends.
+
+### Rust execution boundary
+
+Rust-specific code lives in `Rust`. Common event bindings, trace envelopes,
+execution receipts, native TLC matching and campaign acceptance are reused.
+The execution receipt explicitly discriminates C# and Rust; Rust has its own
+typed compiler context and independent receipt validation rather than filling
+Roslyn fields with Rust meanings. Existing C# capture/source-selector checks
+remain unchanged; only an explicitly selected Rust model frontend permits
+manual capture metadata without a source selector.
+
+The first slice selects one dependency-free Cargo binary and explicit `.rs`
+inputs. It copies those sources plus Cargo.toml/Cargo.lock into a fresh workspace,
+runs Cargo offline/locked/frozen with an isolated Cargo home and sanitized Rust
+environment, and checks rustc dependency information against the exact selected
+source list. Cargo runs from the filesystem root, not the copied project's
+directory, to prevent parent/project configuration discovery; root Cargo
+configuration is rejected. Compiler version, executable bytes and the selected
+compiler/runtime library inventory are pinned. System linker/platform libraries
+remain outside this closure.
+
+The trusted Rust harness emits the ordinary trace envelope without asserting
+binary hashes. TlaLink preserves that original capture, checks its executable
+identity and supported serial event shape, and records the hash of the executable
+it actually launched in a separate canonical trace. This is launch provenance,
+not authentication or a proof that arbitrary capture code is faithful. Structured captures carry explicitly declared Int32/Boolean/string arguments,
+guarded scalar observations, completion/fault/cleanup points and explicit
+handoff causes. Recorder identities do not establish causality; predecessors
+are reconstructed from operation, thread and actual guard order plus declared
+causes. No global timestamp order, inferred snapshots or unsupported-feature
+fallbacks are introduced.
+
+`rust-trace` stages retain native TLC results and independent archive readers.
+Input currentness, native-log consistency, manual-correspondence reviews and
+acceptance remain distinct. This is compatible with the proposed
+[future evidence work in PR 36](https://github.com/microsoft/tlalink/pull/36):
+digests, matching frontiers and coverage can consume common binding/event
+contracts, while capture faithfulness and language-specific replay remain
+separate. This slice does not implement those proposals or treat a model
+counterexample as an executable Rust schedule.
+
+Rust trace configuration selects `backend = "tlc"` with `tlc_config`, or
+`backend = "veil"` with an explicit module and graph/product bounds. Both
+consume model-owned `@link` captures and optional exact Rust declaration
+selectors from a pinned `source_analysis`. Native Veil graph export and the
+existing causal matcher are reused; archived witnesses and completed rejections
+are independently rechecked without rerunning Lean. Lean kernel safety/history
+theorems remain model claims, not proofs that Rust implements the model.
+
+Explicit `context_inputs` support ordinary local workspace/path dependencies
+without implicit source discovery. Cargo metadata rejects undeclared dependency
+manifests, generated code and unsupported target kinds. Compiler dependency
+information must include selected sources and may refer only to declared copied
+inputs. The semantic bridge loads the selected standard-library source context
+and attaches the native HIR database for type/diagnostic queries. The structured
+fixture checks local dependencies, model-owned link edits, typed observations,
+successful `Drop`, cross-thread handoffs and a leaked-operation control on both
+TLC and Veil, plus separately audited Lean model proofs.
+
+The source-resolution bridge is a separately built Rust executable using pinned
+rust-analyzer Cargo-loader/HIR/IDE crates. A narrow typed JSON protocol isolates
+upstream API churn from TlaLink's C# workflow. The common native-toolchain
+descriptor selects one tested Rust release for the helper/examples/CI and a 1.98
+minimum; older source toolchains fail explicitly instead of being upgraded.
+The helper is not bundled into the .NET tool package.
+
+An explicit Cargo manifest, selected sources, features, target and pinned
+Cargo/rustc/helper executables define the source request. Sources are copied to a
+new workspace; the helper loads it offline, reports the byte-pinned VFS input
+closure, and returns declarations, native monikers, function/field types,
+selected-source references, explicit calls, awaits and native inactive-cfg spans.
+Moniker identities retain both descriptor kinds and names. UTF-8 native offsets
+are exposed as one-based UTF-16 line/column locations for the C# consumer.
+Containing-declaration identities disambiguate position queries without choosing
+the shortest span heuristically. Archive readers reconstruct projections from
+the retained request/native result without rerunning rust-analyzer.
+
+This establishes useful source-navigation parity, not a Roslyn-equivalent
+compiler context or source/model bridge. Native HIR diagnostics identify selected
+typing defects; full compiler diagnostics, CFG/dominance, alias and cleanup
+analysis, generated/procedural-macro context, implicit effects and automatic
+instrumentation remain gaps. Missing/ambiguous native definitions and incomplete
+analysis stay explicit. Compiler-derived MIR extraction such as Charon remains
+a separate future candidate for deeper structural obligations.
 
 The Veil adapter elaborates a working copy with a Lean bridge inside the
 authored module. Native syntax ranges identify state, initializer, procedure,

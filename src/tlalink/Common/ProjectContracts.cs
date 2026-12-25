@@ -94,7 +94,7 @@ public sealed class WorkflowRun
 public static class ProjectInputs
 {
     internal static readonly string[] StageKinds = [
-        "inspect", "verify", "oracle", "inputs", "tlc", "trace", "synchronization", "csharp-regression", "dafny-verify", "lean-verify",
+        "inspect", "verify", "oracle", "inputs", "tlc", "trace", "rust-trace", "rust-source", "synchronization", "csharp-regression", "dafny-verify", "lean-verify",
         "apalache-typecheck", "apalache-check", "apalache-inductive", "veil-inductive",
         "veil-model-check", "veil-temporal-check", "veil-temporal-proof", "veil-trace",
         "p-inspect", "p-pchecker", "p-pex", "p-psym", "p-pverifier", "p-pobserve"
@@ -211,6 +211,25 @@ public static class ProjectInputs
                                 "Veil trace stages select one veil-trace-analysis config and optional executable arguments.");
                         VeilTraceAnalysis trace = VeilTraceBackend.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
                         VeilPrimitiveUses(path, stage, trace.Scope);
+                    }
+                    else if (stage.Kind == "rust-source")
+                    {
+                        if (stage.Config == null || stage.Bindings != null || stage.Models != null ||
+                            stage.Sources != null || stage.Scope != null || stage.Target != null || stage.Arguments != null ||
+                            stage.Primitives != null || stage.Fairness != null || stage.Resources != null)
+                            throw new InputException(ErrorCode.InvalidWorkflowInput, "Rust source stages take one rust-source-analysis config.");
+                        _ = RustSource.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
+                    }
+                    else if (stage.Kind == "rust-trace")
+                    {
+                        if (stage.Config == null || stage.Bindings != null ||
+                            stage.Models != null || stage.Sources != null || stage.Scope != null ||
+                            stage.Target != null || stage.Primitives != null || stage.Fairness != null || stage.Resources != null)
+                            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                                "Rust trace stages require pinned TLC and one rust-trace-analysis config, with optional harness arguments.");
+                        RustTraceAnalysis rust = RustTrace.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
+                        if (rust.Backend == "tlc" && project.Tools.Jar == null)
+                            throw new InputException(ErrorCode.InvalidWorkflowInput, "Rust TLC traces require a pinned JAR.");
                     }
                     else if (stage.Kind == "lean-verify")
                     {

@@ -7,6 +7,8 @@ internal static class AnalysisDocuments
     internal static bool MatchesStage(string stage, IAnalysisResult result) => stage switch {
         "tlc" => result is TlcResult, "trace" => result is TraceValidationResult,
         "veil-trace" => result is VeilTraceResult,
+        "rust-trace" => result is RustTraceResult,
+        "rust-source" => result is RustSourceResult,
         "csharp-regression" => result is CSharpRegressionResult, "dafny-verify" => result is DafnyResult,
         "inputs" => result is ModelInputsResult, "synchronization" => result is SynchronizationResult,
         _ when VeilChecks.IsStage(stage) => result is VeilResult v && v.Stage == stage,
@@ -33,6 +35,8 @@ internal static class AnalysisDocuments
             "lean-verification-result" => Deserialize<LeanVerificationResult>(root),
             "veil-result" => Deserialize<VeilResult>(root),
             "veil-trace-result" => Deserialize<VeilTraceResult>(root),
+            "rust-trace-result" => Deserialize<RustTraceResult>(root),
+            "rust-source-result" => Deserialize<RustSourceResult>(root),
             "p-result" => Deserialize<PPacket>(root),
             "apalache-result" => Deserialize<ApalachePacket>(root),
             "model-inputs" => Deserialize<ModelInputsResult>(root),

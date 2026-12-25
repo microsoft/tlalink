@@ -12,7 +12,7 @@ public static class TestTools
             "--core" or "--diagnostics" or "--symbols" or "--veil" or "--veil-kinds" or "--veil-trace" or "--veil-scale" => [],
             "--apalache" => [Jar(root), Apalache(root)],
             "--p" => [PCompiler(root)],
-            "--trace" or "--primitives" or "--links" or "--frontend" => [Jar(root)],
+            "--trace" or "--rust" or "--rust-next" or "--primitives" or "--links" or "--frontend" => [Jar(root)],
             "--integrated" or "--workflow" or "--evidence" => [Jar(root), Dafny(root)],
             null => [Jar(root), Apalache(root), Dafny(root), PCompiler(root)],
             _ => throw new ArgumentException("Unknown test selection: " + selection)

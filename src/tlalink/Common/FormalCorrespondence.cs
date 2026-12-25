@@ -6,7 +6,8 @@ public sealed record ResolvedCorrespondence(string Id, SourceBinding Implementat
 public static class FormalCorrespondence
 {
     public static List<FormalLinkDeclaration> Attach(string path, string text, IEnumerable<NativeDeclarationSpan> declarations,
-        List<(int Start, int End, string Content)> comments, bool instances = false)
+        List<(int Start, int End, string Content)> comments, bool instances = false,
+        ImplementationLanguage implementationLanguage = ImplementationLanguage.CSharp)
     {
         List<NativeDeclarationSpan> native = declarations.OrderBy(d => d.Start).ThenByDescending(d => d.End).ToList();
         if (native.Any(d => d.Start < 0 || d.End <= d.Start || d.End > text.Length))
@@ -34,7 +35,7 @@ public static class FormalCorrespondence
             {
                 List<CaptureAnnotation> captures = parsed.Select(a => a.Declaration).OfType<CaptureAnnotation>()
                     .Where(c => c.Binding == binding.Id).ToList();
-                if (captures.Count > 0 && binding.Source == null)
+                if (captures.Count > 0 && binding.Source == null && implementationLanguage != ImplementationLanguage.Rust)
                     throw new InputException(ErrorCode.InvalidAttachment, "Formal capture metadata requires a source selector.");
                 result.Add(new(binding, endpoint.Endpoint, endpoint.Arity, captures.Count == 0 ? null : captures,
                     exclusions.Count == 0 ? null : exclusions));

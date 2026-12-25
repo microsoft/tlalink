@@ -6,8 +6,42 @@ for architecture and evidence boundaries before changing behavior. This is a
 C#/.NET 10 tool for TLA+, Veil, Dafny and P source/model evidence, not a bundled agent
 or hosted AI service. Design and document it around the C#/.NET toolchain:
 Roslyn source resolution, explicit C# compiler context, and build/execution
-evidence. Formal backends complement that focus; do not present the tool as
-language-agnostic or imply support for other implementation languages.
+evidence. Rust additionally supports a separately built rust-analyzer semantic
+bridge, explicit Cargo harness execution and manual finite-trace capture, not
+source/model-link or automatic-instrumentation parity. Keep its implementation
+in `Rust`; share evidence and trace
+contracts, not Roslyn syntax or language semantics. Do not present the tool as
+language-agnostic or imply source-check parity between C# and Rust.
+
+Rust trace stages use model-owned `@link` binding/capture metadata and the existing
+trace envelope and execution receipt. Structured Rust supports explicitly typed
+scalar arguments, lock-consistent observations, invoke/commit/complete/fault/cleanup
+points and explicit causal handoffs, with pinned local workspace/path dependencies.
+TLC and Veil consume the same bindings/captures; Lean kernel model proofs remain
+separate claims. Source selectors use exact native declaration IDs; link updates
+preserve other annotations and use the ordinary exclusive-edit helper. Unsupported
+statement selectors, registry dependencies, generated code and procedural macros
+remain incomplete. Cargo runs
+offline in a fresh copied workspace with isolated configuration; it never installs
+tools. Record actual compiler inputs, selected Rust tools and their compiler/runtime
+library closure. System linker/platform libraries remain a declared trust boundary.
+Manual emissions require correspondence review; trace inclusion does not establish
+Rust refinement, memory safety or progress. Future digest/frontier/ghost/replay work
+must consume shared binding/event evidence rather than introduce a Rust catalogue.
+
+Rust source inspection uses the pinned `ra_ap_load-cargo`/HIR/IDE bridge and an
+explicit Cargo context. Preserve descriptor kinds in native moniker identities;
+never replace them with line numbers or infer source/model pairs from names.
+Report native inactive-cfg spans separately from missing or ambiguous definitions.
+Build scripts/procedural macros, implicit effects and full compiler/CFG parity
+remain unsupported boundaries, not empty successful checks. Build/provision the
+bridge explicitly; inspection never restores dependencies. `native-toolchain.json`
+owns one tested Rust pin and the 1.98 minimum for the helper, examples and CI.
+The separately built helper is not currently bundled into the .NET tool package.
+Require unambiguous non-local identities and explicit call targets for this
+supported profile. Local/field shorthand is not an ambiguity when exactly one
+non-local definition resolves. Never pick one of several non-local candidates,
+erase concurrency, or silently rewrite code to make a model pass.
 
 Keep shared workflow/C# infrastructure in `Common`, P in `PLang`, SANY and
 TLA bindings in `Tla`, TLC execution/trace matching in `Tlc`, PlusCal-specific

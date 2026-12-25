@@ -99,6 +99,31 @@ jobs:
             Tee-Object -FilePath (Join-Path $reports 'native.log')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Provision the pinned Rust toolchain
+        run: |
+          . .\scripts\Native-Toolchain.ps1
+          $pin = Get-TlaLinkNativeToolchain $PWD
+          rustup toolchain install $pin.rust.version --profile minimal --component rust-src
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $rustc = rustup which --toolchain $pin.rust.version rustc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $cargo = rustup which --toolchain $pin.rust.version cargo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "TLALINK_RUSTC=$rustc" >> $env:GITHUB_ENV
+          "TLALINK_CARGO=$cargo" >> $env:GITHUB_ENV
+          $toolchain = Split-Path (Split-Path $rustc)
+          $bridge = & .\scripts\Build-RustBridge.ps1 -Toolchain $toolchain -Restore
+          if (!$bridge -or !(Test-Path -LiteralPath $bridge)) { throw 'Rust source bridge build did not produce its executable.' }
+          "TLALINK_RUST_BRIDGE=$bridge" >> $env:GITHUB_ENV
+
+      - name: Run native Rust execution and trace controls
+        run: |
+          $reports = Join-Path $env:RUNNER_TEMP 'tlalink-ci'
+          $tests = Join-Path $PWD 'tests\TlaLink.Tests\bin\Release\net10.0\TlaLink.Tests.dll'
+          dotnet $tests . (Join-Path $reports 'rust-results.json') --rust 2>&1 |
+            Tee-Object -FilePath (Join-Path $reports 'rust.log')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Smoke-test installed native bridge and instrumentation
         run: |
           $package = @(Get-ChildItem -LiteralPath .\.tools\packages -Filter '*.nupkg')
@@ -157,6 +182,19 @@ jobs:
 
       - name: Build and run Veil native tests
         run: |
+          . .\scripts\Native-Toolchain.ps1
+          $pin = Get-TlaLinkNativeToolchain $PWD
+          rustup toolchain install $pin.rust.version --profile minimal --component rust-src
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:TLALINK_RUSTC = rustup which --toolchain $pin.rust.version rustc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:TLALINK_CARGO = rustup which --toolchain $pin.rust.version cargo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $toolchain = Split-Path (Split-Path $env:TLALINK_RUSTC)
+          $env:TLALINK_RUST_BRIDGE = & .\scripts\Build-RustBridge.ps1 -Toolchain $toolchain -Restore
+          if (!$env:TLALINK_RUST_BRIDGE -or !(Test-Path -LiteralPath $env:TLALINK_RUST_BRIDGE)) {
+            throw 'Rust semantic bridge build did not produce an executable.'
+          }
           dotnet restore TlaLink.sln --configfile NuGet.Config --nologo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet build TlaLink.sln --configuration Release --no-restore --nologo
