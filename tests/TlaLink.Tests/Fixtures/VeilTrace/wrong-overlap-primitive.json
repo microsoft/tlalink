@@ -1,0 +1,22 @@
+{
+  "schema_version": 4,
+  "kind": "primitive",
+  "id": "permit-gate",
+  "type": "T:VeilPrimitiveExample.PermitGate",
+  "sources": ["PermitGate.cs"],
+  "primitive_kind": "admission-gate",
+  "operations": [
+    {"member": "M:VeilPrimitiveExample.PermitGate.TryEnter", "role": "try-acquire", "actions": ["TryEnter"]},
+    {"member": "M:VeilPrimitiveExample.PermitGate.Exit", "role": "release", "actions": ["Exit"], "precondition": "ExitEnabled"},
+    {"member": "M:VeilPrimitiveExample.PermitGate.Close", "role": "close", "actions": ["Close"]}
+  ],
+  "verification": {"scenarios": ["gate-kind"], "inspection": "gate-inspection"},
+  "assumptions": [],
+  "limits": ["This wrong closure model is a rejection control, not a verified primitive."],
+  "state_mapping": {
+    "count": "this.count",
+    "closed": "this.closed",
+    "signaled": "this.signaled"
+  },
+  "state_lock": "F:VeilPrimitiveExample.PermitGate.sync"
+}

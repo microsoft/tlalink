@@ -78,6 +78,16 @@ public static class ProjectAcceptance
             if (run.Assumptions.Where(a => a.Stage == declared.Id).ToList() is { Count: > 1 } ||
                 Schema.Hash(run.Assumptions.FirstOrDefault(a => a.Stage == declared.Id)?.Fairness ?? []) != Schema.Hash(declared.Fairness ?? []))
                 Error(ErrorCode.WorkflowStageInconsistent, "Run fairness assumptions differ from the declared fairness of stage " + declared.Id + ".");
+        foreach (AnalysisStage declared in scenario.Stages.Where(s => VeilChecks.IsStage(s.Kind)))
+        {
+            string config = RecordedPath(ProjectInputs.Resolve(path, declared.Config!));
+            VeilAnalysis analysis = ProjectInputs.Read<VeilAnalysis>(config);
+            List<FairnessAssumption> expected = analysis.Fairness == null ? [] :
+                [new(Assumption: analysis.Fairness)];
+            if (run.Assumptions.Where(a => a.Stage == declared.Id).ToList() is { Count: > 1 } ||
+                Schema.Hash(run.Assumptions.FirstOrDefault(a => a.Stage == declared.Id)?.Fairness ?? []) != Schema.Hash(expected))
+                Error(ErrorCode.WorkflowStageInconsistent, "Run Veil fairness differs from the archived analysis of stage " + declared.Id + ".");
+        }
         List<PrimitiveVerificationStatus> Verified(SelectedPrimitive primitive)
         {
             string inspection = primitive.Primitive.Verification.Inspection;
@@ -96,6 +106,12 @@ public static class ProjectAcceptance
             !run.Stages.Select(s => s.Id).Order().SequenceEqual(scenario.Stages.Select(s => s.Id).Order()))
             Error(ErrorCode.WorkflowExecutionIncomplete, "The run does not contain exactly the declared stages.");
         if (run.Fingerprints.Count == 0 || run.Artifacts.Count == 0) Error(ErrorCode.WorkflowProvenanceInconsistent, "Missing run provenance.");
+        if (run.Fingerprints.ContainsKey("tool:tlalink-sha256"))
+            foreach (AnalysisStage stage in scenario.Stages)
+                if (run.Fingerprints.GetValueOrDefault(ExecutionSemantics.Key(stage.Kind)) !=
+                    ExecutionSemantics.Version(stage.Kind))
+                    Error(ErrorCode.WorkflowEvidenceStale,
+                        "Run execution semantics differ for " + stage.Kind + "; collect fresh evidence.");
         foreach (var pin in run.Fingerprints.Where(p => FilePaths.IsAbsolute(p.Key)))
         {
             string archived = SafePath(directory, Path.Combine("inputs", pin.Value));
@@ -152,7 +168,7 @@ public static class ProjectAcceptance
             }
             if (stage.Kind != "tlc" && stage.StoredResults != null)
                 Error(ErrorCode.WorkflowStageInconsistent, "Only tlc stages can carry stored results: " + stage.Id);
-            if (result is CSharpRegressionResult or DafnyResult)
+            if (result is CSharpRegressionResult or DafnyResult or VeilResult or VeilTraceResult)
             {
                 string engine = Path.Combine(directory, stage.Id, "engine");
                 IArtifactEvidence artifact = (IArtifactEvidence)result;
@@ -160,10 +176,14 @@ public static class ProjectAcceptance
                 issues.AddRange(snapshot);
                 if (snapshot.Count == 0)
                     issues.AddRange(result is CSharpRegressionResult regression ? CSharpRegression.Validate(regression, engine, true) :
+                        result is VeilResult veil ? VeilBackend.Validate(veil, engine, true) :
+                        result is VeilTraceResult veilTrace ? VeilTraceBackend.Validate(veilTrace, engine, true) :
                         DafnyAnalysisBackend.Validate((DafnyResult)result, engine));
                 (int timeout, string configHash, string config) = result switch {
                     CSharpRegressionResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
                     DafnyResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
+                    VeilResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
+                    VeilTraceResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
                     _ => throw new InvalidOperationException("Unsupported native stage.")
                 };
                 if (timeout != selectedStage.TimeoutSeconds ||
@@ -209,8 +229,11 @@ public static class ProjectAcceptance
                 continue;
             }
             string current = WorkflowInputRoles.CurrentInput(path, run, pin.Key);
+            bool toolProvenance = Path.GetFileName(pin.Key).Equals("TlaLink.dll", StringComparison.OrdinalIgnoreCase) &&
+                run.Fingerprints.GetValueOrDefault("tool:tlalink-sha256") == pin.Value;
             if (!File.Exists(current) || Files.Hash(current) != pin.Value)
             {
+                if (toolProvenance) continue;
                 if (reviewOnly.Contains(current)) changedReviewInputs.Add(current);
                 else Error(ErrorCode.WorkflowEvidenceStale, "Stale current input: " + current);
             }
@@ -249,9 +272,11 @@ public static class ProjectAcceptance
             {
                 string? claim = result switch {
                     PPacket p => p.Claim, ApalachePacket a => a.Claim,
-                    CSharpRegressionResult r => r.Claim, DafnyResult d => d.Claim, _ => null
+                    CSharpRegressionResult r => r.Claim, DafnyResult d => d.Claim, VeilResult v => v.Claim,
+                    VeilTraceResult v => v.Claim, LeanVerificationResult lean => lean.Claim, _ => null
                 };
-                if ((PInputs.IsStage(selected.Kind) || ApalacheInputs.IsStage(selected.Kind) || selected.Kind is "csharp-regression" or "dafny-verify") &&
+                if ((PInputs.IsStage(selected.Kind) || ApalacheInputs.IsStage(selected.Kind) || VeilChecks.IsStage(selected.Kind) ||
+                    selected.Kind is "veil-trace" or "csharp-regression" or "dafny-verify") &&
                     claim != requirement.Claim)
                     Missing("evidence claim " + requirement.Claim);
                 List<string> diagnostics = result.Diagnostics.Select(d => d.Code).ToList();
@@ -272,6 +297,8 @@ public static class ProjectAcceptance
                 HashSet<string> cases = [];
                 if (result is PPacket pEvidence)
                     foreach (PSourceLink link in pEvidence.Links) tested.Add(link.Id);
+                if (result is VeilTraceResult veilTrace)
+                    tested.UnionWith(veilTrace.ObservedBindings);
                 if (result is IntegratedResult { Execution: { } execution })
                 {
                     tested.UnionWith(execution.TestedBindings);
@@ -339,8 +366,11 @@ public static class ProjectAcceptance
             }).ToList(),
             policy.Requirements.Where(r => r.Scenario == run.Scenario).SelectMany(r => r.Reviews ?? [])
                 .Concat(requiredInspections)
-                .Distinct().Select(id => new ReviewResult(id, ReviewStatus(path, project, id),
-                    LatestReview(path, project, id))).ToList(),
+                .Distinct().Select(id => {
+                    ReviewObligation obligation = project.Obligations.Single(o => o.Id == id);
+                    return new ReviewResult(id, ReviewStatus(path, project, id),
+                        LatestReview(path, project, id), obligation.Claim, obligation.Decision);
+                }).ToList(),
             issues.Select(i => i.Message).Distinct().ToList(),
             "Acceptance of declared bounded evidence and explicit reviews, not general C# refinement or host authentication.")
             { ChangedReviewInputs = changedReviewInputs, PolicyReassessment = comparison.Report, Assumptions = run.Assumptions };
@@ -421,12 +451,22 @@ public static class ProjectAcceptance
             ?? throw new InputException(ErrorCode.InvalidWorkflowInput, "Unknown obligation: " + id);
         string reviewer = options.Required("reviewer"), rationale = options.Required("rationale");
         string disposition = options.Get("disposition", "accepted");
-        ReviewOrigin origin = options.Get("origin", "human") switch {
+        string defaultOrigin = obligation.Origin == ReviewOrigin.Agent ? "agent" : "human";
+        ReviewOrigin origin = options.Get("origin", defaultOrigin) switch {
             "human" => ReviewOrigin.Human, "agent" => ReviewOrigin.Agent,
             _ => throw new InputException(ErrorCode.InvalidWorkflowInput, "Review origin must be human or agent.")
         };
         if (origin != obligation.Origin)
             throw new InputException(ErrorCode.InvalidWorkflowInput, "Review origin must match the obligation; agent inspection cannot satisfy human review.");
+        string? selection = options.Optional("selection");
+        if (obligation.Decision == null && selection != null ||
+            obligation.Decision != null && disposition == "accepted" &&
+                (selection == null || !obligation.Decision.Options.Any(option => option.Id == selection)) ||
+            disposition != "accepted" && selection != null)
+            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                obligation.Decision == null
+                    ? "Only a human decision obligation accepts --selection."
+                    : "An accepted human decision requires one declared --selection; pending or rejected reviews cannot select an option.");
         List<string> evidence = options.Many("evidence");
         if (string.IsNullOrWhiteSpace(reviewer) || string.IsNullOrWhiteSpace(rationale) ||
             disposition is not ("accepted" or "rejected" or "pending") || evidence.Count == 0)
@@ -466,7 +506,7 @@ public static class ProjectAcceptance
             current.Inputs.Select(p => fingerprints.Keys.Single(k =>
                 FilePaths.Comparer.Equals(ProjectInputs.Resolve(path, k), ProjectInputs.Resolve(path, p)))).ToList(), verification);
         ReviewDecision review = new(Schema.Version, "review-decision", id, Schema.Hash(obligation), disposition, reviewer,
-            rationale, DateTimeOffset.UtcNow, fingerprints, evidence, origin, support);
+            rationale, DateTimeOffset.UtcNow, fingerprints, evidence, origin, support, selection);
         directory = Path.Combine(ProjectInputs.Resolve(path, project.ReviewDirectory), id);
         Directory.CreateDirectory(directory);
         string output = Path.Combine(directory, DateTimeOffset.UtcNow.ToString("yyyyMMddTHHmmssfffffff") + "-" + Guid.NewGuid().ToString("N") + ".json");
@@ -489,6 +529,11 @@ public static class ProjectAcceptance
                 review.Disposition is not ("accepted" or "rejected" or "pending") || review.Fingerprints.Count == 0 ||
                 review.Evidence.Count == 0 || string.IsNullOrWhiteSpace(review.Reviewer) || string.IsNullOrWhiteSpace(review.Rationale))
                 throw new InputException(ErrorCode.InvalidWorkflowInput, "Invalid review decision: " + file);
+            if (review.Origin == ReviewOrigin.Agent && review.Selection != null ||
+                review.Origin == ReviewOrigin.Human && review.Disposition == "accepted" &&
+                    string.IsNullOrWhiteSpace(review.Selection) ||
+                review.Disposition != "accepted" && review.Selection != null)
+                throw new InputException(ErrorCode.InvalidWorkflowInput, "Invalid human decision selection: " + file);
             if (review.PrimitiveSupport is { } support && (support.Inputs.Count == 0 ||
                 support.Inputs.Distinct(FilePaths.Comparer).Count() != support.Inputs.Count ||
                 support.Verification.Any(v => v == null || !Schema.IsStableId(v.Scenario) || !review.Evidence.Contains(v.Receipt, FilePaths.Comparer)) ||

@@ -24,9 +24,9 @@ Point `$p` at the installed P compiler (see the
 [P analysis workflow](../../REFERENCE.md#p-analysis-workflow)):
 
 ```powershell
-$p = ".\.tools\p\.store\p\3.1.0\p\3.1.0\tools\net8.0\any\p.dll"
-.\TlaLink.ps1 inspect-p --config .\examples\P\credit.json --p $p --output .\Results\p-links
-.\TlaLink.ps1 check-p --config .\examples\P\credit.json --p $p --output .\Results\p-credit --timeout 60
+$p = ".\.tools\p\3.1.0\p.dll"
+.\TlaLink.ps1 p inspect --config .\examples\P\credit.json --p $p --output .\Results\p-links
+.\TlaLink.ps1 p check --config .\examples\P\credit.json --p $p --output .\Results\p-credit --timeout 60
 ```
 
 These P commands obtain annotation version 4 from the explicitly selected
@@ -37,8 +37,8 @@ generate one in a new directory:
 
 ```powershell
 .\examples\P\Initialize-Project.ps1 -PCompiler $p -Output .\Results\p-project
-.\TlaLink.ps1 run --project .\Results\p-project\project.json --scenario credit --output .\Results\p-project-run
-.\TlaLink.ps1 accept --project .\Results\p-project\project.json --run .\Results\p-project-run
+.\TlaLink.ps1 project run --project .\Results\p-project\project.json --scenario credit --output .\Results\p-project-run
+.\TlaLink.ps1 project accept --project .\Results\p-project\project.json --run .\Results\p-project-run
 ```
 
 The project is generated rather than kept in this folder because it pins the

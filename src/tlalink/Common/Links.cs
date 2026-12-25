@@ -41,7 +41,7 @@ public static class Links
         try
         {
             NativeLinkIndex native = NativeLinkIndex.Load([target], options, work, pins,
-                Primitives.ModulePath(scopePath, config, pins));
+                Primitives.ModulePath(scopePath, config, pins), scopePath);
             spans.AddRange(native.Spans);
             declarations.AddRange(native.Declarations);
             diagnostics.AddRange(native.Diagnostics);
@@ -123,8 +123,7 @@ public static class Links
                     if (source.Diagnostics.Any(d => d.Severity == "error")) throw Invalid("Unsupported source/capture attachment.");
                 }
                 string comment = payload.Bind.Count + payload.Capture.Count + payload.Exclude.Count + payload.Instance.Count == 0 ? "" :
-                    (target.Language == "tla" ? "(* @link " : "/* @link ") + Markup.Encode(payload) +
-                    (target.Language == "tla" ? " *)" : " */");
+                    Comment(target.Language, payload);
                 int start = attached.Count == 0 ? endpoint.Start : attached[0].Start;
                 int length = attached.Count == 0 ? 0 : attached[0].End - start;
                 string newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
@@ -178,8 +177,15 @@ public static class Links
         }
     }
 
+    internal static string Comment(string language, AnnotationPayload payload) => language switch {
+        "veil" => "/- @link " + Markup.Encode(payload) + " -/",
+        "tla" => "(* @link " + Markup.Encode(payload) + " *)",
+        _ => "/* @link " + Markup.Encode(payload) + " */"
+    };
+
     internal static List<(int Start, int End, string Content)> Comments(string text, string language)
     {
+        if (language == "veil") return FormalCorrespondence.Comments(text, nested: true, lean: true);
         if (language != "tla") return FormalCorrespondence.Comments(text, nested: language == "dafny");
         List<(int Start, int End, string Content)> result = Markup.TlaComments(text);
         foreach (var algorithm in result.Where(c => c.Content.TrimStart().StartsWith("--algorithm", StringComparison.Ordinal) ||

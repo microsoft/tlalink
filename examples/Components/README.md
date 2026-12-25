@@ -15,10 +15,9 @@ IDs as their formal endpoints, selected by
 From the repository root:
 
 ```powershell
-.\TlaLink.ps1 expand --project .\examples\Components\tlalink.project.json
-.\TlaLink.ps1 doctor --project .\examples\Components\tlalink.project.json --scenario complete
-.\TlaLink.ps1 plan --project .\examples\Components\tlalink.project.json --scenario complete
-.\TlaLink.ps1 inspect --annotation-version 4 --source .\examples\Components\src\Counter\Counter.cs --scope .\examples\Components\src\Counter\verification\scope.json --target counter --jar .\.tools\tla\v1.8.0\tla2tools.jar
+.\TlaLink.ps1 project expand --project .\examples\Components\tlalink.project.json
+.\TlaLink.ps1 project check --project .\examples\Components\tlalink.project.json --scenario complete
+.\TlaLink.ps1 tla inspect --annotation-version 4 --source .\examples\Components\src\Counter\Counter.cs --scope .\examples\Components\src\Counter\verification\scope.json --target counter --jar .\.tools\tla\v1.8.0\tla2tools.jar
 ```
 
 Expansion needs no checker installation. Doctor, plan and execution require the

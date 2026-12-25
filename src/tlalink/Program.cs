@@ -22,14 +22,18 @@ public static class Program
             if (options.Command == "links") return Links.Run(options);
             if (options.Command == "inspect-source") return SourceInventory.Run(options);
             if (options.Command == "report") return EvidenceReport.Run(options);
+            if (options.Command == "campaign-report") return CampaignReport.Run(options);
             if (options.Command == "check-synchronization") return SynchronizationRegion.Run(options, args);
             if (options.Command == "project-schema") return ProjectEditorSchema.Run(options);
             if (options.Command == "gc") return EvidenceGarbageCollection.Run(options);
             if (options.Command is "check-dafny" or "read-dafny") return DafnyAnalysisBackend.Run(options);
+            if (options.Command is "check-veil" or "read-veil") return VeilBackend.Run(options);
+            if (options.Command is "instrument-veil" or "validate-veil-trace" or "read-veil-trace")
+                return VeilTraceBackend.Run(options);
             if (options.Command is "check-regression" or "read-regression") return CSharpRegression.Run(options);
             if (options.Command is "check-apalache" or "read-apalache") return ApalacheBackend.Run(options);
             if (options.Command is "inspect-p" or "check-p" or "read-p") return PBackend.Run(options);
-            if (options.Command is "expand" or "doctor" or "plan" or "run" or "check-stage" or "accept" or "explain" or "record-review") return ProjectWorkflow.Run(options);
+            if (options.Command is "expand" or "doctor" or "run" or "check-stage" or "accept" or "record-review") return ProjectWorkflow.Run(options);
             if (options.Command == "read-integrated") return IntegratedEvidence.Read(options);
             if (options.Command is "inspect-integrated" or "verify-integrated" or "test-integrated")
                 return IntegratedReview.Run(options);
@@ -90,7 +94,9 @@ public static class Program
             }
             CSharpScope source = CSharpScope.Parse(Files.Discover(options.Many("source"), ".cs"),
                 options.Many("reference"), options.Has("define") ? options.Many("define") : null,
-                languageVersion: options.Get("language-version", CSharpLanguages.Default));
+                languageVersion: options.Get("language-version", CSharpLanguages.Default),
+                assemblyName: options.Command == "instrument" ? options.Optional("assembly-name") : null,
+                publicKey: options.Command == "instrument" ? options.Optional("public-key") : null);
             source.ApplyCorrespondence(correspondence!);
             source.SelectedTargets = new(StringComparer.Ordinal) { alias! };
             PrimitiveStateCapture? capture = options.Command == "instrument"
@@ -98,6 +104,16 @@ public static class Program
             models.BindSources(source, correspondence!, alias);
             Packet packet = Review.Build(options.Command, source, models.Bindings, models.Diagnostics, models.Fingerprints,
                 options.Command == "review" ? options.Required("step") : null, models.Inventory);
+            if (options.Command == "instrument" && options.Optional("assembly-name") is string assemblyName)
+            {
+                ProjectInputs.RequireAssemblyName(assemblyName);
+                packet.Fingerprints["compiler:assembly_name"] = assemblyName;
+            }
+            if (options.Command == "instrument" && options.Optional("public-key") is string publicKey)
+            {
+                ProjectInputs.RequirePublicKey(options.Optional("assembly-name"), publicKey);
+                packet.Fingerprints["compiler:public_key"] = publicKey.ToLowerInvariant();
+            }
             if (options.Optional("baseline") is string baseline) Baseline(baseline, packet);
             if (options.Optional("snapshot") is string snapshot) Files.WriteNew(snapshot, packet);
             if (options.Command == "instrument")
@@ -109,7 +125,7 @@ public static class Program
             or DecoderFallbackException or Win32Exception or TimeoutException or KeyNotFoundException or BadImageFormatException ||
             error is (InvalidOperationException or FormatException) && error.TargetSite?.DeclaringType?.Assembly == typeof(JsonDocument).Assembly)
         {
-            CommandFailure failure = new(Schema.Version, "command-error", options?.Command, "incomplete",
+            CommandFailure failure = new(Schema.Version, "command-error", options?.DisplayCommand, "incomplete",
                 [new Issue(error is InputException { Code: { } code } ? code : ErrorCode.ToolFailure, error.Message)]);
             if (options == null) Console.WriteLine(JsonSerializer.Serialize(failure, Files.Json));
             else Render(failure, options);
@@ -134,9 +150,10 @@ public static class Program
 
     public static void PinTool(Dictionary<string, string> pins)
     {
-        string[] tools = [typeof(Program).Assembly.Location, typeof(Microsoft.CodeAnalysis.Compilation).Assembly.Location,
-            typeof(Microsoft.CodeAnalysis.CSharp.CSharpCompilation).Assembly.Location,
-            Path.Combine(AppContext.BaseDirectory, "TraceRuntime.source.cs")];
+        string assembly = typeof(Program).Assembly.Location;
+        pins["tool:tlalink-sha256"] = Files.Hash(assembly);
+        string[] tools = [typeof(Microsoft.CodeAnalysis.Compilation).Assembly.Location,
+            typeof(Microsoft.CodeAnalysis.CSharp.CSharpCompilation).Assembly.Location];
         foreach (string tool in tools) Files.Pin(pins, tool, Files.Hash(tool));
         pins["runtime:dotnet"] = RuntimeInformation.FrameworkDescription;
         pins["runtime:architecture"] = RuntimeInformation.ProcessArchitecture.ToString();

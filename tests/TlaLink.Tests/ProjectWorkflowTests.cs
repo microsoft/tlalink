@@ -31,7 +31,7 @@ public static class ProjectWorkflowTests
         string RunScenario(string scenario, int expected = 0)
         {
             string output = Path.Combine(work, "workflow-" + scenario + "-" + Guid.NewGuid().ToString("N"));
-            var response = TestCli.Run(["run", "--project", path, "--scenario", scenario, "--output", output]);
+            var response = TestCli.Run(["project", "run", "--project", path, "--scenario", scenario, "--output", output]);
             if (response.Code != expected)
             {
                 if (!File.Exists(Path.Combine(output, "run.json")))
@@ -45,7 +45,7 @@ public static class ProjectWorkflowTests
             return output;
         }
         string Credits() => creditRun ??= RunScenario("credits");
-        int Accept(string output) => TestCli.Run(["accept", "--project", path, "--run", output]).Code;
+        int Accept(string output) => TestCli.Run(["project", "accept", "--project", path, "--run", output]).Code;
 
         test("TLC diagnostics surface nested native errors and locations without reclassifying them", () =>
         {
@@ -85,13 +85,13 @@ public static class ProjectWorkflowTests
         });
         test("project doctor and plan resolve project-relative inputs from another directory", () =>
         {
-            var doctor = TestCli.Run(["doctor", "--project", path]);
+            var doctor = TestCli.Run(["project", "check", "--project", path]);
             if (doctor.Code != 0) throw new InvalidOperationException(doctor.Json);
             CoreTests.True(doctor.Json.Contains("pending", StringComparison.Ordinal));
-            var plan = TestCli.Run(["plan", "--project", path, "--scenario", "lanes"]);
+            var plan = TestCli.Run(["project", "check", "--project", path, "--scenario", "lanes"]);
             if (plan.Code != 0) throw new InvalidOperationException(plan.Json);
             CoreTests.True(plan.Json.Contains("explicit handoffs", StringComparison.Ordinal));
-            var text = TestCli.Run(["doctor", "--project", path, "--format", "text"]);
+            var text = TestCli.Run(["project", "check", "--project", path, "--format", "text"]);
             CoreTests.Equal(0, text.Code);
             CoreTests.True(text.Json.Length < 4000 && text.Json.Contains("project-preflight", StringComparison.Ordinal));
         });
@@ -113,12 +113,12 @@ public static class ProjectWorkflowTests
             Save(variantPolicy, new AcceptancePolicy(Schema.Version, "acceptance-policy", variant.Id,
                 [new("input-check", "scope", "model-inputs", "passed", Reviews: ["inspection"])]));
             string output = Path.Combine(work, "review-input-run");
-            var execution = TestCli.Run(["run", "--project", variantPath, "--scenario", "scope", "--output", output]);
+            var execution = TestCli.Run(["project", "run", "--project", variantPath, "--scenario", "scope", "--output", output]);
             if (execution.Code != 0) throw new InvalidOperationException(execution.Json);
             WorkflowRun run = ProjectInputs.Read<WorkflowRun>(Path.Combine(output, "run.json"));
             CoreTests.True(!run.Fingerprints.ContainsKey(review));
             File.AppendAllText(review, "\nChanged review context after execution.\n");
-            var response = TestCli.Run(["accept", "--project", variantPath, "--run", output]);
+            var response = TestCli.Run(["project", "accept", "--project", variantPath, "--run", output]);
             CoreTests.Equal(1, response.Code);
             AcceptanceResult accepted = JsonSerializer.Deserialize<AcceptanceResult>(response.Json, Files.Json)!;
             CoreTests.Equal("consistent", accepted.ArchiveStatus);
@@ -129,19 +129,26 @@ public static class ProjectWorkflowTests
         {
             try
             {
+                Save(path, original with { Compiler = original.Compiler with { AssemblyName = "Synthetic.FriendCapture" } });
+                CoreTests.Equal(0, TestCli.Run(["project", "check", "--project", path]).Code);
+                CoreTests.Equal("Synthetic.FriendCapture", ProjectComposition.Read(path).Compiler.AssemblyName!);
                 Save(path, original with { SchemaVersion = 1 });
-                CoreTests.Equal(2, TestCli.Run(["doctor", "--project", path]).Code);
+                CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", path]).Code);
                 Save(path, original with { Compiler = original.Compiler with { Checked = true } });
-                CoreTests.Equal(2, TestCli.Run(["doctor", "--project", path]).Code);
+                CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", path]).Code);
+                Save(path, original with { Compiler = original.Compiler with { AssemblyName = "invalid/name" } });
+                CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", path]).Code);
+                Save(path, original with { Compiler = original.Compiler with { PublicKey = "00112233" } });
+                CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", path]).Code);
                 AnalysisScenario cycle = new("credits", [
                     new("a", "oracle", ["b"], 60, @"..\Integrated\bindings.json"),
                     new("b", "oracle", ["a"], 60, @"..\Integrated\bindings.json")]);
                 Save(path, original with { Scenarios = [cycle] });
-                CoreTests.Equal(2, TestCli.Run(["plan", "--project", path]).Code);
+                CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", path]).Code);
                 JsonObject unknown = JsonSerializer.SerializeToNode(original, Files.Json)!.AsObject();
                 unknown["guess"] = true;
                 Save(path, unknown);
-                CoreTests.Equal(2, TestCli.Run(["doctor", "--project", path]).Code);
+                CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", path]).Code);
             }
             finally { Restore(); }
         });
@@ -167,16 +174,16 @@ public static class ProjectWorkflowTests
                 AnalysisStage stage = new("model", "tlc", [], 60, Models: ["Preflight.tla"], Config: "Preflight.cfg");
                 Save(path, original with { Scenarios = [new("parse", [stage])], Obligations = [], CheckObligations = null });
                 Save(policyPath, policy with { Requirements = [new("safety", "parse", "model", "passed", ConfigSha256: Files.Hash(config))] });
-                var valid = TestCli.Run(["plan", "--project", path, "--scenario", "parse"]);
+                var valid = TestCli.Run(["project", "check", "--project", path, "--scenario", "parse"]);
                 if (valid.Code != 0) throw new InvalidOperationException(valid.Json);
                 using JsonDocument report = JsonDocument.Parse(valid.Json);
                 CoreTests.Equal(Files.Hash(helper), report.RootElement.GetProperty("fingerprints").GetProperty(FilePaths.Full(helper)).GetString());
                 File.WriteAllText(model, "This is not a TLA+ module.");
-                var invalid = TestCli.Run(["plan", "--project", path, "--scenario", "parse", "--format", "summary"]);
+                var invalid = TestCli.Run(["project", "check", "--project", path, "--scenario", "parse", "--format", "summary"]);
                 CoreTests.Equal(2, invalid.Code);
                 CoreTests.True(invalid.Json.Contains("successfully parsed, fresh model", StringComparison.Ordinal));
                 string output = Path.Combine(work, "invalid-tlc-preflight-run");
-                CoreTests.Equal(2, TestCli.Run(["run", "--project", path, "--scenario", "parse", "--output", output]).Code);
+                CoreTests.Equal(2, TestCli.Run(["project", "run", "--project", path, "--scenario", "parse", "--output", output]).Code);
                 CoreTests.True(!Directory.Exists(output));
             }
             finally { Restore(); Save(policyPath, policy); }
@@ -190,22 +197,22 @@ public static class ProjectWorkflowTests
                     new("lane-safety", "safety", "lanes", ["lane-model"]),
                     new("lane-deadlock", "deadlock", "lanes", ["lane-model"])] };
                 Save(path, mapped);
-                var ready = TestCli.Run(["plan", "--project", path, "--scenario", "lanes"]);
+                var ready = TestCli.Run(["project", "check", "--project", path, "--scenario", "lanes"]);
                 CoreTests.Equal(0, ready.Code);
                 using (JsonDocument report = JsonDocument.Parse(ready.Json))
                     CoreTests.True(report.RootElement.GetProperty("check_coverage").EnumerateArray()
                         .All(o => o.GetProperty("status").GetString() == "mapped"));
                 Save(path, mapped with { CheckObligations = [new("completion", "progress", "lanes", [])] });
-                foreach (string command in new[] { "doctor", "plan" })
+                foreach (string command in new[] { "check" })
                 {
-                    var missing = TestCli.Run([command, "--project", path, "--scenario", "lanes"]);
+                    var missing = TestCli.Run(["project", command, "--project", path, "--scenario", "lanes"]);
                     CoreTests.Equal(2, missing.Code);
                     CoreTests.True(missing.Json.Contains("No required check is mapped.", StringComparison.Ordinal));
                 }
                 string output = Path.Combine(work, "unmapped-check-run");
-                CoreTests.Equal(2, TestCli.Run(["run", "--project", path, "--scenario", "lanes", "--output", output]).Code);
+                CoreTests.Equal(2, TestCli.Run(["project", "run", "--project", path, "--scenario", "lanes", "--output", output]).Code);
                 CoreTests.True(!Directory.Exists(output));
-                CoreTests.Equal(0, TestCli.Run(["doctor", "--project", path, "--scenario", "credits"]).Code);
+                CoreTests.Equal(0, TestCli.Run(["project", "check", "--project", path, "--scenario", "credits"]).Code);
                 foreach (CheckObligation invalid in new[] {
                     new CheckObligation("unknown", "liveness", "lanes", ["lane-model"]),
                     new CheckObligation("unknown", "safety", "missing", ["lane-model"]),
@@ -213,7 +220,7 @@ public static class ProjectWorkflowTests
                     new CheckObligation("unknown", "safety", "credits", ["lane-model"]) })
                 {
                     Save(path, mapped with { CheckObligations = [invalid] });
-                    CoreTests.Equal(2, TestCli.Run(["doctor", "--project", path]).Code);
+                    CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", path]).Code);
                 }
             }
             finally { Restore(); }
@@ -235,18 +242,18 @@ public static class ProjectWorkflowTests
                 document["tools"]!.AsObject().Remove("apalache");
                 document["compiler"]!.AsObject().Remove("defines");
                 Save(path, document);
-                CoreTests.Equal(0, TestCli.Run(["doctor", "--project", path]).Code);
+                CoreTests.Equal(0, TestCli.Run(["project", "check", "--project", path]).Code);
                 CoreTests.True(ProjectInputs.Read<AnalysisProject>(path).Compiler.Defines == null);
                 document["compiler"]!["defines"] = new JsonArray("FEATURE");
                 Save(path, document);
                 CoreTests.Equal("FEATURE", ProjectInputs.Read<AnalysisProject>(path).Compiler.Defines!.Single());
                 document["compiler"]!.AsObject().Remove("references");
                 Save(path, document);
-                CoreTests.Equal(2, TestCli.Run(["doctor", "--project", path]).Code);
+                CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", path]).Code);
                 document["compiler"]!["references"] = new JsonArray();
                 document["tools"]!.AsObject().Remove("jar");
                 Save(path, document);
-                var missing = TestCli.Run(["doctor", "--project", path]);
+                var missing = TestCli.Run(["project", "check", "--project", path]);
                 CoreTests.Equal(2, missing.Code);
                 CoreTests.True(missing.Json.Contains("pinned JAR", StringComparison.Ordinal));
             }
@@ -257,7 +264,7 @@ public static class ProjectWorkflowTests
             try
             {
                 Save(path, original with { Tools = original.Tools with { Dafny = original.Tools.Dafny! with { Sha256 = new string('0', 64) } } });
-                CoreTests.Equal(2, TestCli.Run(["doctor", "--project", path]).Code);
+                CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", path]).Code);
             }
             finally { Restore(); }
         });
@@ -270,11 +277,11 @@ public static class ProjectWorkflowTests
             {
                 Save(manifestPath, manifest with { Bindings = [
                     manifest.Bindings[0] with { Id = "credit/return" }, .. manifest.Bindings.Skip(1)] });
-                CoreTests.Equal(2, TestCli.Run(["doctor", "--project", path, "--scenario", "credits"]).Code);
+                CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", path, "--scenario", "credits"]).Code);
                 Save(manifestPath, manifest with { Bindings = [
                     manifest.Bindings[0] with { Cases = [
                         manifest.Bindings[0].Cases[0] with { Id = "return/one" }] }, .. manifest.Bindings.Skip(1)] });
-                CoreTests.Equal(2, TestCli.Run(["doctor", "--project", path, "--scenario", "credits"]).Code);
+                CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", path, "--scenario", "credits"]).Code);
             }
             finally { File.WriteAllText(manifestPath, before); }
         });
@@ -282,10 +289,10 @@ public static class ProjectWorkflowTests
         {
             string output = Credits();
             CoreTests.Equal(0, Accept(output));
-            var explanation = TestCli.Run(["explain", "--project", path, "--run", output]);
+            var explanation = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
             CoreTests.Equal(0, explanation.Code);
             CoreTests.True(explanation.Json.Contains("\"accepted\"", StringComparison.Ordinal));
-            var summary = TestCli.Run(["accept", "--project", path, "--run", output, "--format", "summary"]);
+            var summary = TestCli.Run(["project", "accept", "--project", path, "--run", output, "--format", "summary"]);
             CoreTests.Equal(0, summary.Code);
             using (JsonDocument report = JsonDocument.Parse(summary.Json))
             {
@@ -293,7 +300,7 @@ public static class ProjectWorkflowTests
                 CoreTests.Equal("accepted", report.RootElement.GetProperty("acceptance_status").GetString());
                 CoreTests.True(!report.RootElement.TryGetProperty("fingerprints", out _));
             }
-            CoreTests.Equal(2, TestCli.Run(["run", "--project", path, "--scenario", "credits", "--output", output]).Code);
+            CoreTests.Equal(2, TestCli.Run(["project", "run", "--project", path, "--scenario", "credits", "--output", output]).Code);
         });
         test("workflow acceptance reports undeclared and duplicate run stages without crashing", () =>
         {
@@ -316,7 +323,7 @@ public static class ProjectWorkflowTests
                 Requirements = policy.Requirements.Select(r => r.Scenario == credits.Id
                     ? r with { Stage = "other-" + r.Stage } : r).ToList()
             });
-            var mismatched = TestCli.Run(["accept", "--project", variantPath, "--run", output]);
+            var mismatched = TestCli.Run(["project", "accept", "--project", variantPath, "--run", output]);
             CoreTests.Equal(2, mismatched.Code);
             CoreTests.True(mismatched.Json.Contains("WF014", StringComparison.Ordinal));
             CoreTests.True(mismatched.Json.Contains("undeclared stage", StringComparison.Ordinal));
@@ -329,17 +336,17 @@ public static class ProjectWorkflowTests
                 JsonArray stages = document["stages"]!.AsArray();
                 stages.Add(stages[0]!.DeepClone());
                 Save(runPath, document);
-                var duplicated = TestCli.Run(["accept", "--project", path, "--run", output]);
+                var duplicated = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
                 CoreTests.Equal(2, duplicated.Code);
                 CoreTests.True(duplicated.Json.Contains("WF011", StringComparison.Ordinal));
                 document = JsonNode.Parse(before)!.AsObject();
                 document["scenario"] = "undeclared";
                 Save(runPath, document);
-                var unknownScenario = TestCli.Run(["accept", "--project", path, "--run", output]);
+                var unknownScenario = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
                 CoreTests.Equal(2, unknownScenario.Code);
                 using JsonDocument failure = JsonDocument.Parse(unknownScenario.Json);
                 CoreTests.Equal("WF010", failure.RootElement.GetProperty("diagnostics")[0].GetProperty("code").GetString());
-                var summaryFailure = TestCli.Run(["accept", "--project", path, "--run", output, "--format", "summary"]);
+                var summaryFailure = TestCli.Run(["project", "accept", "--project", path, "--run", output, "--format", "summary"]);
                 CoreTests.Equal(2, summaryFailure.Code);
                 using JsonDocument summaryReport = JsonDocument.Parse(summaryFailure.Json);
                 CoreTests.Equal("WF010", summaryReport.RootElement.GetProperty("diagnostics")[0].GetProperty("code").GetString());
@@ -353,10 +360,10 @@ public static class ProjectWorkflowTests
             {
                 AnalysisRequirement requirement = policy.Requirements[0];
                 Save(policyPath, policy with { Requirements = [requirement with { Cases = [.. requirement.Cases!, "decisions-spec::credit-return/missing"] }, .. policy.Requirements.Skip(1)] });
-                var rejected = TestCli.Run(["accept", "--project", path, "--run", output]);
+                var rejected = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
                 CoreTests.True(rejected.Code != 0);
                 CoreTests.True(rejected.Json.Contains("decisions-spec::credit-return/missing", StringComparison.Ordinal));
-                var summary = TestCli.Run(["accept", "--project", path, "--run", output, "--format", "summary"]);
+                var summary = TestCli.Run(["project", "accept", "--project", path, "--run", output, "--format", "summary"]);
                 CoreTests.Equal(rejected.Code, summary.Code);
                 using JsonDocument grouped = JsonDocument.Parse(summary.Json);
                 CoreTests.True(grouped.RootElement.GetProperty("worklist").GetProperty("groups").EnumerateArray()
@@ -374,7 +381,7 @@ public static class ProjectWorkflowTests
             try
             {
                 File.AppendAllText(artifact, "\n");
-                var bad = TestCli.Run(["accept", "--project", path, "--run", output]);
+                var bad = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
                 CoreTests.Equal(1, bad.Code);
                 CoreTests.True(bad.Json.Contains("WF012", StringComparison.Ordinal));
             }
@@ -384,7 +391,7 @@ public static class ProjectWorkflowTests
             try
             {
                 File.AppendAllText(source, "\n");
-                var stale = TestCli.Run(["accept", "--project", path, "--run", output]);
+                var stale = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
                 CoreTests.Equal(2, stale.Code);
                 CoreTests.True(stale.Json.Contains("WF013", StringComparison.Ordinal));
             }
@@ -401,7 +408,7 @@ public static class ProjectWorkflowTests
                 JsonObject interrupted = JsonNode.Parse(before)!.AsObject();
                 interrupted["execution_status"] = "incomplete";
                 Save(manifest, interrupted);
-                var rejected = TestCli.Run(["accept", "--project", path, "--run", output]);
+                var rejected = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
                 CoreTests.Equal(2, rejected.Code);
                 CoreTests.True(rejected.Json.Contains("cannot satisfy a negative control", StringComparison.Ordinal));
             }
@@ -410,7 +417,7 @@ public static class ProjectWorkflowTests
         test("workflow lane model and entity-aware compiled execution both satisfy their requirements", () =>
         {
             string output = RunScenario("lanes");
-            var accepted = TestCli.Run(["accept", "--project", path, "--run", output]);
+            var accepted = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
             if (accepted.Code != 0) throw new InvalidOperationException(accepted.Json);
         });
         test("workflow cancellation cleanup and unsafe proof need explicit current adapter review", () =>
@@ -419,14 +426,14 @@ public static class ProjectWorkflowTests
             CoreTests.Equal(1, Accept(output));
             string reviewEvidence = Path.Combine(example, "cleanup-review-evidence.json");
             File.Copy(Path.Combine(output, "cleanup", "result.json"), reviewEvidence);
-            var reviewed = TestCli.Run(["record-review", "--project", path, "--obligation", "cleanup-adapter",
+            var reviewed = TestCli.Run(["project", "review", "--project", path, "--obligation", "cleanup-adapter",
                 "--reviewer", "test-control", "--rationale", "Synthetic review gate regression; not a product approval.",
                 "--evidence", Path.GetRelativePath(example, reviewEvidence)]);
             CoreTests.Equal(0, reviewed.Code);
-            var accepted = TestCli.Run(["accept", "--project", path, "--run", output]);
+            var accepted = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
             if (accepted.Code != 0) throw new InvalidOperationException(accepted.Json);
             CoreTests.Equal("accepted", ProjectAcceptance.ReviewStatus(path, original, "cleanup-adapter"));
-            var summary = TestCli.Run(["accept", "--project", path, "--run", output, "--format", "summary"]);
+            var summary = TestCli.Run(["project", "accept", "--project", path, "--run", output, "--format", "summary"]);
             using (JsonDocument report = JsonDocument.Parse(summary.Json))
             {
                 JsonElement review = report.RootElement.GetProperty("review_status")[0];
@@ -438,7 +445,7 @@ public static class ProjectWorkflowTests
             try
             {
                 File.AppendAllText(reviewEvidence, "\n");
-                var staleReview = TestCli.Run(["accept", "--project", path, "--run", output]);
+                var staleReview = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
                 CoreTests.Equal(1, staleReview.Code);
                 using JsonDocument report = JsonDocument.Parse(staleReview.Json);
                 CoreTests.Equal("current", report.RootElement.GetProperty("current_applicability").GetString());
@@ -484,16 +491,16 @@ public static class ProjectWorkflowTests
             ]);
             Save(Path.Combine(example, project.Requirements), acceptance);
             string output = Path.Combine(work, "native-counterexample");
-            var run = TestCli.Run(["run", "--project", nativeProject, "--scenario", "negative", "--output", output]);
+            var run = TestCli.Run(["project", "run", "--project", nativeProject, "--scenario", "negative", "--output", output]);
             if (run.Code != 0) throw new InvalidOperationException(run.Json);
-            var accepted = TestCli.Run(["accept", "--project", nativeProject, "--run", output]);
+            var accepted = TestCli.Run(["project", "accept", "--project", nativeProject, "--run", output]);
             if (accepted.Code != 0) throw new InvalidOperationException(accepted.Json);
             string nativePolicy = Path.Combine(example, project.Requirements);
             Save(nativePolicy, acceptance with { Requirements = [acceptance.Requirements[0] with {
                 DiagnosticText = "Invariant OtherBound is violated." }] });
             string wrongOutput = Path.Combine(work, "native-wrong-invariant");
-            CoreTests.Equal(0, TestCli.Run(["run", "--project", nativeProject, "--scenario", "negative", "--output", wrongOutput]).Code);
-            var wrongInvariant = TestCli.Run(["accept", "--project", nativeProject, "--run", wrongOutput]);
+            CoreTests.Equal(0, TestCli.Run(["project", "run", "--project", nativeProject, "--scenario", "negative", "--output", wrongOutput]).Code);
+            var wrongInvariant = TestCli.Run(["project", "accept", "--project", nativeProject, "--run", wrongOutput]);
             CoreTests.Equal(1, wrongInvariant.Code);
             CoreTests.True(wrongInvariant.Json.Contains("Invariant OtherBound", StringComparison.Ordinal));
             foreach (AnalysisRequirement invalid in new[] {
@@ -502,11 +509,11 @@ public static class ProjectWorkflowTests
                 acceptance.Requirements[0] with { Diagnostic = null } })
             {
                 Save(nativePolicy, acceptance with { Requirements = [invalid] });
-                CoreTests.Equal(2, TestCli.Run(["plan", "--project", nativeProject]).Code);
+                CoreTests.Equal(2, TestCli.Run(["project", "check", "--project", nativeProject]).Code);
             }
             Save(nativePolicy, acceptance);
             File.WriteAllText(Path.Combine(example, "Broken.cfg"), "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n");
-            var weakened = TestCli.Run(["doctor", "--project", nativeProject]);
+            var weakened = TestCli.Run(["project", "check", "--project", nativeProject]);
             CoreTests.Equal(2, weakened.Code);
             CoreTests.True(weakened.Json.Contains("independently approved", StringComparison.Ordinal));
         });
@@ -528,14 +535,14 @@ public static class ProjectWorkflowTests
             string deadlockPolicyPath = Path.Combine(example, project.Requirements);
             Save(deadlockPolicyPath, deadlockPolicy);
             string output = Path.Combine(work, "native-deadlock");
-            var run = TestCli.Run(["run", "--project", nativeProject, "--output", output]);
+            var run = TestCli.Run(["project", "run", "--project", nativeProject, "--output", output]);
             if (run.Code != 0) throw new InvalidOperationException(run.Json);
-            var accepted = TestCli.Run(["accept", "--project", nativeProject, "--run", output]);
+            var accepted = TestCli.Run(["project", "accept", "--project", nativeProject, "--run", output]);
             if (accepted.Code != 0) throw new InvalidOperationException(accepted.Json);
             Save(deadlockPolicyPath, deadlockPolicy with { Requirements = [deadlockPolicy.Requirements[0] with { Diagnostic = "TLC2110" }] });
             string wrongOutput = Path.Combine(work, "native-deadlock-wrong-requirement");
-            CoreTests.Equal(0, TestCli.Run(["run", "--project", nativeProject, "--output", wrongOutput]).Code);
-            var wrongDiagnostic = TestCli.Run(["accept", "--project", nativeProject, "--run", wrongOutput]);
+            CoreTests.Equal(0, TestCli.Run(["project", "run", "--project", nativeProject, "--output", wrongOutput]).Code);
+            var wrongDiagnostic = TestCli.Run(["project", "accept", "--project", nativeProject, "--run", wrongOutput]);
             CoreTests.Equal(1, wrongDiagnostic.Code);
             CoreTests.True(wrongDiagnostic.Json.Contains("diagnostic TLC2110", StringComparison.Ordinal));
         });

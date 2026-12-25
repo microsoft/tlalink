@@ -57,10 +57,9 @@ dotnet restore .\examples\Dispatcher\src\Regression.csproj --configfile .\NuGet.
 Then select one scenario explicitly for both preflight and execution:
 
 ```powershell
-.\TlaLink.ps1 doctor --project .\examples\Dispatcher\tlalink.project.json --scenario tla
-.\TlaLink.ps1 plan --project .\examples\Dispatcher\tlalink.project.json --scenario tla
-.\TlaLink.ps1 run --project .\examples\Dispatcher\tlalink.project.json --scenario tla --output .\Results\dispatcher-tla-new
-.\TlaLink.ps1 accept --project .\examples\Dispatcher\tlalink.project.json --run .\Results\dispatcher-tla-new
+.\TlaLink.ps1 project check --project .\examples\Dispatcher\tlalink.project.json --scenario tla
+.\TlaLink.ps1 project run --project .\examples\Dispatcher\tlalink.project.json --scenario tla --output .\Results\dispatcher-tla-new
+.\TlaLink.ps1 project accept --project .\examples\Dispatcher\tlalink.project.json --run .\Results\dispatcher-tla-new
 ```
 
 Scenarios are `source`, `tla`, `pluscal`, `apalache`, `dafny`, and `pchecker`.
@@ -124,7 +123,7 @@ installs tools nor approves artifacts.
 For PObserve, collect a fresh log before creating its project:
 
 ```powershell
-.\TlaLink.ps1 check-regression --config .\examples\Dispatcher\src\observation-regression.json --output .\Results\dispatcher-observations-new
+.\TlaLink.ps1 regression check --config .\examples\Dispatcher\src\observation-regression.json --output .\Results\dispatcher-observations-new
 ```
 
 Use the resulting `dispatcher.log` and regression receipt as selected build/review
@@ -136,8 +135,8 @@ assertions that C# emitted those defects.
 Select each run explicitly and use its declaring project:
 
 ```powershell
-.\TlaLink.ps1 report --project .\examples\Dispatcher\tlalink.project.json --run .\Results\dispatcher-source-new --run .\Results\dispatcher-tla-new --run .\Results\dispatcher-dafny-new --output .\Results\dispatcher-comparison-new.md --format summary
-.\TlaLink.ps1 explain --project .\examples\Dispatcher\tlalink.project.json --run .\Results\dispatcher-tla-new --format summary
+.\TlaLink.ps1 project report --project .\examples\Dispatcher\tlalink.project.json --run .\Results\dispatcher-source-new --run .\Results\dispatcher-tla-new --run .\Results\dispatcher-dafny-new --output .\Results\dispatcher-comparison-new.md --format summary
+.\TlaLink.ps1 project accept --project .\examples\Dispatcher\tlalink.project.json --run .\Results\dispatcher-tla-new --format summary
 ```
 
 The report adds a stage matrix with authored expected outcomes, observed

@@ -122,3 +122,57 @@ jobs:
           path: ${{ runner.temp }}/tlalink-ci
           if-no-files-found: warn
           retention-days: 7
+
+  veil-tests:
+    name: Veil native tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+
+      - name: Install Veil system prerequisites
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zstd unzip clang lld libc++-dev libc++abi-dev
+
+      - name: Restore pinned Veil and Lean
+        shell: bash
+        run: bash scripts/Initialize-Veil.sh
+
+      - name: Build and run Veil native tests
+        run: |
+          dotnet restore TlaLink.sln --configfile NuGet.Config --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build TlaLink.sln --configuration Release --no-restore --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $reports = Join-Path $env:RUNNER_TEMP 'tlalink-veil'
+          $null = New-Item -ItemType Directory -Path $reports -Force
+          $tests = Join-Path $PWD 'tests\TlaLink.Tests\bin\Release\net10.0\TlaLink.Tests.dll'
+          dotnet $tests . (Join-Path $reports 'results.json') --veil 2>&1 |
+            Tee-Object -FilePath (Join-Path $reports 'native.log')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Veil test reports
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: veil-test-results
+          path: ${{ runner.temp }}/tlalink-veil
+          if-no-files-found: warn
+          retention-days: 7

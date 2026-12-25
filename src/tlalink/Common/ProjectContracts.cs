@@ -6,12 +6,13 @@ namespace TlaLink;
 public sealed record ToolPin(string Path, string Sha256);
 public sealed record ProjectTools(ToolPin? Dafny = null, ToolPin? Jar = null, ToolPin? P = null, ToolPin? Apalache = null);
 public sealed record CompilerProfile(string TargetFramework, string LanguageVersion, string Nullable,
-    bool Checked, bool AllowUnsafe, List<string>? Defines, List<string> References)
+    bool Checked, bool AllowUnsafe, List<string>? Defines, List<string> References,
+    string? AssemblyName = null, string? PublicKey = null)
 {
     [JsonConstructor]
     public CompilerProfile(string targetFramework, string languageVersion, string nullable,
         bool @checked, bool allowUnsafe, List<string> references)
-        : this(targetFramework, languageVersion, nullable, @checked, allowUnsafe, null, references) { }
+        : this(targetFramework, languageVersion, nullable, @checked, allowUnsafe, null, references, null, null) { }
 
     /// <summary>
     /// <c>implicit</c> adds the running runtime's framework assemblies to <see cref="References"/>; <c>explicit</c>
@@ -38,15 +39,18 @@ public sealed record AnalysisStage(string Id, string Kind, List<string> DependsO
     List<FairnessAssumption>? Fairness = null);
 public sealed record AnalysisScenario(string Id, List<AnalysisStage> Stages);
 public enum ReviewOrigin { Human, Agent }
+public sealed record DecisionOption(string Id, string Label, string Consequence);
+public sealed record HumanDecision(string Question, List<DecisionOption> Options,
+    string RecommendedOption, string Recommendation);
 public sealed record ReviewObligation(string Id, string Claim, List<string> Assumptions, List<string> Inputs,
-    ReviewOrigin Origin = ReviewOrigin.Human);
+    ReviewOrigin Origin = ReviewOrigin.Agent, HumanDecision? Decision = null);
 public sealed record CheckObligation(string Id, string Kind, string Scenario, List<string> Requirements);
 public sealed record CheckCoverage(string Id, string Kind, string Scenario, string Status,
     List<string> Requirements, List<string> Gaps);
 public sealed record ReviewDecision(int SchemaVersion, string Kind, string Obligation, string ObligationSha256,
     string Disposition, string Reviewer, string Rationale, DateTimeOffset RecordedAt,
-    Dictionary<string, string> Fingerprints, List<string> Evidence, ReviewOrigin Origin = ReviewOrigin.Human,
-    PrimitiveSupport? PrimitiveSupport = null);
+    Dictionary<string, string> Fingerprints, List<string> Evidence, ReviewOrigin Origin = ReviewOrigin.Agent,
+    PrimitiveSupport? PrimitiveSupport = null, string? Selection = null);
 public sealed record AnalysisProject(int SchemaVersion, string Kind, string Id, ProjectTools Tools,
     CompilerProfile Compiler, string Requirements, List<AnalysisScenario> Scenarios,
     List<ReviewObligation> Obligations, string ReviewDirectory, List<CheckObligation>? CheckObligations = null,
@@ -90,8 +94,9 @@ public sealed class WorkflowRun
 public static class ProjectInputs
 {
     internal static readonly string[] StageKinds = [
-        "inspect", "verify", "oracle", "inputs", "tlc", "trace", "synchronization", "csharp-regression", "dafny-verify",
-        "apalache-typecheck", "apalache-check", "apalache-inductive",
+        "inspect", "verify", "oracle", "inputs", "tlc", "trace", "synchronization", "csharp-regression", "dafny-verify", "lean-verify",
+        "apalache-typecheck", "apalache-check", "apalache-inductive", "veil-inductive",
+        "veil-model-check", "veil-temporal-check", "veil-temporal-proof", "veil-trace",
         "p-inspect", "p-pchecker", "p-pex", "p-psym", "p-pverifier", "p-pobserve"
     ];
     public static readonly JsonSerializerOptions Json = new(Files.Json)
@@ -107,6 +112,35 @@ public static class ProjectInputs
 
     public static string Resolve(string project, string path) => FilePaths.Full(path, Path.GetDirectoryName(project)!);
 
+    internal static void RequireAssemblyName(string? value)
+    {
+        if (value != null && (string.IsNullOrWhiteSpace(value) ||
+            value.Any(c => !(char.IsLetterOrDigit(c) || c is '.' or '_' or '-'))))
+            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                "assembly_name must be a nonempty simple assembly identity using letters, digits, dot, underscore or hyphen.");
+    }
+
+    internal static void RequirePublicKey(string? assemblyName, string? value)
+    {
+        if (value != null && (assemblyName == null || value.Length < 32 || (value.Length & 1) != 0 ||
+            value.Any(c => !char.IsAsciiHexDigit(c))))
+            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                "public_key requires assembly_name and an even-length hexadecimal strong-name public key.");
+    }
+
+    private static void VeilPrimitiveUses(string projectPath, AnalysisStage stage, string scopePath)
+    {
+        CorrespondenceConfiguration scope = CorrespondenceInputs.Load(scopePath, new(FilePaths.Comparer));
+        List<string> declared = (scope.Synchronization?.Primitives ?? []).Select(p =>
+            Primitives.Load(Resolve(scopePath, p), new(FilePaths.Comparer)).Id).Order(StringComparer.Ordinal).ToList();
+        if (declared.Count == 0 && stage.Primitives != null ||
+            declared.Count > 0 && (stage.Primitives is not [PrimitiveUse use] ||
+                !FilePaths.Comparer.Equals(Resolve(projectPath, use.Scope), scopePath) ||
+                !use.Ids.Order(StringComparer.Ordinal).SequenceEqual(declared)))
+            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                "Veil stages must declare every primitive kind selected by their correspondence scope.");
+    }
+
     public static (AnalysisProject Project, AcceptancePolicy Policy) Load(string path)
     {
         AnalysisProject project = ProjectComposition.Read(path);
@@ -114,6 +148,8 @@ public static class ProjectInputs
             throw new InputException(ErrorCode.InvalidWorkflowInput, "Expected the current analysis-project schema.");
         Id(project.Id);
         CompilerProfile compiler = project.Compiler;
+        RequireAssemblyName(compiler.AssemblyName);
+        RequirePublicKey(compiler.AssemblyName, compiler.PublicKey);
         if (compiler.TargetFramework != "net10.0" || !CSharpLanguages.Supported(compiler.LanguageVersion) ||
             compiler.Nullable != "enable" || compiler.Checked || !compiler.AllowUnsafe || compiler.Defines is { Count: 0 })
             throw new InputException(ErrorCode.WorkflowPrerequisiteMissing, "Supported compiler profile is net10.0, C# 8 or 14, nullable enable, unchecked, unsafe enabled.");
@@ -156,7 +192,36 @@ public static class ProjectInputs
                     Unique(stage.DependsOn, "dependencies");
                     if (stage.DependsOn.Any(d => !scenario.Stages.Any(s => s.Id == d) || d == stage.Id))
                         throw new InputException(ErrorCode.InvalidWorkflowInput, "Missing/self stage dependency: " + stage.Id);
-                    if (stage.Kind is "csharp-regression" or "dafny-verify")
+                    if (VeilChecks.IsStage(stage.Kind))
+                    {
+                        if (stage.Config == null || stage.Bindings != null || stage.Models != null ||
+                            stage.Sources != null || stage.Arguments != null)
+                            throw new InputException(ErrorCode.InvalidWorkflowInput, "Veil stages select one veil-analysis config.");
+                        VeilAnalysis analysis = VeilBackend.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
+                        if (analysis.Stage != stage.Kind)
+                            throw new InputException(ErrorCode.InvalidWorkflowInput, "Veil stage kind and analysis mode differ.");
+                        VeilPrimitiveUses(path, stage, analysis.Scope);
+                    }
+                    else if (stage.Kind == "veil-trace")
+                    {
+                        if (stage.Config == null || stage.Bindings != null || stage.Models != null ||
+                            stage.Sources != null || stage.Scope != null || stage.Target != null ||
+                            stage.Resources != null)
+                            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                                "Veil trace stages select one veil-trace-analysis config and optional executable arguments.");
+                        VeilTraceAnalysis trace = VeilTraceBackend.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
+                        VeilPrimitiveUses(path, stage, trace.Scope);
+                    }
+                    else if (stage.Kind == "lean-verify")
+                    {
+                        if (stage.Config == null || stage.Bindings != null || stage.Models != null ||
+                            stage.Sources != null || stage.Arguments != null || stage.Scope != null ||
+                            stage.Target != null || stage.Primitives != null)
+                            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                                "Lean verification takes one explicit lean-verification config.");
+                        _ = LeanVerification.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
+                    }
+                    else if (stage.Kind is "csharp-regression" or "dafny-verify")
                     {
                         if (stage.Config == null || stage.Bindings != null || stage.Models != null ||
                             stage.Sources != null || stage.Arguments != null)
@@ -266,6 +331,20 @@ public static class ProjectInputs
             if (!Enum.IsDefined(obligation.Origin) || string.IsNullOrWhiteSpace(obligation.Claim) || obligation.Inputs.Count == 0 ||
                 obligation.Assumptions.Any(string.IsNullOrWhiteSpace))
                 throw new InputException(ErrorCode.InvalidWorkflowInput, "Review obligations require a claim, explicit inputs and nonempty assumptions.");
+            if ((obligation.Origin == ReviewOrigin.Human) != (obligation.Decision != null))
+                throw new InputException(ErrorCode.InvalidWorkflowInput,
+                    "Human review obligations require decision metadata; agent obligations cannot declare a human decision: " + obligation.Id);
+            if (obligation.Decision is { } decision)
+            {
+                if (string.IsNullOrWhiteSpace(decision.Question) || string.IsNullOrWhiteSpace(decision.Recommendation) ||
+                    decision.Options.Count is < 2 or > 10 || decision.Options.Any(option =>
+                        !Schema.IsStableId(option.Id) || string.IsNullOrWhiteSpace(option.Label) ||
+                        string.IsNullOrWhiteSpace(option.Consequence)) ||
+                    decision.Options.Select(option => option.Id).Distinct(StringComparer.Ordinal).Count() != decision.Options.Count ||
+                    !decision.Options.Any(option => option.Id == decision.RecommendedOption))
+                    throw new InputException(ErrorCode.InvalidWorkflowInput,
+                        "Human decisions require a question, 2..10 unique options with consequences, and a recommended option: " + obligation.Id);
+            }
             foreach (string input in obligation.Inputs) _ = Resolve(path, input);
         }
         Primitives.Select(path, project, project.Scenarios.SelectMany(s => s.Stages));
@@ -292,7 +371,30 @@ public static class ProjectInputs
                     throw new InputException(ErrorCode.InvalidWorkflowInput, "Unknown required review: " + review);
             AnalysisStage selected = scenario.Stages.Single(s => s.Id == requirement.Stage);
             bool nativeClaim = PInputs.IsStage(selected.Kind) || ApalacheInputs.IsStage(selected.Kind) ||
-                selected.Kind is "csharp-regression" or "dafny-verify";
+                VeilChecks.IsStage(selected.Kind) || selected.Kind is "veil-trace" or "csharp-regression" or "dafny-verify" or "lean-verify";
+            if (selected.Kind == "lean-verify")
+            {
+                if (requirement.Expected == "passed" ? requirement.Claim != "lean-kernel-theorems" :
+                    requirement.Claim != "not-established" || requirement.Diagnostic != ErrorCode.WorkflowStageFailed.Id())
+                    throw new InputException(ErrorCode.InvalidWorkflowInput,
+                        "Lean verification requirements need claim lean-kernel-theorems, or rejection with WF012.");
+            }
+            if (selected.Kind == "veil-trace" &&
+                (requirement.Expected == "passed" ? requirement.Claim != "veil-finite-causal-trace" :
+                    requirement.Claim != "not-established" || requirement.Diagnostic != ErrorCode.TraceRejected.Id()))
+                throw new InputException(ErrorCode.InvalidWorkflowInput,
+                    "Veil trace requirements must select the finite causal claim or TL511 rejection.");
+            if (VeilChecks.IsStage(selected.Kind))
+            {
+                bool valid = requirement.Expected == "passed" ? requirement.Claim == VeilChecks.Claim(selected.Kind) :
+                    requirement.Claim == "not-established" && (selected.Kind switch {
+                        "veil-model-check" => requirement.Diagnostic == ErrorCode.VeilDeadlock.Id() ||
+                            requirement.Diagnostic == ErrorCode.VeilSafetyViolation.Id(),
+                        "veil-temporal-check" => requirement.Diagnostic == ErrorCode.VeilTemporalViolation.Id(),
+                        _ => false
+                    });
+                if (!valid) throw new InputException(ErrorCode.InvalidWorkflowInput, "Veil requires the mode-specific claim or a matching finite counterexample.");
+            }
             if (nativeClaim && string.IsNullOrWhiteSpace(requirement.Claim) ||
                 !nativeClaim && requirement.Claim != null)
                 throw new InputException(ErrorCode.InvalidWorkflowInput, "Native analysis requirements must select an explicit backend claim.");
@@ -329,7 +431,9 @@ public static class ProjectInputs
                 requirement.FingerprintFunctions is < 1 or > TlcResultStore.MaxFingerprint + 1))
                 throw new InputException(ErrorCode.InvalidWorkflowInput, "Fingerprint-function counts require a passed tlc requirement and a count of 1.." + (TlcResultStore.MaxFingerprint + 1) + ".");
             if (requirement.Bindings != null || requirement.Cases != null)
-                if (selected.Kind != "oracle" && (!PInputs.IsStage(selected.Kind) || requirement.Cases != null))
+                if (selected.Kind is not ("oracle" or "veil-trace") &&
+                    (!PInputs.IsStage(selected.Kind) || requirement.Cases != null) ||
+                    selected.Kind == "veil-trace" && requirement.Cases != null)
                     throw new InputException(ErrorCode.InvalidWorkflowInput, "Binding coverage needs an oracle or P stage; case coverage needs an oracle stage.");
             if ((requirement.Bindings ?? []).Concat(requirement.Cases ?? []).Any(string.IsNullOrWhiteSpace))
                 throw new InputException(ErrorCode.InvalidWorkflowInput, "Required binding/case IDs cannot be empty.");
@@ -361,9 +465,11 @@ public static class ProjectInputs
                 if (requirement.Expected != "passed")
                     gaps.Add(id + ": a rejection control cannot discharge a positive obligation.");
                 else if (stage.Kind != "tlc" && !(obligation.Kind == "safety" &&
-                    stage.Kind is "apalache-check" or "apalache-inductive"))
+                    stage.Kind is "apalache-check" or "apalache-inductive" or "veil-inductive" or "veil-model-check" or "lean-verify") &&
+                    !(obligation.Kind == "deadlock" && stage.Kind == "veil-model-check") &&
+                    !(obligation.Kind == "progress" && stage.Kind is "veil-temporal-check" or "veil-temporal-proof"))
                     gaps.Add(id + ": " + stage.Kind + " does not supply the selected " + obligation.Kind +
-                        " check in this TLC/Apalache coverage profile.");
+                        " check in this coverage profile.");
             }
             return new CheckCoverage(obligation.Id, obligation.Kind, obligation.Scenario,
                 gaps.Count == 0 ? "mapped" : "missing", obligation.Requirements, gaps);

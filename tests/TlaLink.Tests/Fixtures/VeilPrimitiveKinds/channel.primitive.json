@@ -1,0 +1,13 @@
+{
+  "schema_version": 4,
+  "kind": "primitive",
+  "id": "channel-kind",
+  "type": "T:VeilKindExample.ChannelClient",
+  "sources": [],
+  "primitive_kind": "channel",
+  "operations": [
+    {"member": "M:VeilKindExample.ChannelClient.Abort", "role": "close", "actions": ["Complete"], "precondition": "CompleteEnabled"}
+  ],
+  "verification": {"scenarios": [], "inspection": "channel-inspection"},
+  "assumptions": [],
+  "limits": ["At most two identical synthetic messages; C# correspondence remains separate."]}

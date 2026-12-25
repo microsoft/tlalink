@@ -163,14 +163,14 @@ public static class SynchronizationRegionTests
         test("check-synchronization reports passed, rejected and incomplete outcomes with pinned inputs", () =>
         {
             string directory = Copy(work, "region-cli");
-            var passed = TestCli.Run(["check-synchronization", "--scope", Path.Combine(directory, "scope.json")]);
+            var passed = TestCli.Run(["synchronization", "check", "--scope", Path.Combine(directory, "scope.json")]);
             CoreTests.Equal(0, passed.Code);
             SynchronizationResult result = (SynchronizationResult)AnalysisDocuments.Parse(passed.Json);
             CoreTests.True(result.Status == "passed" && result.Fingerprints.ContainsKey(Path.Combine(directory, "scope.json")));
             File.Copy(Path.Combine(directory, "mutants", "raw-interlocked.cs"), Path.Combine(directory, "Connection.cs"), overwrite: true);
-            CoreTests.Equal(1, TestCli.Run(["check-synchronization", "--scope", Path.Combine(directory, "scope.json"), "--format", "summary"]).Code);
+            CoreTests.Equal(1, TestCli.Run(["synchronization", "check", "--scope", Path.Combine(directory, "scope.json"), "--format", "summary"]).Code);
             File.WriteAllText(Path.Combine(directory, "Connection.cs"), "class Broken {");
-            CoreTests.Equal(2, TestCli.Run(["check-synchronization", "--scope", Path.Combine(directory, "scope.json")]).Code);
+            CoreTests.Equal(2, TestCli.Run(["synchronization", "check", "--scope", Path.Combine(directory, "scope.json")]).Code);
         });
         test("check-synchronization reports location-free compiler errors as complete incomplete results", () =>
         {
@@ -179,7 +179,7 @@ public static class SynchronizationRegionTests
             string directory = Copy(work, "region-metadata");
             string reference = Path.Combine(directory, "NotMetadata.dll");
             File.WriteAllText(reference, "not a PE image");
-            var response = TestCli.Run(["check-synchronization", "--scope", Path.Combine(directory, "scope.json"), "--reference", reference]);
+            var response = TestCli.Run(["synchronization", "check", "--scope", Path.Combine(directory, "scope.json"), "--reference", reference]);
             CoreTests.Equal(2, response.Code);
             SynchronizationResult result = (SynchronizationResult)AnalysisDocuments.Parse(response.Json);
             CoreTests.True(result.Status == "incomplete" && result.Diagnostics.Count > 0 &&
@@ -201,7 +201,7 @@ public static class SynchronizationRegionTests
                 new("connection-checked", "region", "connection", "passed"),
                 new("raw-control-rejected", "region", "raw-control", "rejected", "SR100",
                     DiagnosticText: "raw synchronization type System.Threading.Interlocked", DiagnosticCount: 1)]));
-            using (JsonDocument plan = JsonDocument.Parse(TestCli.Run(["plan", "--project", path, "--format", "summary"]).Json))
+            using (JsonDocument plan = JsonDocument.Parse(TestCli.Run(["project", "check", "--project", path, "--format", "summary"]).Json))
             {
                 CoreTests.Equal("ready", plan.RootElement.GetProperty("status").GetString());
                 JsonElement[] regions = [.. plan.RootElement.GetProperty("regions").EnumerateArray()];
@@ -209,21 +209,21 @@ public static class SynchronizationRegionTests
                 CoreTests.Equal(1, regions.Count(r => r.GetProperty("status").GetString() == "rejected"));
             }
             string run = Path.Combine(directory, "runs", "region");
-            CoreTests.Equal(0, TestCli.Run(["run", "--project", path, "--scenario", "region", "--output", run]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "run", "--project", path, "--scenario", "region", "--output", run]).Code);
             WorkflowRun recorded = ProjectInputs.Read<WorkflowRun>(Path.Combine(run, "run.json"));
             CoreTests.Equal("passed", recorded.Stages.Single(s => s.Id == "connection").Outcome);
             CoreTests.Equal("rejected", recorded.Stages.Single(s => s.Id == "raw-control").Outcome);
             CoreTests.True(recorded.Fingerprints.Keys.Any(k => k == Path.Combine(control, "Connection.cs")));
-            CoreTests.Equal(0, TestCli.Run(["accept", "--project", path, "--run", run]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", path, "--run", run]).Code);
             string report = Path.Combine(directory, "report.md");
-            CoreTests.Equal(0, TestCli.Run(["report", "--project", path, "--run", run, "--output", report]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "report", "--project", path, "--run", run, "--output", report]).Code);
             EvidenceReportNode node = ProjectInputs.Read<EvidenceReportManifest>(report + ".json").Nodes.Single(n => n.Title == "region: connection");
             CoreTests.True(node.Assumptions.Any(a => a.StartsWith("Environment frame-sink (interface): Post buffers", StringComparison.Ordinal)));
             CoreTests.True(node.Gaps.Any(g => g.Contains("frame-sink obligations have no declared supporting evidence", StringComparison.Ordinal)));
             File.AppendAllText(Path.Combine(directory, "Connection.cs"), "\n");
-            CoreTests.Equal(2, TestCli.Run(["accept", "--project", path, "--run", run]).Code);
+            CoreTests.Equal(2, TestCli.Run(["project", "accept", "--project", path, "--run", run]).Code);
             _ = Environment(directory, "evidence");
-            var unknown = TestCli.Run(["doctor", "--project", path]);
+            var unknown = TestCli.Run(["project", "check", "--project", path]);
             CoreTests.True(unknown.Code != 0 && unknown.Json.Contains("transport-conformance", StringComparison.Ordinal));
         });
         test("project child commands read compiler contexts longer than the platform command line from a file", () =>
@@ -240,18 +240,18 @@ public static class SynchronizationRegionTests
             Files.WriteNew(Path.Combine(directory, "requirements.json"), new AcceptancePolicy(Schema.Version, "acceptance-policy", "region-project", [
                 new("connection-checked", "region", "connection", "passed")]));
             string run = Path.Combine(directory, "runs", "region");
-            CoreTests.Equal(0, TestCli.Run(["run", "--project", path, "--scenario", "region", "--output", run]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "run", "--project", path, "--scenario", "region", "--output", run]).Code);
             CoreTests.Equal("passed", ProjectInputs.Read<WorkflowRun>(Path.Combine(run, "run.json")).Stages.Single().Outcome);
             string file = Directory.EnumerateFiles(run, "command.arguments.json", SearchOption.AllDirectories).Single();
             CommandArguments arguments = ProjectInputs.Read<CommandArguments>(file);
-            CoreTests.True(arguments.Arguments[0] == "check-synchronization" &&
+            CoreTests.True(arguments.Arguments.Take(2).SequenceEqual(["synchronization", "check"]) &&
                 defines.All(d => arguments.Arguments.Contains(d)) && string.Join(" ", arguments.Arguments).Length > 32767);
             NativeProcessInvocation invocation = ProjectInputs.Read<NativeProcessInvocation>(
                 Path.Combine(Path.GetDirectoryName(file)!, "command.invocation.json"));
             CoreTests.Equal("@" + file, invocation.Arguments[^1]);
-            CoreTests.Equal(0, TestCli.Run(["accept", "--project", path, "--run", run]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", path, "--run", run]).Code);
             string other = Path.Combine(directory, "other.arguments.json");
-            Files.WriteNew(other, new CommandArguments(Schema.Version, "process-invocation", ["check-synchronization"]));
+            Files.WriteNew(other, new CommandArguments(Schema.Version, "process-invocation", ["synchronization", "check"]));
             string empty = Path.Combine(directory, "empty.arguments.json");
             Files.WriteNew(empty, new CommandArguments(Schema.Version, "command-arguments", []));
             foreach (string invalid in new[] { other, empty, Path.Combine(directory, "missing.arguments.json") })
@@ -278,7 +278,7 @@ public static class SynchronizationRegionTests
             Files.WriteNew(Path.Combine(directory, "requirements.json"), new AcceptancePolicy(Schema.Version, "acceptance-policy", "region-project", [
                 new("connection-checked", "region", "connection", "passed")]));
             string run = Path.Combine(directory, "runs", "region");
-            CoreTests.Equal(0, TestCli.Run(["run", "--project", path, "--scenario", "region", "--output", run]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "run", "--project", path, "--scenario", "region", "--output", run]).Code);
             CoreTests.Equal("passed", ProjectInputs.Read<WorkflowRun>(Path.Combine(run, "run.json")).Stages.Single().Outcome);
             List<string> arguments = ProjectInputs.Read<CommandArguments>(
                 Directory.EnumerateFiles(run, "command.arguments.json", SearchOption.AllDirectories).Single()).Arguments;
@@ -290,7 +290,7 @@ public static class SynchronizationRegionTests
             CoreTests.True(!context.IncludeFrameworkReferences);
             CoreTests.Equal(string.Join("\n", framework.Select(FilePaths.Full).Order(StringComparer.Ordinal)),
                 string.Join("\n", compiled.Order(StringComparer.Ordinal)));
-            CoreTests.Equal(0, TestCli.Run(["accept", "--project", path, "--run", run]).Code);
+            CoreTests.Equal(0, TestCli.Run(["project", "accept", "--project", path, "--run", run]).Code);
             string jar = Path.Combine(directory, "unused.jar");
             File.WriteAllText(jar, "pinned but not launched");
             foreach (ProjectAuthoring invalid in new[] {
@@ -301,7 +301,7 @@ public static class SynchronizationRegionTests
             {
                 string candidate = Path.Combine(directory, "invalid-" + Guid.NewGuid().ToString("N") + ".json");
                 Files.WriteNew(candidate, invalid);
-                var failure = TestCli.Run(["doctor", "--project", candidate]);
+                var failure = TestCli.Run(["project", "check", "--project", candidate]);
                 CoreTests.True(failure.Code == 2 && failure.Json.Contains("framework_references", StringComparison.Ordinal));
             }
         });

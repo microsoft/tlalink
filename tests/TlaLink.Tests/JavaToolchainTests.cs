@@ -7,6 +7,20 @@ public static class JavaToolchainTests
 {
     public static void RegisterCore(Action<string, Action> test, string work)
     {
+        test("Java launch environment rejects ambient JVM options", () =>
+        {
+            ProcessStartInfo start = new("java");
+            foreach (string variable in new[] { "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS" })
+                start.Environment[variable] = "-javaagent:untrusted.jar";
+            start.Environment["TLALINK_TEST_PRESERVED"] = "preserved";
+            JavaToolchain.RemoveAmbientOptions(start);
+            foreach (string variable in new[] { "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS" })
+                CoreTests.True(!start.Environment.ContainsKey(variable));
+            CoreTests.Equal("preserved", start.Environment["TLALINK_TEST_PRESERVED"]);
+            foreach (string executable in new[] { "java", "java.exe", "javac", "javac.exe", "jar", "jar.exe" })
+                CoreTests.True(JavaToolchain.IsJavaLauncher(executable));
+            CoreTests.True(!JavaToolchain.IsJavaLauncher("dotnet"));
+        });
         foreach (string value in new[] { "relative-jdk", " ", Path.Combine(work, "missing-jdk") })
             test("Java selection rejects invalid or missing explicit JDK: " + value, () =>
                 WithHome(value, () => CoreTests.Throws(() => JavaToolchain.Resolve())));

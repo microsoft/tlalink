@@ -195,6 +195,7 @@ public static partial class TlaBackend
             StandardErrorEncoding = Encoding.UTF8,
             CreateNoWindow = true
         };
+        JavaToolchain.RemoveAmbientOptions(start);
         foreach (string argument in arguments)
             start.ArgumentList.Add(argument);
         using var process = new Process { StartInfo = start };

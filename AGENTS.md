@@ -3,7 +3,7 @@
 Read [README.md](README.md) for the human-facing, agent-first introduction,
 [REFERENCE.md](REFERENCE.md) for commands/setup/schema, and [DESIGN.md](DESIGN.md)
 for architecture and evidence boundaries before changing behavior. This is a
-C#/.NET 10 tool for TLA+, Dafny and P source/model evidence, not a bundled agent
+C#/.NET 10 tool for TLA+, Veil, Dafny and P source/model evidence, not a bundled agent
 or hosted AI service. Design and document it around the C#/.NET toolchain:
 Roslyn source resolution, explicit C# compiler context, and build/execution
 evidence. Formal backends complement that focus; do not present the tool as
@@ -26,6 +26,13 @@ tool instead of treating old runs or tool pins as a compatibility requirement.
 Breaking changes do not authorize weakening claims, requirements or checks,
 rewriting historical outcomes, or carrying forward review approval.
 
+Tests must use the current public commands, schemas, toolchain layout and
+fixtures directly. When a contract changes, update its tests and test helpers
+in the same change; do not add test-only normalization, legacy aliases,
+fallback paths or compatibility shims to keep superseded test inputs working.
+Add explicit rejection coverage for removed contracts only when that behavior
+is itself part of the current public boundary.
+
 When assessing the state of the art or designing modeling, abstraction,
 synchronization-primitive or agent-workflow features, consult the
 [Specula research](docs/research/specula/README.md) before introducing new
@@ -44,6 +51,7 @@ format. [REFERENCE.md](REFERENCE.md) remains authoritative for command contracts
 | [tlalink-source-navigation](.github/skills/tlalink-source-navigation/SKILL.md) | Finding Roslyn IDs, inspecting C# members or following references/callers/callees with explicit compiler context |
 | [tlalink-inspect-correspondence](.github/skills/tlalink-inspect-correspondence/SKILL.md) | Reading model/C# pairs, selecting useful context/captures/calls, or filtering/paging inspection output without edits |
 | [tlalink-maintain-links](.github/skills/tlalink-maintain-links/SKILL.md) | Creating, updating, checking, removing or explicitly migrating model-owned connections |
+| [tlalink-run-proof-campaign](.github/skills/tlalink-run-proof-campaign/SKILL.md) | Designing and running a repeatable safety/deadlock/progress campaign with controls, causal traces, evidence reassessment and explicit review boundaries |
 
 Skill examples are independently synthetic public material. Private package
 recipes and generated reports stay in their ignored package; do not copy them
@@ -269,6 +277,18 @@ Skills do not install tools, approve correspondence or discharge human gates.
 - Investigate counterexamples before changing code, models or properties;
   rerun affected controls after changes. Do not tune independent requirements
   or approved configuration pins to fit observed outcomes.
+- Make routine source/model correspondence an agent-origin review. Agents own
+  the detailed phase, interleaving, failure, cleanup, control, trace and
+  reduction-boundary inspection and may record a reasoned agent decision with
+  concrete evidence. Use a human-origin obligation only for an explicit
+  product-intent, trust-boundary, fairness, residual-risk or disputed-review
+  decision that source, contracts and evidence cannot resolve. First inspect
+  the implementation, callers, contracts, relevant history, controls and tests;
+  do not escalate a question the agent can answer. Group review reporting by
+  actionable production claim rather than mirroring every internal obligation.
+  Create a human-facing decision card only for a concrete unresolved choice;
+  do not create no-action cards, a blanket human gate or a request for a person
+  to repeat transition-by-transition review.
 - Keep agent self-review distinct from required human review. Never assert
   a user's approval or record yourself as the human reviewer. Instructions
   and self-checks are not an automatic guarantee of model adequacy or C#
@@ -312,8 +332,7 @@ be content, not part of compiling the test runner.
 ```powershell
 dotnet build .\TlaLink.sln
 dotnet run --project .\tests\TlaLink.Tests\TlaLink.Tests.csproj -- . --core
-.\TlaLink.ps1 doctor --project .\examples\Workflow\tlalink.project.json --scenario lanes
-.\TlaLink.ps1 plan --project .\examples\Workflow\tlalink.project.json --scenario lanes
+.\TlaLink.ps1 project check --project .\examples\Workflow\tlalink.project.json --scenario lanes
 .\TlaLink.ps1 review --annotation-version 4 --source .\examples\Demo.cs --scope .\examples\demo-scope.json --target demo --model .\examples\Demo.tla --jar .\.tools\tla\v1.8.0\tla2tools.jar --step demo::Admit
 ```
 
@@ -330,7 +349,32 @@ its prerequisites; see [testing](REFERENCE.md#tests-and-evidence).
   including copied, adapted, renamed or sanitized versions. Public samples and
   documentation examples must be independently authored synthetic material,
   not derived from private consumer work. Use the allowlisted source export script.
-- Tool distributions belong in the ignored root `.tools` cache. Public tests
+- WSL-native Lean and Veil use `~/.local/share/tlalink/tools/veil` in the
+  Linux filesystem, not a mounted checkout. Use one root Veil module per target
+  with explicit imported inputs and model-owned `/- @link ... -/` comments. Select finite
+  deadlock checks, temporal searches, induction and temporal proofs separately.
+  Check reachability, termination, fairness, stuttering and correspondence
+  independently. Inspect native counterexamples in `search.json`.
+  Compiled Veil search uses an isolated Lake workspace per run and retains
+  its generated C/binary build closure. Do not place private model sources in
+  the shared WSL tool distribution or treat a timed-out search as exhaustion.
+  Veil trace capture uses the existing C# execution receipts and one native
+  finite graph; preserve causal predecessors, typed arguments, explicit
+  hidden steps and complete state continuity. A captured primitive snapshot
+  is a lock-consistent view after a site, not necessarily its exact post-state
+  under interference.   Explicit user Lean helper inputs and Veil kind helpers are separate pinned
+  modules, not
+  translations of TLA+ approval: pin their sources/imports, verify each kind
+  with negative controls and require the usual source-pinned human inspection
+  for caller support. For a region, attach each model `instance` to a native
+  state declaration and account for all source operation sites; native
+  operator references alone do not justify application, order or C# refinement.
+  Do not collapse multi-step waits, callback reentry or cleanup into one
+  Veil action merely because it names every kind helper.
+  Indexed owner fields can use Veil function state with a checked arity,
+  but the owner/index relation still requires review; do not instrument
+  indexed primitive snapshots without a causal index identity.
+  Other tool distributions belong in the ignored root `.tools` cache. Public tests
   accept `TLALINK_TLA_JAR`, `TLALINK_DAFNY`, `TLALINK_P_COMPILER` and
   `TLALINK_APALACHE_JAR` overrides;
   `--core` runs without external backend tools. Analysis commands must not

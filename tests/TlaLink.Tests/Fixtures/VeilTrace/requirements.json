@@ -1,0 +1,16 @@
+{
+  "schema_version": 4,
+  "kind": "acceptance-policy",
+  "project": "veil-counter-trace",
+  "requirements": [
+    {
+      "id": "causal-inclusion",
+      "scenario": "counter",
+      "stage": "record",
+      "expected": "passed",
+      "claim": "veil-finite-causal-trace",
+      "bindings": ["counter::raise"],
+      "config_sha256": "D0A28A3693933B325B4C08B8A218735622A668CBA108249412AE214BC43C1570"
+    }
+  ]
+}

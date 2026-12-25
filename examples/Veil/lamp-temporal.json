@@ -1,0 +1,1 @@
+{"schema_version":4,"kind":"veil-analysis","mode":"temporal-check","scope":"lamp-scope.json","target":"lamp","sources":["Lamp.cs"],"module":"Lamp","properties":["fills"],"fairness":"No idle transition before saturation; each enabled step raises the level."}

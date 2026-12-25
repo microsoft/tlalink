@@ -136,7 +136,8 @@ public static class ProjectReport
                     recorded.ExecutionStatus != "completed" || recorded.Outcome == "incomplete"
                         ? [recorded.ExecutionStatus + " / " + recorded.Outcome, .. recorded.Diagnostics] : [];
                 nodes.Add(new(stageIds[stage.Id], stage.Kind == "csharp-regression" ? "test" :
-                    stage.Kind == "dafny-verify" ? "proof" : stage.Kind == "trace" ? "trace" : "check",
+                    stage.Kind is "dafny-verify" or "veil-inductive" or "veil-temporal-proof" ? "proof" :
+                    stage.Kind is "trace" or "veil-trace" ? "trace" : "check",
                     scenario.Id + ": " + stage.Id, "Recorded " + stage.Kind + " result; scope remains backend-specific.",
                     recorded?.Outcome ?? "incomplete", outcomes.Count == 1 ? outcomes[0] : null,
                     stage.DependsOn.Select(id => stageIds[id]).Concat(Primitives.Select(path, project, [stage])
@@ -201,7 +202,8 @@ public static class ProjectReport
             ["Producing hosts, build projects and reviewer identities are trusted, not authenticated.", .. sourceReport?.Assumptions ?? []],
             [.. gaps, .. sourceReport?.Gaps ?? []], sourceReport?.SourceInventories);
         Files.WriteNew(manifestPath, manifest);
-        return EvidenceReport.Run(new(["report", "--manifest", manifestPath, "--output", output, "--format", options.Get("format", "json")]));
+        return EvidenceReport.Run(new(["evidence", "report", "--manifest", manifestPath,
+            "--output", output, "--format", options.Get("format", "json")]));
     }
 
     /// <summary>
@@ -270,6 +272,11 @@ public static class ProjectReport
         }
         IAnalysisResult result = AnalysisDocuments.Read(file);
         Reasons(result.Diagnostics);
+        if (result is VeilTraceResult veilTrace)
+        {
+            Count("recorded_events", veilTrace.EventCount);
+            Count("native_graph_states", veilTrace.StateCount);
+        }
         if (result is PPacket p)
         {
             if (p.ProofDiagnostics is { } proof)
@@ -295,6 +302,20 @@ public static class ProjectReport
                 Count("out_of_order_errors", native.OutOfOrderErrors);
                 Count("unknown_errors", native.UnknownErrors);
             }
+        }
+        else if (result is VeilResult veil)
+        {
+            Count("unlinked_model_actions", veil.UnlinkedActions.Count);
+            if (veil.Search is { } search)
+            {
+                Count(veil.Stage == "veil-temporal-check" ? "product_states" : "explored_states", search.ExploredStates);
+                Count("properties_checked", search.PropertiesChecked);
+                Count("counterexample_states", search.TraceStates);
+                Count("stem_states", search.StemStates);
+                Count("loop_states", search.LoopStates);
+            }
+            else Count("proof_obligations", veil.Proofs.Count);
+            Count("linked_bindings", veil.Bindings.Count);
         }
         else if (result is DafnyResult dafny)
         {

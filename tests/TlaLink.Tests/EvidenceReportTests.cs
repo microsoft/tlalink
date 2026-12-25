@@ -38,7 +38,7 @@ public static class EvidenceReportTests
         {
             string project = Path.Combine(work, "absent-report-project.json");
             string first = Path.Combine(work, "first-run"), second = Path.Combine(work, "second-run");
-            string[] arguments = ["report", "--project", project, "--run", first, "--run", second, "--format", "summary"];
+            string[] arguments = ["project", "report", "--project", project, "--run", first, "--run", second, "--format", "summary"];
             JsonObject summary = JsonNode.Parse(CommandSummary.Create(
                 new ReportResult(Schema.Version, "report-result", "generated", "current", "", 0, 0, 0, [], ""),
                 new CliOptions(arguments)).ToJsonString())!.AsObject();
@@ -56,7 +56,7 @@ public static class EvidenceReportTests
         {
             var fixture = Fixture();
             string output = Path.Combine(fixture.Directory, "proof report.md");
-            var result = TestCli.Run(["report", "--manifest", fixture.Manifest, "--output", output, "--format", "summary"]);
+            var result = TestCli.Run(["evidence", "report", "--manifest", fixture.Manifest, "--output", output, "--format", "summary"]);
             if (result.Code != 0) throw new InvalidOperationException(result.Json);
             string markdown = Files.Read(output);
             CoreTests.Equal(2, markdown.Split("```mermaid", StringSplitOptions.None).Length - 1);
@@ -72,7 +72,7 @@ public static class EvidenceReportTests
             CoreTests.Equal(4, summary.RootElement.GetProperty("nodes").GetInt32());
             CoreTests.Equal(1, summary.RootElement.GetProperty("code_regions").GetInt32());
             CoreTests.Equal("current", summary.RootElement.GetProperty("current_applicability").GetString());
-            CoreTests.Equal(2, TestCli.Run(["report", "--manifest", fixture.Manifest, "--output", output]).Code);
+            CoreTests.Equal(2, TestCli.Run(["evidence", "report", "--manifest", fixture.Manifest, "--output", output]).Code);
             CoreTests.Equal(markdown, Files.Read(output));
         });
         test("campaign matrix preserves negative controls incompleteness metrics and review gates", () =>
@@ -98,7 +98,7 @@ public static class EvidenceReportTests
             };
             string path = Path.Combine(f.Directory, "campaign.json"), output = path + ".md";
             Files.WriteNew(path, value);
-            CoreTests.Equal(0, TestCli.Run(["report", "--manifest", path, "--output", output]).Code);
+            CoreTests.Equal(0, TestCli.Run(["evidence", "report", "--manifest", path, "--output", output]).Code);
             string markdown = Files.Read(output);
             CoreTests.True(markdown.Contains("distinct&#95;states: 42", StringComparison.Ordinal));
             CoreTests.True(markdown.Contains("terminal-credit: rejected / rejected / satisfied", StringComparison.Ordinal));
@@ -116,7 +116,7 @@ public static class EvidenceReportTests
                 Files.WriteNew(invalid, f.Value with {
                     Nodes = f.Value.Nodes.Select(n => n.Id == "check" ? n with { Stage = bad } : n).ToList()
                 });
-                CoreTests.Equal(2, TestCli.Run(["report", "--manifest", invalid, "--output", invalid + ".md"]).Code);
+                CoreTests.Equal(2, TestCli.Run(["evidence", "report", "--manifest", invalid, "--output", invalid + ".md"]).Code);
                 CoreTests.True(!File.Exists(invalid + ".md"));
             }
         });
@@ -142,7 +142,7 @@ public static class EvidenceReportTests
             {
                 string path = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json"), output = path + ".md";
                 Files.WriteNew(path, manifest);
-                var result = TestCli.Run(["report", "--manifest", path, "--output", output, "--format", "summary"]);
+                var result = TestCli.Run(["evidence", "report", "--manifest", path, "--output", output, "--format", "summary"]);
                 return (result.Code, result.Json, File.Exists(output) ? Files.Read(output) : "");
             }
             var good = Render(value);
@@ -172,14 +172,14 @@ public static class EvidenceReportTests
             var fixture = Fixture();
             File.AppendAllText(fixture.Source, "// changed\n");
             string output = Path.Combine(fixture.Directory, "stale.md");
-            var result = TestCli.Run(["report", "--manifest", fixture.Manifest, "--output", output]);
+            var result = TestCli.Run(["evidence", "report", "--manifest", fixture.Manifest, "--output", output]);
             CoreTests.Equal(2, result.Code);
             CoreTests.True(result.Json.Contains("RP002", StringComparison.Ordinal));
             string markdown = Files.Read(output);
             CoreTests.True(markdown.Contains("STALE snapshot", StringComparison.Ordinal));
             CoreTests.True(!markdown.Contains("]:::matched", StringComparison.Ordinal));
             File.Delete(fixture.Source);
-            CoreTests.Equal(2, TestCli.Run(["report", "--manifest", fixture.Manifest,
+            CoreTests.Equal(2, TestCli.Run(["evidence", "report", "--manifest", fixture.Manifest,
                 "--output", Path.Combine(fixture.Directory, "missing.md")]).Code);
         });
         test("report rejects cycles duplicate aliases unpinned evidence and invalid source spans", () =>
@@ -190,7 +190,7 @@ public static class EvidenceReportTests
                 string input = Path.Combine(fixture.Directory, Guid.NewGuid().ToString("N") + ".json");
                 string output = Path.ChangeExtension(input, ".md");
                 Files.WriteNew(input, value);
-                var result = TestCli.Run(["report", "--manifest", input, "--output", output]);
+                var result = TestCli.Run(["evidence", "report", "--manifest", input, "--output", output]);
                 CoreTests.Equal(2, result.Code);
                 CoreTests.True(result.Json.Contains("RP001", StringComparison.Ordinal));
                 if (detail is not null)
@@ -215,7 +215,7 @@ public static class EvidenceReportTests
                 CodeRegions = [fixture.Value.CodeRegions[0] with { Symbol = attack, Reason = attack }]
             });
             string output = Path.Combine(fixture.Directory, "escaped.md");
-            CoreTests.Equal(0, TestCli.Run(["report", "--manifest", path, "--output", output]).Code);
+            CoreTests.Equal(0, TestCli.Run(["evidence", "report", "--manifest", path, "--output", output]).Code);
             string markdown = Files.Read(output);
             CoreTests.Equal(2, markdown.Split("```mermaid", StringSplitOptions.None).Length - 1);
             CoreTests.True(!markdown.Contains("<script>", StringComparison.Ordinal));
@@ -230,12 +230,12 @@ public static class EvidenceReportTests
             document["nodes"]!.AsArray()[0] = null;
             string input = Path.Combine(fixture.Directory, "null-node.json");
             File.WriteAllText(input, document.ToJsonString());
-            CoreTests.Equal(2, TestCli.Run(["report", "--manifest", input,
+            CoreTests.Equal(2, TestCli.Run(["evidence", "report", "--manifest", input,
                 "--output", Path.Combine(fixture.Directory, "null.md")]).Code);
             File.WriteAllText(input, "{\"schema_version\":4,\"schema_version\":4}");
-            CoreTests.Equal(2, TestCli.Run(["report", "--manifest", input,
+            CoreTests.Equal(2, TestCli.Run(["evidence", "report", "--manifest", input,
                 "--output", Path.Combine(fixture.Directory, "duplicate.md")]).Code);
-            CoreTests.Equal(2, TestCli.Run(["report", "--manifest", fixture.Manifest, "--unexpected", "value"]).Code);
+            CoreTests.Equal(2, TestCli.Run(["evidence", "report", "--manifest", fixture.Manifest, "--unexpected", "value"]).Code);
         });
     }
 }

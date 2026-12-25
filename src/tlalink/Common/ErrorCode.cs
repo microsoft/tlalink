@@ -106,6 +106,8 @@ public enum ErrorCode
     InvalidExecution,
     [DiagnosticInfo("CS100", IssueSeverity.Error)]
     RegressionAssertionFailed,
+    [DiagnosticInfo("LN100", IssueSeverity.Error)]
+    LeanUnexpectedAxiom,
     [DiagnosticInfo("TL900", IssueSeverity.Error)]
     ToolFailure,
 
@@ -134,6 +136,12 @@ public enum ErrorCode
     IntegratedBaselineChanged,
     [DiagnosticInfo("DF100", IssueSeverity.Error)]
     DafnyVerificationFailed,
+    [DiagnosticInfo("VL100", IssueSeverity.Error)]
+    VeilDeadlock,
+    [DiagnosticInfo("VL101", IssueSeverity.Error)]
+    VeilTemporalViolation,
+    [DiagnosticInfo("VL102", IssueSeverity.Error)]
+    VeilSafetyViolation,
     [DiagnosticInfo("DF101", IssueSeverity.Error)]
     DafnyAuditFailed,
     [DiagnosticInfo("DF200", IssueSeverity.Error)]

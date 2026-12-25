@@ -10,8 +10,8 @@ namespace TlaLink;
 /// </summary>
 public static class Primitives
 {
-    internal static readonly string[] Kinds = ["register", "latch", "once", "admission-gate", "counting-resource",
-        "channel", "cancellation-source", "custom"];
+    internal static readonly string[] Kinds = ["register", "latch", "once", "admission-gate", "rundown-gate",
+        "counting-resource", "channel", "cancellation-source", "custom"];
     internal static readonly string[] Roles = ["create", "query", "acquire", "try-acquire", "release", "signal", "wait",
         "close", "complete", "enqueue", "dequeue", "pure"];
     internal static readonly string[] Guarantees = ["signals-async", "non-blocking", "fifo-waiters", "cancellable-wait"];
@@ -66,8 +66,9 @@ public static class Primitives
         if (!Kinds.Contains(manifest.PrimitiveKind, StringComparer.Ordinal))
             throw Invalid("Unsupported primitive_kind: " + manifest.PrimitiveKind);
         if ((manifest.PrimitiveKind == "custom") != (manifest.Module != null) || manifest.Module != null &&
-            (string.IsNullOrWhiteSpace(manifest.Module) || !Path.GetExtension(manifest.Module).Equals(".tla", StringComparison.OrdinalIgnoreCase)))
-            throw Invalid("A custom primitive requires a .tla module; standard kinds use the shipped module.");
+            (string.IsNullOrWhiteSpace(manifest.Module) ||
+                !new[] { ".tla", ".lean" }.Contains(Path.GetExtension(manifest.Module), StringComparer.OrdinalIgnoreCase)))
+            throw Invalid("A custom primitive requires a .tla or .lean module; standard kinds use the shipped module.");
         if (manifest.Operations.Count is < 1 or > 1000 || manifest.Operations.Any(o => o == null))
             throw Invalid("Primitives require 1..1000 declared operations.");
         HashSet<string> members = new(StringComparer.Ordinal);
@@ -146,6 +147,44 @@ public static class Primitives
         return declared;
     }
 
+    private static void Add(Declared scope, string id, bool veil, Dictionary<string, SelectedPrimitive> selected)
+    {
+        if (!scope.Manifests.TryGetValue(id, out var entry))
+            throw Invalid("Undeclared primitive: " + id);
+        PrimitiveManifest manifest = entry.Manifest;
+        string module = veil ? VeilPrimitiveKinds.Module(entry.Path, manifest) :
+            manifest.Module == null ? LibraryModule(manifest.PrimitiveKind) :
+            FilePaths.Full(manifest.Module, Path.GetDirectoryName(entry.Path)!);
+        if (!veil && Path.GetExtension(module) != ".tla")
+            throw Invalid("A TLC or trace primitive requires a .tla kind module: " + manifest.Id);
+        if (selected.TryGetValue(id, out SelectedPrimitive? previous))
+        {
+            if (!FilePaths.Comparer.Equals(previous.Scope, scope.Path))
+                throw Invalid("A primitive ID cannot name different scopes: " + id);
+            if (!FilePaths.Comparer.Equals(previous.Module, module))
+                throw Invalid("One primitive ID cannot select different native kind modules: " + id);
+            return;
+        }
+        if (!File.Exists(module)) throw Invalid("Custom primitive module does not exist: " + module);
+        selected.Add(id, new(scope.Path, scope.Sha256, entry.Path, entry.Sha256, manifest, module));
+        foreach (string dependency in manifest.DependsOn ?? []) Add(scope, dependency, veil, selected);
+    }
+
+    internal static List<SelectedPrimitive> SelectVeilScope(string scopePath, IEnumerable<string> ids)
+    {
+        Dictionary<string, Declared> scopes = new(FilePaths.Comparer);
+        Declared scope = Scope(FilePaths.Full(scopePath), scopes);
+        Dictionary<string, SelectedPrimitive> selected = new(StringComparer.Ordinal);
+        HashSet<string> direct = new(StringComparer.Ordinal);
+        foreach (string id in ids)
+        {
+            if (!Schema.IsStableId(id) || !direct.Add(id))
+                throw Invalid("Veil primitive uses require unique stable IDs.");
+            Add(scope, id, veil: true, selected);
+        }
+        return selected.Values.OrderBy(p => p.Primitive.Id, StringComparer.Ordinal).ToList();
+    }
+
     internal static List<SelectedPrimitive> Select(string projectPath, AnalysisProject project, IEnumerable<AnalysisStage> stages)
     {
         Dictionary<string, SelectedPrimitive> selected = new(StringComparer.Ordinal);
@@ -153,36 +192,20 @@ public static class Primitives
         foreach (AnalysisStage stage in stages)
         {
             if (stage.Primitives == null) continue;
-            if (stage.Kind is not ("tlc" or "trace") || stage.Primitives.Count is < 1 or > 1000 ||
+            if (stage.Kind is not ("tlc" or "trace" or "veil-trace") && !VeilChecks.IsStage(stage.Kind) ||
+                stage.Primitives.Count is < 1 or > 1000 ||
                 stage.Primitives.Any(s => s == null))
-                throw Invalid("Explicit primitive uses are supported on TLC/trace stages only.");
+                throw Invalid("Explicit primitive uses require a TLC, trace or Veil stage.");
             HashSet<string> uses = new(StringComparer.Ordinal);
             foreach (PrimitiveUse use in stage.Primitives)
             {
                 Declared scope = Scope(ProjectInputs.Resolve(projectPath, use.Scope), scopes);
                 if (use.Ids.Count is < 1 or > 1000 || use.Ids.Any(id => !Schema.IsStableId(id)))
                     throw Invalid("Primitive uses require explicit primitive IDs.");
-                void Add(string id)
-                {
-                    if (!scope.Manifests.TryGetValue(id, out var entry))
-                        throw Invalid("Undeclared primitive: " + id);
-                    if (selected.TryGetValue(id, out SelectedPrimitive? previous))
-                    {
-                        if (!FilePaths.Comparer.Equals(previous.Scope, scope.Path))
-                            throw Invalid("A primitive ID cannot name different scopes: " + id);
-                        return;
-                    }
-                    PrimitiveManifest manifest = entry.Manifest;
-                    string module = manifest.Module == null ? LibraryModule(manifest.PrimitiveKind)
-                        : FilePaths.Full(manifest.Module, Path.GetDirectoryName(entry.Path)!);
-                    if (!File.Exists(module)) throw Invalid("Custom primitive module does not exist: " + module);
-                    selected.Add(id, new(scope.Path, scope.Sha256, entry.Path, entry.Sha256, manifest, module));
-                    foreach (string dependency in manifest.DependsOn ?? []) Add(dependency);
-                }
                 foreach (string id in use.Ids)
                 {
                     if (!uses.Add(id)) throw Invalid("Duplicate primitive use in stage " + stage.Id + ": " + id);
-                    Add(id);
+                    Add(scope, id, stage.Kind == "veil-trace" || VeilChecks.IsStage(stage.Kind), selected);
                 }
             }
         }
@@ -269,6 +292,16 @@ public static class Primitives
             foreach (var pin in source.Fingerprints) Files.Pin(pins, pin.Key, pin.Value);
             List<string> members = Members(source, manifest);
             _ = PrimitiveStateMapping.Check(source.Compilation, Type(source.Compilation, manifest, source.Texts.Keys), manifest);
+            if (Path.GetExtension(item.Module) == ".lean")
+            {
+                _ = VeilPrimitiveKinds.Index(item.Module, VeilPrimitiveKinds.Operators(manifest), 120, pins,
+                    VeilPrimitiveKinds.Dependencies(item, selected));
+                Files.Pin(pins, item.Scope, item.ScopeSha256);
+                Files.Pin(pins, item.Manifest, item.ManifestSha256);
+                results.Add(new(item.Scope, item.Manifest, manifest, item.Module, members,
+                    SynchronizationGuarantees.Check(source, manifest)));
+                continue;
+            }
             List<string> path = [LibraryDirectory];
             if (manifest.Module != null) path.Add(Path.GetDirectoryName(item.Module)!);
             TlaDocument module = parse(item.Module, path);
@@ -379,15 +412,24 @@ public static class Primitives
                 FilePaths.IsAbsolute(p.Key) ? ReviewPath(projectPath, p.Key) : p.Key, p.Value)).ToList()));
         if (validate)
         {
-            string jar = ProjectInputs.Resolve(projectPath, project.Tools.Jar?.Path
-                ?? throw Invalid("Primitive inspections require a pinned TLA+ JAR."));
-            if (!Files.Hash(jar).Equals(project.Tools.Jar!.Sha256, StringComparison.OrdinalIgnoreCase))
-                throw Invalid("Primitive inspection JAR differs from the project tool pin.");
-            Inspect(projectPath, project, selected, pins, (model, path) => TlaBackend.Parse(model, jar, 60, path));
+            string? jar = null;
+            if (selected.Any(item => Path.GetExtension(item.Module).Equals(".tla", StringComparison.OrdinalIgnoreCase)))
+            {
+                jar = ProjectInputs.Resolve(projectPath, project.Tools.Jar?.Path
+                    ?? throw Invalid("A primitive inspection with a TLA+ kind module requires a pinned TLA+ JAR."));
+                if (!Files.Hash(jar).Equals(project.Tools.Jar!.Sha256, StringComparison.OrdinalIgnoreCase))
+                    throw Invalid("Primitive inspection JAR differs from the project tool pin.");
+            }
+            Inspect(projectPath, project, selected, pins, (model, path) => jar == null
+                ? throw Invalid("A TLA+ primitive kind module was selected without a pinned TLA+ JAR.")
+                : TlaBackend.Parse(model, jar, 60, path));
             Program.PinTool(pins);
-            Files.Pin(pins, jar, Files.Hash(jar));
-            string adapter = Path.Combine(AppContext.BaseDirectory, "TlaIndex.java");
-            Files.Pin(pins, adapter, Files.Hash(adapter));
+            if (jar != null)
+            {
+                Files.Pin(pins, jar, Files.Hash(jar));
+                string adapter = Path.Combine(AppContext.BaseDirectory, "TlaIndex.java");
+                Files.Pin(pins, adapter, Files.Hash(adapter));
+            }
         }
         foreach (SelectedPrimitive item in selected)
         {

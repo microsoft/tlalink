@@ -23,7 +23,7 @@ source correspondence review, reachability/non-vacuity checks, meaningful
 controls and counterexample investigation rather than pass-chasing.
 The user clarifies intent and reviews a plain-English explanation of the
 claim, assumptions, limits and acceptance requirements; routine use does not
-require reading TLA+, Dafny or P. Existing human or specialist review gates
+require reading TLA+, Veil, Dafny or P. Existing human or specialist review gates
 remain explicit and cannot be discharged by agent self-review.
 Neither an agent explanation nor a successful backend run discharges missing
 correspondence or coverage obligations. The authoring instructions guide the
@@ -59,8 +59,87 @@ replaced merely to match a version number.
 The implementation-facing design targets the C#/.NET toolchain, not a
 language-neutral source abstraction. Roslyn supplies C# resolution and capture
 validation; compiler context, compiled adapters and loaded .NET binaries tie
-execution evidence to that implementation. TLA+, Dafny and P remain distinct
+execution evidence to that implementation. TLA+, Veil, Dafny and P remain distinct
 formal backends supporting the C# workflow.
+
+The Veil adapter elaborates a working copy with a Lean bridge inside the
+authored module. Native syntax ranges identify state, initializer, procedure,
+action and assertion endpoints. The proof route asks Veil to generate theorems,
+rebuilds each expected weakest-precondition goal from the module, checks its
+type against the theorem and collects transitive axioms. Only `propext`,
+`Classical.choice` and `Quot.sound` are allowed. Initialization and each action
+must establish every safety/invariant clause and discharge `doesNotThrow`.
+Background assumptions and action guards still constrain the theorem. Neither
+their feasibility nor the adequacy of the abstraction follows from that audit.
+
+Temporal proofs additionally check the requested theorem against Veil's
+`temporal_theorem_body_of%` and audit its axioms. Finite checks instead
+retrieve the one native search result from the progress registry. They require
+a completed, nonempty search or a concrete violation trace. Temporal product
+states are not model states. Check state equality and hashing when authoring
+finite instances; these runs do not prove an arbitrary parameterization.
+Compiled searches use a per-run Lake workspace and retain the generated
+checker build artifacts alongside the native result. The transient link to
+the pinned Veil dependency cache is removed before archiving. Independent
+readers validate those archived artifacts, the invoked mode, and the tool
+fingerprint; they do not rebuild the checker or infer C# refinement.
+
+The reader compares the native inventory, theorem statements, proof dependencies,
+driver, invocation and selected links with archived inputs, resolving archived
+C# selectors through Roslyn. It does not rerun Lean or authenticate the host.
+It also reconstructs the list of native actions without source bindings for
+review; an unlinked environment action is not inherently an error or a code
+coverage claim.
+Tool bytes in Linux are fingerprinted rather than copied into each archive.
+The combined stage tracks whole source files, even for narrow links; a change
+outside a selector can leave the link intact but invalidate current evidence.
+
+Veil trace matching reuses the shared C# instrumentation, compiler/build
+receipts, typed scalar events and causal predecessor checks. A pinned Lean
+working copy enumerates the complete reachable graph for a selected finite
+instantiation, retaining native state/action labels and a declared state
+limit. The completeness claim depends on native equality for model states;
+the graph interns with native `BEq`/`Hashable` and checks each hit against
+the stored state. Equal states must have equal hashes; review custom equality
+and hashing before relying on exhaustion. The matcher
+searches one trajectory through that graph across all recorded events, using
+depth-first backtracking and an independent product-state budget. It allows
+only declared hidden actions and causally permitted event orders. Its result
+retains a complete selected path of recorded events and native edges or one
+bounded diagnostic frontier; summary output reports witness omissions. Product
+budget/deadline exhaustion stays incomplete on first check and archive read,
+not rejection or inconsistent history. No independent per-event reachability
+or reconstructed action labels suffice. Assertion failures, oversized/incomplete
+graphs and missing capture semantics are incomplete, not a witness. An archived
+reader rechecks the selected path against the graph and trace without
+re-executing Lean. A matching finite run is not general implementation
+refinement or temporal progress.
+
+Veil primitive kinds are distinct Lean helpers with one state value per
+instance and atomic pure transition functions. They are shipped and pinned
+separately from TLA+ kind modules; custom `.lean` helpers and their declared
+dependencies compile in an isolated per-run directory. Other user-authored
+Lean helpers must be explicitly listed after the root in the target's
+ordered inputs; only those sources are copied into the native workspace.
+Lean elaboration
+indexes helper types, imports and transitive action references. A region's
+existing Roslyn site/receiver analysis is reused, with Veil `instance`
+annotations on native state declarations instead of TLA+ `INSTANCE`
+definitions. Exact helper references and model state types are checked, not
+whether the action correctly applies them. When a primitive declares
+`state_mapping`, an instrumented C# snapshot under its lock is compared
+against native Lean `view<Field>` values along the causal trace. It can
+overconstrain under interference; it cannot create a false witness from an
+unobserved or missing value. Support still requires accepted verification
+scenarios and separately current human inspection. One synchronization
+region scope selects TLA+ or Veil instances, not both, so site ownership is
+unambiguous. Indexed owner fields may map to native Veil function state with
+checked arity/result type, but owner identity remains a human correspondence
+obligation; indexed instances are excluded from trace snapshots because no
+capture identity for the index is available.
+The cancellation-source helper models requested/disposed flags, not callback
+registration, ownership, completion or a join with disposal. A client claim
+about callback quiescence needs a separate phase/contract and source review.
 
 ## Installed tool distribution
 
@@ -1227,7 +1306,11 @@ Review decisions are append-only sidecar records, never edits to pinned run
 inputs. They pin the claim/assumptions, explicit source inputs and supporting
 evidence. Claim or input drift invalidates prior review. The newest decision
 is authoritative; acceptance reports retain decisions used. These are trusted
-review assertions, not authentication or composed refinement proofs.
+review assertions, not authentication or composed refinement proofs. The
+configured review directory is therefore inside the project trust boundary:
+hostile-pull-request CI must obtain authenticated approval from a protected
+external gate rather than treating repository-controlled decisions as reviewer
+authentication.
 
 New review decisions serialize evidence and fingerprint keys relative to their
 declaring project. Readers resolve recorded spellings to native identities and

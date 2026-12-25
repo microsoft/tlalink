@@ -22,6 +22,15 @@ public abstract record CommandSummaryResult(string ResultKind)
 
 public sealed record FailureSummary(string? Command, string Status, List<Issue> Diagnostics)
     : CommandSummaryResult("command-error");
+public sealed record VeilMatchSummary(string Status, int ExploredStates, int QueuedStates,
+    int ProductStateLimit, List<VeilWitnessStep> Witness, int OmittedWitnessSteps,
+    VeilMismatchFrontier? Frontier, string? IncompleteReason);
+public sealed record VeilTraceSummary(string Status, string Claim, string Directory, int EventCount,
+    int StateCount, List<string> HiddenActions, List<Issue> Diagnostics, string Boundary)
+    : CommandSummaryResult("veil-trace-result")
+{
+    public VeilMatchSummary? Matching { get; init; }
+}
 public sealed record ToolchainRestoreSummary(string Status, string Directory, List<RestoredTool> Tools, string Boundary)
     : CommandSummaryResult("toolchain-restore-result");
 public sealed record RequirementSummary(string Id, string Status, List<string> Missing,
@@ -30,7 +39,8 @@ public sealed record CoverageSummary(string Id, string Kind, string Scenario, st
     List<string> Requirements, List<string> Gaps,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, int>? Omitted = null);
 public sealed record ReviewSummary(string Id, string Status, string? Disposition, string? Reviewer,
-    string? Rationale, DateTimeOffset? RecordedAt, ReviewOrigin? Origin);
+    string? Rationale, DateTimeOffset? RecordedAt, ReviewOrigin? Origin, string Claim,
+    HumanDecision? HumanDecision = null, string? Selection = null);
 public sealed record AcceptanceSummary(string Project, string Scenario, string ExecutionStatus,
     string ArchiveStatus, string CurrentApplicability, string AcceptanceStatus,
     List<RequirementSummary> Requirements, List<Issue> Diagnostics, List<CoverageSummary> CheckCoverage,
@@ -50,7 +60,10 @@ public sealed record AcceptanceSummary(string Project, string Scenario, string E
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, int>? Omitted { get; init; }
     public List<string> ChangedReviewInputs { get; init; } = [];
+    [JsonIgnore]
     public WorkflowPolicyReassessment? PolicyReassessment { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PolicyReassessmentStatus { get; init; }
     public List<WorkflowNextStep> NextSteps { get; init; } = [];
     public List<StageAssumptions> Assumptions { get; init; } = [];
 }
@@ -116,6 +129,10 @@ public sealed record PAnalysisSummary(string Command, string Status, string Clai
     public PProofDiagnostics? ProofDiagnostics { get; init; }
     public PNativeMetrics? NativeMetrics { get; init; }
 }
+public sealed record VeilSummary(string Status, string Claim, string Directory, List<string> Properties,
+    int ProofCount, List<string> Bindings, List<Issue> Diagnostics, string Boundary, string Stage,
+    VeilSearch? Search, string? Fairness, List<VeilTraceStep> Steps, int OmittedSteps,
+    List<string> UnlinkedActions) : CommandSummaryResult("veil-result");
 public sealed record DafnySummary(string Status, string Claim, string Directory, string ProofStatus,
     string AuditStatus, Dictionary<string, StageResult> Stages, List<Issue> Diagnostics, string Boundary)
     : CommandSummaryResult("dafny-result")
@@ -133,11 +150,14 @@ public sealed record PreparedSummary([property: JsonIgnore] string NativeKind, s
     string Boundary) : CommandSummaryResult(NativeKind);
 public sealed record ReportSummary(string Status, string CurrentApplicability, int Nodes, int CodeRegions,
     int InputFiles, List<Issue> Diagnostics, string Boundary) : CommandSummaryResult("report-result");
+public sealed record CampaignSummary(string Status, string Campaign, string Title, int Entries,
+    int HumanDecisions, int DiagnosticCount, List<Issue> Diagnostics, int OmittedDiagnostics,
+    string Boundary) : CommandSummaryResult("campaign-result");
 public sealed record SchemaSummary(string Status, string Path) : CommandSummaryResult("project-schema-result");
 public sealed record RecordedReviewSummary(string Path, ReviewDecisionSummary Decision, string Boundary)
     : CommandSummaryResult("recorded-review");
 public sealed record ReviewDecisionSummary(string Obligation, string Disposition, string Reviewer,
-    string Rationale, ReviewOrigin Origin);
+    string Rationale, ReviewOrigin Origin, string? Selection);
 public sealed record ModelInputsSummary(string Command, string Status, List<Issue> Diagnostics)
     : CommandSummaryResult("model-inputs");
 public sealed record InstrumentationSummary(int AnnotationVersion, string Boundary)

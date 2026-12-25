@@ -1,0 +1,10 @@
+{
+  "schema_version": 4,
+  "kind": "veil-analysis",
+  "mode": "model-check",
+  "scope": "scope-indexed-wrong.json",
+  "target": "gate",
+  "module": "GateIndexedWrong",
+  "properties": ["bounded"],
+  "sources": ["PermitGate.cs", "GateClient.cs"]
+}

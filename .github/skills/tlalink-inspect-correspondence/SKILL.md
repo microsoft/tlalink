@@ -20,7 +20,8 @@ switch to [link maintenance](../tlalink-maintain-links/SKILL.md) only for reques
    context. Reuse an applicable native `--regression-result` when available,
    retaining explicit source selection and no context overrides.
 3. Select only the required pinned frontend: TLA+/PlusCal `--jar`, Dafny
-   `--dafny`, or P `--p`. Missing prerequisites are incomplete, not permission
+   `--dafny`, P `--p`, or the separately provisioned Veil installation
+   (no path flag). Missing prerequisites are incomplete, not permission
    to install during analysis or substitute another engine.
 4. Use `links list` for the native binding inventory if IDs are unknown. Do not
    infer pairs from matching source/model names.
@@ -158,14 +159,57 @@ These options never introduce fault injection, scheduling hooks or execution.
   Keep publication, action dispatch, settlement, cleanup and completion
   distinct; a resolved whole-member attachment does not make the method atomic.
 
+## From a native counterexample to a C# control
+
+1. Inspect the completed native counterexample and its archived reader result
+   (`read-veil --result <result.json> --current true` for Veil). Record the
+   selected bounds, action arguments, state trace and any unlabeled or hidden
+   steps. Native model inputs are not measured C# values.
+2. Use `links inspect` with the same target and explicit compiler context to
+   review each relevant binding, guards, capture points, calls and cleanup.
+   Follow competing accesses and causal handoffs beyond the narrow selected
+   statements; unresolved effects and missing compiler context block a replay
+   claim.
+3. Reproduce the proposed schedule in a separate, copied C# control with
+   explicit ordering points. Keep scheduling hooks separate from capture and
+   outside source locks. Observe the actual execution and whether the defect
+   occurs; a schedule proposed by the model is not automatically executable
+   by the implementation.
+4. Optionally instrument that control with `instrument-veil`, build and
+   `execute` against the declared compiler context, then use
+   `validate-veil-trace` and `read-veil-trace --current true` to test whether
+   the complete recorded C# execution has a finite causal model witness.
+   Follow the exact commands and receipt paths in
+   [Veil C# execution matching](../../../REFERENCE.md#veil-c-execution-matching).
+   Revisit `accept` with the independent requirements; a changed review input
+   requires renewed review by the obligation's declared origin, not
+   carried-forward approval.
+
+The optional matcher checks **C# run to finite model**, not model
+counterexample to C# replay. State uncaptured causality, hidden actions,
+snapshot interference, rejected/incomplete outcomes and outstanding review
+decisions separately.
+
 ## Return a focused review
 
 State the selected binding/member, structural result, relevant source/model
 behavior, selector risks and outstanding semantic questions. Keep native checker
-outcomes, current applicability, acceptance and human review separate.
+outcomes, current applicability, acceptance and declared review status separate.
+
+For routine source/model correspondence, use an agent-origin obligation and
+record a reasoned decision supported by the inspection output and any relevant
+controls or traces. Escalate a separate human-origin obligation only for an
+unresolved product intent, trust-boundary, fairness or residual-risk decision;
+do not ask a person to repeat the detailed correspondence inspection.
+Before returning an outstanding question, inspect implementation callers,
+competing accesses, contracts, cleanup and available tests or traces that can
+answer it. Return the resulting implementation finding, decision, evidence
+summary and confidence in the campaign report. Use the claim-card format from
+the proof-campaign skill only when a genuinely unresolved decision requires
+human authority.
 
 Use `--format markdown --output <new-file>` for a requested reusable report,
 or JSON for structured consumption. Reports can contain source; keep private
 reports inside the private package. Never insert copied C# into maintained
 models, treat an inspection as an acceptance receipt, claim general refinement,
-or record an agent as the required human reviewer.
+or record an agent as the reviewer of a human-origin obligation.

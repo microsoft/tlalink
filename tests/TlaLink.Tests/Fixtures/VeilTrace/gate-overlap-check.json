@@ -1,0 +1,10 @@
+{
+  "schema_version": 4,
+  "kind": "veil-analysis",
+  "mode": "model-check",
+  "scope": "gate-overlap-scope.json",
+  "target": "gate",
+  "module": "GateOverlap",
+  "properties": ["bounded", "drainSignal"],
+  "sources": ["PermitGate.cs", "GateClient.cs"]
+}

@@ -158,6 +158,18 @@
             "allow_unsafe": {
               "type": "boolean"
             },
+            "assembly_name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "public_key": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "defines": {
               "type": [
                 "array",
@@ -254,6 +266,11 @@
                         "apalache-typecheck",
                         "apalache-check",
                         "apalache-inductive",
+                        "veil-inductive",
+                        "veil-model-check",
+                        "veil-temporal-check",
+                        "veil-temporal-proof",
+                        "veil-trace",
                         "p-inspect",
                         "p-pchecker",
                         "p-pex",
@@ -793,6 +810,11 @@
                   "apalache-typecheck",
                   "apalache-check",
                   "apalache-inductive",
+                  "veil-inductive",
+                  "veil-model-check",
+                  "veil-temporal-check",
+                  "veil-temporal-proof",
+                  "veil-trace",
                   "p-inspect",
                   "p-pchecker",
                   "p-pex",
@@ -1333,6 +1355,11 @@
                   "apalache-typecheck",
                   "apalache-check",
                   "apalache-inductive",
+                  "veil-inductive",
+                  "veil-model-check",
+                  "veil-temporal-check",
+                  "veil-temporal-proof",
+                  "veil-trace",
                   "p-inspect",
                   "p-pchecker",
                   "p-pex",
@@ -1447,7 +1474,8 @@
                 "enum": [
                   "tla",
                   "dafny",
-                  "p"
+                  "p",
+                  "veil"
                 ]
               },
               "inputs": {

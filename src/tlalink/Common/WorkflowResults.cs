@@ -16,7 +16,8 @@ public interface IArtifactEvidence : IInputEvidence
     Dictionary<string, string> Artifacts { get; }
 }
 public sealed record RequirementResult(string Id, string Status, List<string> Missing);
-public sealed record ReviewResult(string Obligation, string Status, ReviewDecision? Decision);
+public sealed record ReviewResult(string Obligation, string Status, ReviewDecision? Decision,
+    string Claim, HumanDecision? HumanDecision);
 public sealed record AcceptanceResult(int SchemaVersion, string Kind, string Project, string Scenario,
     string Run, string RunSha256, string ExecutionStatus, string ArchiveStatus, string CurrentApplicability,
     string AcceptanceStatus, List<RequirementResult> Requirements, List<Issue> Diagnostics,
@@ -36,7 +37,8 @@ public sealed record PlannedStage(string Id, string Kind, List<string> DependsOn
     string Capability, int? Fingerprint, List<StoredOutcome>? Stored, List<AnalysisRequirement> Requirements,
     StageAssumptions? Assumptions = null);
 public sealed record PlannedScenario(string Id, List<PlannedStage> Stages);
-public sealed record PlannedReview(string Id, ReviewOrigin Origin, string ClaimSha256, string Status);
+public sealed record PlannedReview(string Id, ReviewOrigin Origin, string ClaimSha256, string Status,
+    string Claim, HumanDecision? Decision);
 public sealed record ProjectPlan(int SchemaVersion, string Kind, string Project, string Status,
     CompilerProfile Compiler, int AnnotationVersion, List<PlannedPrimitive> Primitives, List<PlannedRegion> Regions,
     List<CheckCoverage> CheckCoverage, List<Issue> Diagnostics, Dictionary<string, string> Fingerprints,

@@ -1,0 +1,9 @@
+{
+  "schema_version": 4,
+  "kind": "veil-trace-analysis",
+  "scope": "scope-indexed.json",
+  "target": "gate",
+  "module": "GateIndexed",
+  "sources": ["PermitGate.cs", "GateClient.cs"],
+  "state_limit": 100
+}

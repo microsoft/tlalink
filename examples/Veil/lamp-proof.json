@@ -1,0 +1,1 @@
+{"schema_version":4,"kind":"veil-analysis","mode":"temporal-proof","scope":"lamp-scope.json","target":"lamp","sources":["Lamp.cs"],"module":"Lamp","properties":["advances"],"fairness":"No fairness; only infinite action runs."}

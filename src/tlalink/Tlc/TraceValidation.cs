@@ -229,6 +229,7 @@ public static class TraceValidation
         string[] arguments = ["-XX:+UseParallelGC", resources.HeapArgument, "-cp", Path.Combine(closure, archived[FilePaths.Full(jar)]), "tlc2.TLC",
             "-workers", resources.WorkerArgument, "-seed", "42", "-fp", "0", "-config", "trace.cfg", "-metadir", "states", "TlaLinkTraceCheck"];
         ProcessStartInfo start = new(java.Java) { WorkingDirectory = output, RedirectStandardOutput = true, RedirectStandardError = true };
+        JavaToolchain.RemoveAmbientOptions(start);
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
         using Process process = Process.Start(start) ?? throw new InputException(ErrorCode.InvalidTrace, "Could not start TLC.");
         Task<string> stdout = process.StandardOutput.ReadToEndAsync(), stderr = process.StandardError.ReadToEndAsync();

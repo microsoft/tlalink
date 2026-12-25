@@ -12,14 +12,15 @@
     <PackageId>TlaLink</PackageId>
     <Version>0.1.0-alpha.1</Version>
     <Authors>Microsoft</Authors>
-    <Description>Local C# source/model correspondence and explicit formal-analysis evidence using Roslyn, TLA+, Dafny and P.</Description>
-    <PackageTags>formal-methods;roslyn;tla;dafny</PackageTags>
+    <Description>Local C# source/model correspondence and explicit formal-analysis evidence using Roslyn, TLA+, Veil, Dafny and P.</Description>
+    <PackageTags>formal-methods;roslyn;tla;veil;dafny</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/microsoft/tlalink</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="Veil\VeilBridge.lean;Veil\VeilTraceBridge.lean;Veil\veil.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="%(Filename)%(Extension)" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
     <None Include="$(MSBuildSDKsPath)\..\..\..\LICENSE.txt" Pack="true" PackagePath="licenses\dotnet-sdk-LICENSE.txt" />
@@ -37,6 +38,10 @@
     <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildSDKsPath)\..\Roslyn\bincore\Microsoft.CodeAnalysis.CSharp.dll" />
     <None Update="Tla\TlaIndex.java" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="TlaIndex.java" />
     <None Update="Tla\Primitives\TlaLink*.tla" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="primitives\%(Filename)%(Extension)" />
+    <None Update="Veil\Primitives\TlaLink*.lean" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="veil-primitives\%(Filename)%(Extension)" />
+    <None Update="Veil\Primitives\KindIndexBridge.lean" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="KindIndexBridge.lean" />
+    <None Update="Veil\Primitives\InstanceIndexBridge.lean" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="InstanceIndexBridge.lean" />
+    <None Update="Veil\Primitives\ModuleAuditBridge.lean" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="ModuleAuditBridge.lean" />
     <None Include="Common\Runtime\TraceRuntime.cs" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="TraceRuntime.source.cs" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,54 @@
+{
+  "schema_version": 4,
+  "annotation_version": 4,
+  "kind": "analysis-project",
+  "id": "veil-primitive-gate",
+  "tools": {},
+  "compiler": {
+    "target_framework": "net10.0",
+    "language_version": "14",
+    "nullable": "enable",
+    "checked": false,
+    "allow_unsafe": true,
+    "references": []
+  },
+  "requirements": "requirements.json",
+  "review_directory": "reviews",
+  "scenarios": [
+    {
+      "id": "gate-kind",
+      "stages": [{
+        "id": "finite",
+        "kind": "veil-model-check",
+        "config": "gate-check.json",
+        "timeout_seconds": 120,
+        "primitives": [{"scope": "scope.json", "ids": ["permit-gate"]}]
+      }]
+    },
+    {
+      "id": "gate-client",
+      "stages": [{
+        "id": "finite",
+        "kind": "veil-model-check",
+        "config": "gate-check.json",
+        "timeout_seconds": 120,
+        "primitives": [{"scope": "scope.json", "ids": ["permit-gate"]}]
+      }]
+    }
+  ],
+  "check_obligations": [
+    {"id": "gate-safety", "kind": "safety", "scenario": "gate-kind", "requirements": ["gate-finite"]},
+    {"id": "gate-deadlock", "kind": "deadlock", "scenario": "gate-kind", "requirements": ["gate-finite"]},
+    {"id": "client-safety", "kind": "safety", "scenario": "gate-client", "requirements": ["client-finite"]}
+  ],
+  "obligations": [{
+    "id": "gate-inspection",
+    "origin": "agent",
+    "claim": "The lock-protected gate implementation follows the selected native kind transitions.",
+    "inputs": ["PermitGate.cs", "GateClient.cs", "GateModel.lean", "scope.json", "primitive.json"],
+    "assumptions": [
+      "The gate does not transfer admission to another caller.",
+      "An exit is attempted only after an entry was admitted."
+    ]
+  }]
+}

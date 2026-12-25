@@ -54,6 +54,16 @@ public static class CommandSummary
                 packet.ProvenanceStatus, packet.Processes.Select(p => new ProcessSummary(p.Label, p.ExitCode,
                     p.TimedOut, null)).ToList(), packet.Diagnostics, packet.Boundaries)
                 { ProofDiagnostics = packet.ProofDiagnostics, NativeMetrics = packet.NativeMetrics },
+            VeilResult v => new VeilSummary(v.Status, v.Claim, v.Directory, v.Properties, v.Proofs.Count, v.Bindings, v.Diagnostics, v.Boundary,
+                v.Stage, v.Search, v.Fairness, v.Steps.Take(32).ToList(), Math.Max(0, v.Steps.Count - 32),
+                v.UnlinkedActions),
+            VeilTraceResult trace => new VeilTraceSummary(trace.Status, trace.Claim, trace.Directory,
+                trace.EventCount, trace.StateCount, trace.HiddenActions, trace.Diagnostics, trace.Boundary)
+                { Matching = trace.Matching is { } match
+                    ? new(match.Status, match.ExploredStates, match.QueuedStates, match.ProductStateLimit,
+                        match.Witness.Take(32).ToList(), Math.Max(0, match.Witness.Count - 32),
+                        match.Frontier, match.IncompleteReason)
+                    : null },
             DafnyResult native => new DafnySummary(native.Status, native.Claim, native.Directory, native.ProofStatus,
                 native.AuditStatus, native.Stages, native.Diagnostics, native.Boundary)
                 { ProofDiagnostics = native.ProofDiagnostics, ProofTimings = native.ProofTimings },
@@ -76,10 +86,13 @@ public static class CommandSummary
                 inspection.FileCount, inspection.MutatedFileCount, inspection.Boundary),
             ReportResult report => new ReportSummary(report.Status, report.CurrentApplicability, report.Nodes,
                 report.CodeRegions, report.InputFiles, report.Diagnostics, report.Boundary) { Output = report.Output },
+            CampaignResult campaign => new CampaignSummary(campaign.Status, campaign.Campaign, campaign.Title,
+                campaign.Entries.Count, campaign.HumanDecisions.Count, campaign.Diagnostics.Count,
+                campaign.Diagnostics.Take(10).ToList(), Math.Max(0, campaign.Diagnostics.Count - 10), campaign.Boundary),
             ProjectSchemaResult schema => new SchemaSummary(schema.Status, schema.Path),
             RecordedReview review => new RecordedReviewSummary(review.Path, new(review.Decision.Obligation,
                 review.Decision.Disposition, review.Decision.Reviewer, review.Decision.Rationale,
-                review.Decision.Origin), review.Boundary),
+                review.Decision.Origin, review.Decision.Selection), review.Boundary),
             ModelInputsResult inputs => new ModelInputsSummary(inputs.Command, inputs.Status, inputs.Diagnostics),
             SynchronizationResult synchronization => new SynchronizationSummary(synchronization.Status,
                 Region(synchronization.Region, "stage", []), synchronization.Boundary),
@@ -138,9 +151,12 @@ public static class CommandSummary
             result.Requirements.Select(r => new RequirementSummary(r.Id, r.Status, r.Missing)).ToList(),
             result.Diagnostics, result.CheckCoverage.Select(Coverage).ToList(), result.Primitives,
             result.Reviews.Select(r => new ReviewSummary(r.Obligation, r.Status, r.Decision?.Disposition,
-                r.Decision?.Reviewer, r.Decision?.Rationale, r.Decision?.RecordedAt, r.Decision?.Origin)).ToList(),
+                r.Decision?.Reviewer, r.Decision?.Rationale, r.Decision?.RecordedAt, r.Decision?.Origin,
+                r.Claim, r.HumanDecision, r.Decision?.Selection)).ToList(),
             result.NextActions, result.Boundary) { Run = result.Run, ChangedReviewInputs = result.ChangedReviewInputs,
-                PolicyReassessment = result.PolicyReassessment, NextSteps = result.NextSteps, Assumptions = result.Assumptions };
+                PolicyReassessment = result.PolicyReassessment,
+                PolicyReassessmentStatus = result.PolicyReassessment?.Status,
+                NextSteps = result.NextSteps, Assumptions = result.Assumptions };
         return worklist == null ? summary : worklist.Apply(summary);
     }
 

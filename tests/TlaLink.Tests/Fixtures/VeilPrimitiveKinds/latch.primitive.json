@@ -1,0 +1,13 @@
+{
+  "schema_version": 4,
+  "kind": "primitive",
+  "id": "latch-kind",
+  "type": "T:VeilKindExample.LatchClient",
+  "sources": [],
+  "primitive_kind": "latch",
+  "operations": [
+    {"member": "M:VeilKindExample.LatchClient.TrySet", "role": "signal", "actions": ["TrySet"], "precondition": "TrySetEnabled"}
+  ],
+  "verification": {"scenarios": [], "inspection": "latch-inspection"},
+  "assumptions": [],
+  "limits": ["Model-only native kind check; C# correspondence remains separate."]}

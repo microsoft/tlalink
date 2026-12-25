@@ -1,0 +1,13 @@
+{
+  "schema_version": 4,
+  "kind": "acceptance-policy",
+  "project": "veil-temporal-assumptions",
+  "requirements": [{
+    "id": "temporal",
+    "scenario": "saturation",
+    "stage": "temporal",
+    "expected": "passed",
+    "claim": "veil-finite-temporal",
+    "config_sha256": "30b83c3abf6d99691b4a41ebe2fe4fd8dd1e9aa2324cf098951782a8af40cf1c"
+  }]
+}

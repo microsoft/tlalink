@@ -42,26 +42,27 @@ public static class CorrespondenceInputs
         List<FormalTarget> targets = [];
         foreach (FormalTarget target in config.Targets)
         {
-            if (target.Language is not ("tla" or "dafny" or "p") || target.Inputs.Count is 0 or > 1000 ||
+            if (target.Language is not ("tla" or "dafny" or "p" or "veil") || target.Inputs.Count is 0 or > 1000 ||
                 target.Inputs.Any(string.IsNullOrWhiteSpace) || target.Language == "tla" && target.Inputs.Count != 1)
-                throw new InputException(ErrorCode.InvalidAnnotation, "Formal targets need a native language and explicit inputs; TLA+ requires one root file.");
-            string extension = target.Language switch { "tla" => ".tla", "dafny" => ".dfy", _ => ".p" };
+                throw new InputException(ErrorCode.InvalidAnnotation,
+                    "Formal targets need explicit native inputs; TLA+ needs one root, Veil lists its root before ordered imports.");
+            string extension = target.Language switch { "tla" => ".tla", "dafny" => ".dfy", "veil" => ".lean", _ => ".p" };
             List<string> inputs = target.Inputs.Select(p => FilePaths.Full(p, root)).ToList();
             if (inputs.Any(p => !File.Exists(p) || !Path.GetExtension(p).Equals(extension, StringComparison.OrdinalIgnoreCase)) ||
                 inputs.Distinct(FilePaths.Comparer).Count() != inputs.Count)
                 throw new InputException(ErrorCode.InvalidAnnotation, "Formal target inputs must be distinct existing native source files.");
             foreach (string input in inputs) Files.Pin(pins, input, Files.Hash(input));
             targets.Add(target with { Inputs = inputs });
-            if (target.HiddenActions != null && (target.Language != "tla" ||
+            if (target.HiddenActions != null && (target.Language is not ("tla" or "veil") ||
                 target.HiddenActions.Any(a => a is null || string.IsNullOrWhiteSpace(a.Endpoint) || string.IsNullOrWhiteSpace(a.Reason)) ||
                 target.HiddenActions.Select(a => a.Endpoint).Distinct(StringComparer.Ordinal).Count() != target.HiddenActions.Count))
-                throw new InputException(ErrorCode.InvalidAnnotation, "Hidden actions require distinct native TLA+ endpoints and reasons.");
-            if (target.Language == "tla")
+                throw new InputException(ErrorCode.InvalidAnnotation, "Hidden actions require distinct native TLA+/Veil endpoints and reasons.");
+            if (target.Language is "tla" or "veil")
             {
                 if (target.RequiredBindings is not { Count: > 0 and <= 1000 } ||
                     target.RequiredBindings.Any(id => !Markup.IsCorrespondenceId(id) || Markup.Name(id).Alias != target.Id) ||
                     target.RequiredBindings.Distinct(StringComparer.Ordinal).Count() != target.RequiredBindings.Count)
-                    throw new InputException(ErrorCode.InvalidAnnotation, "TLA+ targets require explicit unique required_bindings IDs.");
+                    throw new InputException(ErrorCode.InvalidAnnotation, "TLA+ and Veil targets require explicit unique required_bindings IDs.");
             }
             else if (target.RequiredBindings != null)
                 throw new InputException(ErrorCode.InvalidAnnotation, "Dafny/P select binding IDs in their native configuration, not twice in the target.");
@@ -195,7 +196,8 @@ public sealed partial class CSharpScope
         {
             if (!aliases.Contains(binding.Model))
                 Diagnostics.Add(new(ErrorCode.MissingModelEndpoint, "Undeclared formal target alias: " + binding.Model, binding.Endpoint.Location));
-            if (binding.Tag.Options.Count > 0 && config.Targets.Any(t => t.Id == binding.Model && t.Language != "tla") &&
+            if (binding.Tag.Options.Count > 0 &&
+                config.Targets.Any(t => t.Id == binding.Model && t.Language is not ("tla" or "veil")) &&
                 (binding.Tag.Options.ContainsKey("point") || binding.Tag.Options.ContainsKey("type")))
                 Diagnostics.Add(new(ErrorCode.InvalidInstrumentation, "No capture adapter for target: " + binding.Model, binding.Endpoint.Location));
         }

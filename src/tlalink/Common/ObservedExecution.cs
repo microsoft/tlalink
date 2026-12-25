@@ -44,7 +44,7 @@ public static class ObservedExecution
                 <WriteLinesToFile File="{Escape(inputs)}" Lines="@(_TlaBuildHashes->'%(FullPath)|%(FileHash)')" Overwrite="true" />
                 <WriteLinesToFile File="{Escape(missing)}" Lines="@(_TlaMissingConfigs->'%(FullPath)')" Overwrite="true" />
                 <WriteLinesToFile File="{Escape(sdk)}" Lines="$(NETCoreSdkVersion)" Overwrite="true" />
-                <WriteLinesToFile File="{Escape(context)}" Lines="Configuration|$(Configuration);TargetFramework|$(TargetFramework);LangVersion|$(LangVersion);Nullable|$(Nullable);AllowUnsafeBlocks|$(AllowUnsafeBlocks);CheckForOverflowUnderflow|$(CheckForOverflowUnderflow);Defines|$([System.String]::Copy('$(DefineConstants)').Replace(';', ','));GeneratedAssemblyInfoFile|$(GeneratedAssemblyInfoFile);TargetFrameworkMonikerAssemblyAttributesPath|$(TargetFrameworkMonikerAssemblyAttributesPath);GeneratedGlobalUsingsFile|$(GeneratedGlobalUsingsFile)" Overwrite="true" />
+                <WriteLinesToFile File="{Escape(context)}" Lines="Configuration|$(Configuration);TargetFramework|$(TargetFramework);LangVersion|$(LangVersion);Nullable|$(Nullable);AllowUnsafeBlocks|$(AllowUnsafeBlocks);CheckForOverflowUnderflow|$(CheckForOverflowUnderflow);Defines|$([System.String]::Copy('$(DefineConstants)').Replace(';', ','));AssemblyName|$(AssemblyName);GeneratedAssemblyInfoFile|$(GeneratedAssemblyInfoFile);TargetFrameworkMonikerAssemblyAttributesPath|$(TargetFrameworkMonikerAssemblyAttributesPath);GeneratedGlobalUsingsFile|$(GeneratedGlobalUsingsFile)" Overwrite="true" />
               </Target>
               <Target Name="TlaLinkCaptureBinary" AfterTargets="Build" Condition="'$(MSBuildProjectFullPath)' == '{Escape(project)}'">
                 <GetFileHash Files="$(TargetPath)" Algorithm="SHA256"><Output TaskParameter="Items" ItemName="_TlaBinary" /></GetFileHash>
@@ -133,7 +133,15 @@ public static class ObservedExecution
     public static void RequireSuccess(ObservedProcess process)
     {
         if (process.TimedOut || process.ExitCode != 0)
+        {
+            List<string> details = File.Exists(process.Log) ? File.ReadLines(process.Log)
+                .Where(line => line.Contains(": error ", StringComparison.OrdinalIgnoreCase) ||
+                    line.Contains("Build FAILED", StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.Ordinal).Take(3)
+                .Select(line => line.Length <= 600 ? line : line[..600] + "...").ToList() : [];
             throw new InputException(ErrorCode.InvalidExecution,
-                $"dotnet {(process.TimedOut ? "timed out" : "failed (" + process.ExitCode + ")")}; see {process.Log}");
+                $"dotnet {(process.TimedOut ? "timed out" : "failed (" + process.ExitCode + ")")}" +
+                (details.Count == 0 ? "" : ": " + string.Join(" | ", details)) + $"; see {process.Log}");
+        }
     }
 }

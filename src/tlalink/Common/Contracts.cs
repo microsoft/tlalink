@@ -97,7 +97,7 @@ public static class Files
                 Directory.Move(source, destination);
                 return;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < attempts &&
+            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < attempts &&
                 !Directory.Exists(destination) && !File.Exists(destination))
             {
                 Thread.Sleep(100 * attempt);
@@ -185,11 +185,19 @@ public static class Files
     {
         path = FilePaths.Full(path);
         // Output files are new by contract, but their containing directory need not exist yet.
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        // Serializing before creating the file means a value that cannot be written leaves no partial document.
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json);
-        using FileStream file = new(path, FileMode.CreateNew, FileAccess.Write);
-        file.Write(bytes);
+        string directory = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(directory);
+        string temporary = Path.Combine(directory, "." + Path.GetFileName(path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            using (FileStream file = new(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                JsonSerializer.Serialize(file, value, Json);
+            File.Move(temporary, path);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 
     public static Place At(string path, string text, int start, int end)

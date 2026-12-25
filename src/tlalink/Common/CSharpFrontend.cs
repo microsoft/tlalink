@@ -46,8 +46,11 @@ public sealed partial class CSharpScope
 
     public static CSharpScope Parse(List<string> paths, IEnumerable<string>? references = null, IEnumerable<string>? defines = null,
         NullableContextOptions nullable = NullableContextOptions.Enable, bool includeFrameworkReferences = true,
-        string languageVersion = CSharpLanguages.Default, bool annotations = true)
+        string languageVersion = CSharpLanguages.Default, bool annotations = true,
+        string? assemblyName = null, string? publicKey = null)
     {
+        ProjectInputs.RequireAssemblyName(assemblyName);
+        ProjectInputs.RequirePublicKey(assemblyName, publicKey);
         string[] symbols = (defines ?? ["DEBUG", "TRACE", "NET", "NETCOREAPP", "NET10_0", "NET10_0_OR_GREATER", "NET9_0_OR_GREATER",
             "NET8_0_OR_GREATER", "NET7_0_OR_GREATER", "NET6_0_OR_GREATER", "NET5_0_OR_GREATER",
             "NETCOREAPP3_1_OR_GREATER", "NETCOREAPP3_0_OR_GREATER", "NETCOREAPP2_2_OR_GREATER",
@@ -61,13 +64,20 @@ public sealed partial class CSharpScope
         string[] framework = includeFrameworkReferences ? ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")
             ?? throw new InputException("Cannot establish .NET framework references.")).Split(Path.PathSeparator) : [];
         string[] referencePaths = framework.Concat(references ?? []).Select(FilePaths.Full).Distinct(FilePaths.Comparer).ToArray();
-        CSharpCompilation compilation = CSharpCompilation.Create("TlaLink.ExplicitScope", trees,
+        CSharpCompilationOptions compilationOptions = new(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true,
+            nullableContextOptions: nullable);
+        if (publicKey != null)
+            compilationOptions = compilationOptions
+                .WithCryptoPublicKey(System.Collections.Immutable.ImmutableArray.Create(Convert.FromHexString(publicKey)))
+                .WithPublicSign(true);
+        CSharpCompilation compilation = CSharpCompilation.Create(assemblyName ?? "TlaLink.ExplicitScope", trees,
             referencePaths.Select(p => MetadataReference.CreateFromFile(p)),
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true,
-                nullableContextOptions: nullable));
+            compilationOptions);
         CSharpScope result = new() { Compilation = compilation };
         foreach (string reference in referencePaths) Files.Pin(result.Fingerprints, reference, Files.Hash(reference));
         result.Fingerprints["compiler:defines"] = string.Join(",", symbols.Order());
+        if (assemblyName != null) result.Fingerprints["compiler:assembly_name"] = assemblyName;
+        if (publicKey != null) result.Fingerprints["compiler:public_key"] = publicKey.ToLowerInvariant();
         result.Fingerprints["tool:csharp-references"] = System.Text.Json.JsonSerializer.Serialize(referencePaths, Files.Json);
         result.Fingerprints["tool:csharp-context"] = System.Text.Json.JsonSerializer.Serialize(
             new CSharpCompilerContext(languageVersion, nullable.ToString(), includeFrameworkReferences), Files.Json);

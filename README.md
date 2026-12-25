@@ -4,7 +4,7 @@
 
 ## Overview
 
-Formal methods such as TLA+, Dafny and P can catch concurrency bugs, lost
+Formal methods such as TLA+, Lean 4 with Veil, Dafny and P can catch concurrency bugs, lost
 updates and cleanup mistakes that testing misses. Until recently, writing
 those models took specialist skills and a lot of time. Coding agents have
 changed that. Mechanically translating a whole program rarely works, because
@@ -59,10 +59,15 @@ are explicit rather than silently selecting different SDKs or JDKs. See
 
 The goal is to move from **"the agent says this looks correct"** to **"here is
 the evidence, its scope and what remains unproven."** You do not need to read
-or write TLA+, Dafny or P yourself.
+or write TLA+, Lean 4 with Veil, Dafny or P yourself.
 
 TlaLink does not include an agent or hosted AI service, and it does not upload
 your code. It is designed for the **C#/.NET toolchain**.
+
+For safety and temporal checks without a TLA+ model, try the
+[Lean 4 + Veil examples](examples/Veil/README.md). Veil also supports
+explicit C# execution matching and reusable, source-reviewed synchronization
+contracts. Those results remain conditional on their model/C# correspondence.
 
 ## How it works
 
@@ -150,7 +155,13 @@ Group related attachments by C# member and optionally inline bounded,
 one-level selected-source callee excerpts to review multi-step cleanup paths
 without repeatedly fetching the same code.
 Agents can load the focused [workspace CLI skills](AGENTS.md#agent-cli-skills)
-for source navigation, correspondence inspection and deliberate link maintenance.
+for source navigation, correspondence inspection, deliberate link maintenance
+and complete proof-campaign execution.
+
+Repeatable workflows use task namespaces such as `project check`, `project run`,
+`project accept`, `project review` and `campaign report`; see the
+[project workflow](REFERENCE.md#project-workflow). A run performs its own
+preflight, so `project check` is optional during normal execution.
 
 ## What you do, and what the agent does
 
@@ -160,6 +171,10 @@ for source navigation, correspondence inspection and deliberate link maintenance
 | Explain intended behavior and interface guarantees. | Picks a suitable checker and runs it. |
 | Decide whether the stated assumptions and gaps are acceptable. | Checks its model against the code and investigates failures. |
 | Record a review decision when a project requires one. | Explains results and limits in plain English. |
+
+Review records assert reviewer identity; they do not authenticate it. Do not use
+review files controlled by an untrusted pull request as an authorization or
+merge gate without a protected external approval mechanism.
 
 You should not need to read the formal models. If a result depends on an
 assumption you cannot judge, such as what an interface guarantees, the agent

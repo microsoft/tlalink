@@ -1,0 +1,25 @@
+{
+  "schema_version": 4,
+  "kind": "acceptance-policy",
+  "project": "synthetic-gate-overlap-wrong",
+  "requirements": [
+    {
+      "id": "gate-kind-finite",
+      "scenario": "gate-kind",
+      "stage": "finite",
+      "expected": "passed",
+      "claim": "veil-finite-safety-deadlock",
+      "config_sha256": "15229206C1598D97052880C7F0A40BE33F06DA6D8EC091A63B2592190424E2B7"
+    },
+    {
+      "id": "wrong-closure-rejected",
+      "scenario": "wrong-model",
+      "stage": "record",
+      "expected": "rejected",
+      "claim": "not-established",
+      "diagnostic": "TL511",
+      "bindings": ["gate::enter", "gate::exit", "gate::close"],
+      "config_sha256": "BA4C70B9E6E4FDCB728F11D71352E36FC2E2E08014BA2D5232D7CF244992C963"
+    }
+  ]
+}
