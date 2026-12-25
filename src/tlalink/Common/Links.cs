@@ -129,23 +129,7 @@ public static class Links
                 string newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
                 string changed = text.Remove(start, length).Insert(start, comment + (length == 0 ? newline : ""));
                 IntegratedInputs.CheckPins(pins);
-                byte[] original = File.ReadAllBytes(path);
-                if (!Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(original))
-                    .Equals(pins[path], StringComparison.OrdinalIgnoreCase))
-                    throw Invalid("Formal file changed before exclusive edit.");
-                byte[] bytes = Files.EncodeLike(changed, original);
-                using (FileStream stream = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-                {
-                    byte[] current = new byte[stream.Length];
-                    stream.ReadExactly(current);
-                    if (!current.AsSpan().SequenceEqual(original))
-                        throw Invalid("Formal file changed before exclusive edit.");
-                    stream.Position = 0;
-                    stream.Write(bytes);
-                    stream.SetLength(bytes.Length);
-                    stream.Flush(flushToDisk: true);
-                }
-                edit = new(path, pins[path], Files.Hash(path));
+                edit = ApplyEdit(path, changed, pins);
                 declarations.RemoveAll(d => d.Binding.Id == id);
                 if (action == "set")
                     declarations.Add(new(payload.Bind.Single(b => b.Id == id), endpoint.Endpoint, endpoint.Arity,
@@ -175,6 +159,24 @@ public static class Links
             if (completed || !Directory.EnumerateFileSystemEntries(work).Any())
                 Directory.Delete(work, recursive: true);
         }
+    }
+
+    internal static LinkEdit ApplyEdit(string path, string changed, Dictionary<string, string> pins)
+    {
+        IntegratedInputs.CheckPins(pins);
+        byte[] original = File.ReadAllBytes(path);
+        if (!Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(original))
+            .Equals(pins[path], StringComparison.OrdinalIgnoreCase))
+            throw Invalid("Formal file changed before exclusive edit.");
+        byte[] bytes = Files.EncodeLike(changed, original);
+        using (FileStream stream = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            byte[] current = new byte[stream.Length];
+            stream.ReadExactly(current);
+            if (!current.AsSpan().SequenceEqual(original)) throw Invalid("Formal file changed before exclusive edit.");
+            stream.Position = 0; stream.Write(bytes); stream.SetLength(bytes.Length); stream.Flush(flushToDisk: true);
+        }
+        return new(path, pins[path], Files.Hash(path));
     }
 
     internal static string Comment(string language, AnnotationPayload payload) => language switch {

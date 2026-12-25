@@ -71,7 +71,9 @@ The `--rust` native suite checks:
 
 Full compiler diagnostic parity, CFG/dominance, aliasing, lock/resource
 semantics, implicit Drop/awaiter/operator calls, generated/procedural-macro
-context, automatic Rust source/model links and instrumentation remain gaps.
+context and automatic instrumentation remain gaps. Exact model-owned Rust
+declaration links are supported by `rust links`; the
+[structured fixture](../RustStructured/README.md) exercises them on both backends.
 Native source facts do not establish runtime dispatch, memory safety,
 source/model correspondence or refinement. `BrokenArithmetic.rs` is a deliberate
 control and is not a normal crate input.

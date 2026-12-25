@@ -46,7 +46,7 @@ agent or hosted AI service. Its implementation-facing integrations target the C#
 Roslyn source resolution, explicit compiler context, compiled adapters and
 build/execution provenance. TLA+, Veil, Dafny and P are complementary formal backends,
 not support for arbitrary implementation languages. Rust additionally supports
-explicit Cargo execution and manual single-thread finite traces, not Roslyn
+explicit Cargo execution and manual typed causal traces, not Roslyn
 source-resolution or instrumentation parity.
 All maintained public JSON documents use **schema 4** and a document
 `kind`; older formats are explicitly rejected, not silently upgraded.
@@ -3848,8 +3848,19 @@ Current-file applicability and acceptance remain separate.
 These are selected source-navigation capabilities, not full Roslyn parity.
 Full compiler diagnostics, CFG/dominance, alias/lock/resource checks, implicit
 Drop/awaiter/operator effects, generated/procedural-macro context, Rust
-source/model links and automatic instrumentation remain unsupported.
+automatic instrumentation remain unsupported; model-owned Rust declaration
+links are supported through `rust links`.
 Source readiness does not establish runtime dispatch, memory safety or refinement.
+
+### Model-owned Rust links
+
+`rust links --config <rust-link-analysis.json> --output <new-directory>` resolves
+and presents exact Rust declarations alongside authoritative TLA+/Veil endpoints.
+The schema-4 config contains `source_analysis`, `scope` and `target`; TLA+ also
+requires a selected `--jar`. Add `--binding <id> --symbol <native-id>` to update
+an existing model-owned selector, preserving captures and original encoding under
+an exclusive write. Rust files are never modified. Whole-declaration selectors
+are supported; ambiguous/missing IDs and statement selectors fail explicitly.
 
 ## Rust execution and traces
 
@@ -3883,17 +3894,22 @@ its one exact tested release. Select actual compiler/Cargo binaries,
 not toolchain-launcher proxies. Install prerequisites in a separate setup step;
 Rust analysis never downloads or installs tools.
 
-The correspondence scope selects one TLA+ target and exact required bindings.
-Model-owned `@link` declarations need a reason describing manual correspondence
-and one zero-argument, unobserved `commit`/`transition` capture with actor and
-operation `1`. Source selectors, observations, hooks, entities, arguments and
-primitive snapshots are unsupported in this first slice. The trusted harness
+The correspondence scope selects one TLA+ or Veil target and exact required bindings.
+Model-owned `@link` declarations need a reason describing correspondence and
+one transition capture. Arguments have explicit `argument_types` (`int`, `bool`,
+`string`) matching native action arity. Typed observations bind nullary model
+fields and require an actual guard identity. Supported points are invoke, commit,
+complete, fault and cleanup. Exact whole-declaration Rust selectors require
+`source_analysis` with the same compiler/source context as execution.
+Entities, hooks, statement selectors and primitive snapshots remain unsupported. The trusted harness
 emits the ordinary schema-4 trace envelope with a complete trace, matching
 binding/executable identity, no asserted binary hashes, and one serial thread.
-Each event has exactly the preceding event as predecessor (none for the first);
-no extra causal edges or concurrent-thread claims are accepted.
+Each event's predecessors must exactly match operation/thread/guard order and
+explicit handoff causes. Unobserved handoffs are not inferred.
 
-Rust runs in a new copied workspace with isolated Cargo configuration and
+`context_inputs` explicitly lists local dependency manifests/sources and other
+workspace inputs. Registry dependencies and generated build inputs remain
+unsupported. Rust runs in a new copied workspace with isolated Cargo configuration and
 compiler-confirmed source inputs. Build/runtime compiler libraries are pinned;
 system linker/platform libraries remain a declared trust boundary. Original
 capture, canonical trace and ordinary language-discriminated execution receipt
@@ -3902,7 +3918,9 @@ TLC exhaustion without a witness (`TL511`), and all unsupported/build/deadline
 cases are incomplete. Standalone exit codes are 0/1/2 respectively.
 
 Use a project stage with `kind = "rust-trace"`, one analysis `config`, a pinned
-project TLC JAR, and optional `arguments` for the harness. Other source/model
+project TLC JAR for TLC, and optional `arguments` for the harness. For Veil select
+`backend = "veil"`, `tlc_config = null`, `module`, and finite `state_limit`/
+`product_state_limit`; no TLC JAR is required. Other source/model
 stage settings, primitives, fairness and resource overrides are unsupported.
 The root C# compiler profile is unused by Rust stages; their typed Rust context
 is recorded separately. Project run/accept/report preserve the ordinary

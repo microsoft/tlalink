@@ -68,7 +68,10 @@ the **C#/.NET toolchain**. It also supports explicit, manually captured
 execution and the same finite TLC matcher, plus a separately built
 [Rust source bridge](tests/TlaLink.Tests/Fixtures/RustSource/README.md) for native
 symbols, types, references, calls and Cargo feature context. Rust does not yet
-provide source/model-link, automatic-instrumentation or concurrency-testing parity.
+provide full compiler/automatic-instrumentation parity. Model-owned Rust links,
+typed captures, guarded observations and explicit handoffs now work with both
+TLC and Veil; separate Lean kernel proofs establish the authored model's
+properties, not Rust refinement.
 
 For safety and temporal checks without a TLA+ model, try the
 [Lean 4 + Veil examples](examples/Veil/README.md). Veil also supports

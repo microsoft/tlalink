@@ -87,11 +87,12 @@ The trusted Rust harness emits the ordinary trace envelope without asserting
 binary hashes. TlaLink preserves that original capture, checks its executable
 identity and supported serial event shape, and records the hash of the executable
 it actually launched in a separate canonical trace. This is launch provenance,
-not authentication or a proof that arbitrary capture code is faithful. Initial
-captures are zero-argument, unobserved commit transitions from one serial thread;
-there are no invented ordering edges, inferred snapshots or unsupported-feature
-fallbacks. Future typed values, concurrency and source resolution require their
-own evidence and controls.
+not authentication or a proof that arbitrary capture code is faithful. Structured captures carry explicitly declared Int32/Boolean/string arguments,
+guarded scalar observations, completion/fault/cleanup points and explicit
+handoff causes. Recorder identities do not establish causality; predecessors
+are reconstructed from operation, thread and actual guard order plus declared
+causes. No global timestamp order, inferred snapshots or unsupported-feature
+fallbacks are introduced.
 
 `rust-trace` stages retain native TLC results and independent archive readers.
 Input currentness, native-log consistency, manual-correspondence reviews and
@@ -101,6 +102,24 @@ digests, matching frontiers and coverage can consume common binding/event
 contracts, while capture faithfulness and language-specific replay remain
 separate. This slice does not implement those proposals or treat a model
 counterexample as an executable Rust schedule.
+
+Rust trace configuration selects `backend = "tlc"` with `tlc_config`, or
+`backend = "veil"` with an explicit module and graph/product bounds. Both
+consume model-owned `@link` captures and optional exact Rust declaration
+selectors from a pinned `source_analysis`. Native Veil graph export and the
+existing causal matcher are reused; archived witnesses and completed rejections
+are independently rechecked without rerunning Lean. Lean kernel safety/history
+theorems remain model claims, not proofs that Rust implements the model.
+
+Explicit `context_inputs` support ordinary local workspace/path dependencies
+without implicit source discovery. Cargo metadata rejects undeclared dependency
+manifests, generated code and unsupported target kinds. Compiler dependency
+information must include selected sources and may refer only to declared copied
+inputs. The semantic bridge loads the selected standard-library source context
+and attaches the native HIR database for type/diagnostic queries. The structured
+fixture checks local dependencies, model-owned link edits, typed observations,
+successful `Drop`, cross-thread handoffs and a leaked-operation control on both
+TLC and Veil, plus separately audited Lean model proofs.
 
 The source-resolution bridge is a separately built Rust executable using pinned
 rust-analyzer Cargo-loader/HIR/IDE crates. A narrow typed JSON protocol isolates

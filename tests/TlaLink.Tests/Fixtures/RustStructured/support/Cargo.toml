@@ -1,0 +1,11 @@
+[package]
+name = "local-support"
+version = "0.1.0"
+edition = "2021"
+build = false
+autotests = false
+autoexamples = false
+autobenches = false
+
+[lib]
+path = "lib.rs"

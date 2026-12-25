@@ -7,7 +7,7 @@ use anyhow::{Context, Result, bail};
 use ra_ap_hir::{HirDisplay, Semantics};
 use ra_ap_ide::{Analysis, AnalysisHost, FilePosition, MonikerResult};
 use ra_ap_load_cargo::{LoadCargoConfig, ProcMacroServerChoice, load_workspace_at};
-use ra_ap_project_model::{CargoConfig, CargoFeatures};
+use ra_ap_project_model::{CargoConfig, CargoFeatures, RustLibSource};
 use ra_ap_syntax::ast::HasName;
 use ra_ap_syntax::{AstNode, TextRange, TextSize, ast};
 use ra_ap_vfs::{AbsPathBuf, FileId, Vfs, VfsPath};
@@ -115,25 +115,32 @@ fn identity(analysis: &Analysis, file_id: FileId, offset: TextSize) -> Result<Op
     let monikers = analysis
         .moniker(FilePosition { file_id, offset })
         .map_err(|_| anyhow::anyhow!("Rust semantic query canceled"))?;
-    match monikers {
-        Some(monikers) if monikers.info.len() == 1 => match &monikers.info[0] {
-            MonikerResult::Moniker(moniker) => {
-                let components: Vec<_> = moniker
-                    .identifier
-                    .description
-                    .iter()
-                    .map(|d| (format!("{:?}", d.desc), &d.name))
-                    .collect();
-                Ok(Some(serde_json::to_string(&(
-                    &moniker.identifier.crate_name,
-                    components,
-                ))?))
-            }
-            MonikerResult::Local { .. } => Ok(None),
-        },
-        None => Ok(None),
-        Some(monikers) if monikers.info.is_empty() => Ok(None),
-        Some(_) => bail!("Ambiguous Rust declaration moniker"),
+    let globals: Vec<_> = monikers
+        .iter()
+        .flat_map(|range| &range.info)
+        .filter_map(|result| match result {
+            MonikerResult::Moniker(moniker) => Some(moniker),
+            MonikerResult::Local { .. } => None,
+        })
+        .collect();
+    match globals.as_slice() {
+        [moniker] => {
+            let components: Vec<_> = moniker
+                .identifier
+                .description
+                .iter()
+                .map(|d| (format!("{:?}", d.desc), &d.name))
+                .collect();
+            Ok(Some(serde_json::to_string(&(
+                &moniker.identifier.crate_name,
+                components,
+            ))?))
+        }
+        [] => Ok(None),
+        _ => bail!(
+            "Ambiguous non-local Rust declaration moniker at byte {}",
+            u32::from(offset)
+        ),
     }
 }
 
@@ -149,6 +156,7 @@ fn analyze(request: Request) -> Result<Response> {
     }
     let config = CargoConfig {
         all_targets: false,
+        sysroot: Some(RustLibSource::Discover),
         features: CargoFeatures::Selected {
             features: request.features,
             no_default_features: request.no_default_features,
@@ -168,283 +176,287 @@ fn analyze(request: Request) -> Result<Response> {
     let (db, vfs, _) = load_workspace_at(&request.manifest, &config, &load, &|_| {})?;
     let host = AnalysisHost::with_database(db);
     let analysis = host.analysis();
-    let sema = Semantics::new(host.raw_database());
-    let mut response = Response {
-        schema_version: 4,
-        kind: "rust-source-native",
-        status: "ready",
-        analyzer_version: env!("TLALINK_RUST_ANALYZER_VERSION"),
-        symbols: Vec::new(),
-        members: Vec::new(),
-        references: Vec::new(),
-        inputs: BTreeMap::new(),
-        diagnostics: Vec::new(),
-        inactive: Vec::new(),
-        limitations: vec![
-            "Static rust-analyzer resolution, not observed compiler execution or runtime dispatch.",
-            "Build scripts and procedural macros are disabled; their generated context is unsupported.",
-            "Macro-generated declarations, local functions and implicit Drop/awaiter/operator calls are not inventoried.",
-            "No Roslyn-equivalent CFG/dominance, exception-flow, alias, atomicity or refinement proof.",
-            "This inventory does not establish source compilability or complete body type-checking diagnostics.",
-            "Monikers identify native declarations; source positions use one-based UTF-16 columns.",
-        ],
-    };
-    pin_inputs(&analysis, &vfs, &mut response.inputs)?;
-    for path in request.sources {
-        let vpath = VfsPath::from(AbsPathBuf::assert_utf8(path.clone()));
-        let (file_id, _) = vfs
-            .file_id(&vpath)
-            .context("Selected source was not loaded in the Cargo context")?;
-        let text = analysis
-            .file_text(file_id)
-            .map_err(|_| anyhow::anyhow!("Rust source query canceled"))?;
-        let tree = sema.parse_guess_edition(file_id);
-        let mut diagnostics = Vec::new();
-        for module in sema.file_to_module_defs(file_id) {
-            module.diagnostics(host.raw_database(), &mut diagnostics, false);
-        }
-        let mut inactive = Vec::new();
-        for diagnostic in diagnostics {
-            match diagnostic {
-                ra_ap_hir::AnyDiagnostic::InactiveCode(diagnostic) => {
-                    let range = sema.diagnostics_display_range(diagnostic.node);
-                    if range.file_id == file_id {
-                        inactive.push(range.range);
-                        response.inactive.push(location(&path, &text, range.range)?);
+    ra_ap_hir::attach_db(host.raw_database(), || -> Result<Response> {
+        let sema = Semantics::new(host.raw_database());
+        let mut response = Response {
+            schema_version: 4,
+            kind: "rust-source-native",
+            status: "ready",
+            analyzer_version: env!("TLALINK_RUST_ANALYZER_VERSION"),
+            symbols: Vec::new(),
+            members: Vec::new(),
+            references: Vec::new(),
+            inputs: BTreeMap::new(),
+            diagnostics: Vec::new(),
+            inactive: Vec::new(),
+            limitations: vec![
+                "Static rust-analyzer resolution, not observed compiler execution or runtime dispatch.",
+                "Build scripts and procedural macros are disabled; their generated context is unsupported.",
+                "Macro-generated declarations, local functions and implicit Drop/awaiter/operator calls are not inventoried.",
+                "No Roslyn-equivalent CFG/dominance, exception-flow, alias, atomicity or refinement proof.",
+                "This inventory does not establish source compilability or complete body type-checking diagnostics.",
+                "Monikers identify native declarations; source positions use one-based UTF-16 columns.",
+            ],
+        };
+        pin_inputs(&analysis, &vfs, &mut response.inputs)?;
+        for path in request.sources {
+            let vpath = VfsPath::from(AbsPathBuf::assert_utf8(path.clone()));
+            let (file_id, _) = vfs
+                .file_id(&vpath)
+                .context("Selected source was not loaded in the Cargo context")?;
+            let text = analysis
+                .file_text(file_id)
+                .map_err(|_| anyhow::anyhow!("Rust source query canceled"))?;
+            let tree = sema.parse_guess_edition(file_id);
+            let mut diagnostics = Vec::new();
+            for module in sema.file_to_module_defs(file_id) {
+                module.diagnostics(host.raw_database(), &mut diagnostics, false);
+            }
+            let mut inactive = Vec::new();
+            for diagnostic in diagnostics {
+                match diagnostic {
+                    ra_ap_hir::AnyDiagnostic::InactiveCode(diagnostic) => {
+                        let range = sema.diagnostics_display_range(diagnostic.node);
+                        if range.file_id == file_id {
+                            inactive.push(range.range);
+                            response.inactive.push(location(&path, &text, range.range)?);
+                        }
                     }
+                    diagnostic => response.diagnostics.push(format!("{diagnostic:?}")),
                 }
-                diagnostic => response.diagnostics.push(format!("{diagnostic:?}")),
             }
-        }
-        for node in tree.syntax().descendants() {
-            if inactive
-                .iter()
-                .any(|range| range.contains_range(node.text_range()))
-            {
-                continue;
-            }
-            let declared = if let Some(function) = ast::Fn::cast(node.clone()) {
-                if node
-                    .ancestors()
-                    .skip(1)
-                    .any(|n| ast::Fn::can_cast(n.kind()))
+            for node in tree.syntax().descendants() {
+                if inactive
+                    .iter()
+                    .any(|range| range.contains_range(node.text_range()))
                 {
                     continue;
                 }
-                function.name().map(|name| {
-                    (
-                        name.syntax().text_range(),
-                        name.text().to_string(),
-                        "function",
-                    )
-                })
-            } else if let Some(item) = ast::Struct::cast(node.clone()) {
-                item.name().map(|name| {
-                    (
-                        name.syntax().text_range(),
-                        name.text().to_string(),
-                        "struct",
-                    )
-                })
-            } else if let Some(item) = ast::Enum::cast(node.clone()) {
-                item.name()
-                    .map(|name| (name.syntax().text_range(), name.text().to_string(), "enum"))
-            } else if let Some(item) = ast::Trait::cast(node.clone()) {
-                item.name()
-                    .map(|name| (name.syntax().text_range(), name.text().to_string(), "trait"))
-            } else if let Some(item) = ast::RecordField::cast(node.clone()) {
-                item.name()
-                    .map(|name| (name.syntax().text_range(), name.text().to_string(), "field"))
-            } else if let Some(item) = ast::TypeAlias::cast(node.clone()) {
-                item.name().map(|name| {
-                    (
-                        name.syntax().text_range(),
-                        name.text().to_string(),
-                        "type-alias",
-                    )
-                })
-            } else {
-                None
-            };
-            let Some((name_range, name, kind)) = declared else {
-                continue;
-            };
-            let Some(id) = identity(&analysis, file_id, name_range.start())? else {
-                response
-                    .diagnostics
-                    .push(format!("No native moniker for {kind} {name}"));
-                continue;
-            };
-            let mut signature = None;
-            if let Some(field) = ast::RecordField::cast(node.clone()) {
-                if let (Some(definition), Some(module)) =
-                    (sema.to_def(&field), sema.file_to_module_def(file_id))
-                {
-                    let target = ra_ap_hir::DisplayTarget::from_crate(
-                        host.raw_database(),
-                        module.krate(host.raw_database()).base(),
-                    );
-                    signature = Some(
-                        definition
-                            .ty(host.raw_database())
-                            .display(host.raw_database(), target)
-                            .to_string(),
-                    );
+                let declared = if let Some(function) = ast::Fn::cast(node.clone()) {
+                    if node
+                        .ancestors()
+                        .skip(1)
+                        .any(|n| ast::Fn::can_cast(n.kind()))
+                    {
+                        continue;
+                    }
+                    function.name().map(|name| {
+                        (
+                            name.syntax().text_range(),
+                            name.text().to_string(),
+                            "function",
+                        )
+                    })
+                } else if let Some(item) = ast::Struct::cast(node.clone()) {
+                    item.name().map(|name| {
+                        (
+                            name.syntax().text_range(),
+                            name.text().to_string(),
+                            "struct",
+                        )
+                    })
+                } else if let Some(item) = ast::Enum::cast(node.clone()) {
+                    item.name()
+                        .map(|name| (name.syntax().text_range(), name.text().to_string(), "enum"))
+                } else if let Some(item) = ast::Trait::cast(node.clone()) {
+                    item.name()
+                        .map(|name| (name.syntax().text_range(), name.text().to_string(), "trait"))
+                } else if let Some(item) = ast::RecordField::cast(node.clone()) {
+                    item.name()
+                        .map(|name| (name.syntax().text_range(), name.text().to_string(), "field"))
+                } else if let Some(item) = ast::TypeAlias::cast(node.clone()) {
+                    item.name().map(|name| {
+                        (
+                            name.syntax().text_range(),
+                            name.text().to_string(),
+                            "type-alias",
+                        )
+                    })
                 } else {
-                    response
-                        .diagnostics
-                        .push(format!("Unresolved field definition: {id}"));
-                }
-            }
-            if let Some(function) = ast::Fn::cast(node.clone()) {
-                if let Some(definition) = sema.to_def(&function) {
-                    let target = ra_ap_hir::DisplayTarget::from_crate(
-                        host.raw_database(),
-                        definition
-                            .module(host.raw_database())
-                            .krate(host.raw_database())
-                            .base(),
-                    );
-                    signature = Some(
-                        definition
-                            .fn_ptr_type(host.raw_database())
-                            .display(host.raw_database(), target)
-                            .to_string(),
-                    );
-                } else {
-                    response
-                        .diagnostics
-                        .push(format!("Unresolved function definition: {id}"));
-                }
-                let mut member = Member {
-                    symbol: id.clone(),
-                    calls: Vec::new(),
-                    awaits: Vec::new(),
+                    None
                 };
-                if let Some(body) = function.body() {
-                    for child in body.syntax().descendants() {
-                        if inactive
-                            .iter()
-                            .any(|range| range.contains_range(child.text_range()))
-                        {
-                            continue;
-                        }
-                        if let Some(awaited) = ast::AwaitExpr::cast(child.clone()) {
-                            member.awaits.push(location(
-                                &path,
-                                &text,
-                                awaited.syntax().text_range(),
-                            )?);
-                        }
-                        let called = if let Some(call) = ast::MethodCallExpr::cast(child.clone()) {
-                            call.name_ref()
-                                .map(|name| (name.syntax().text_range().start(), "method"))
-                        } else if let Some(call) = ast::CallExpr::cast(child.clone()) {
-                            call.expr()
-                                .and_then(|expr| ast::PathExpr::cast(expr.syntax().clone()))
-                                .and_then(|expr| expr.path())
-                                .and_then(|path| path.segment())
-                                .and_then(|segment| segment.name_ref())
-                                .map(|name| (name.syntax().text_range().start(), "direct"))
-                                .or(Some((child.text_range().start(), "unresolved")))
-                        } else {
-                            None
-                        };
-                        if let Some((offset, dispatch)) = called {
-                            let target = identity(&analysis, file_id, offset)?;
-                            if target.is_none() {
-                                response
-                                    .diagnostics
-                                    .push(format!("Unresolved explicit call in {id}"));
+                let Some((name_range, name, kind)) = declared else {
+                    continue;
+                };
+                let Some(id) = identity(&analysis, file_id, name_range.start())? else {
+                    response
+                        .diagnostics
+                        .push(format!("No native moniker for {kind} {name}"));
+                    continue;
+                };
+                let mut signature = None;
+                if let Some(field) = ast::RecordField::cast(node.clone()) {
+                    if let (Some(definition), Some(module)) =
+                        (sema.to_def(&field), sema.file_to_module_def(file_id))
+                    {
+                        let target = ra_ap_hir::DisplayTarget::from_crate(
+                            host.raw_database(),
+                            module.krate(host.raw_database()).base(),
+                        );
+                        signature = Some(
+                            definition
+                                .ty(host.raw_database())
+                                .display(host.raw_database(), target)
+                                .to_string(),
+                        );
+                    } else {
+                        response
+                            .diagnostics
+                            .push(format!("Unresolved field definition: {id}"));
+                    }
+                }
+                if let Some(function) = ast::Fn::cast(node.clone()) {
+                    if let Some(definition) = sema.to_def(&function) {
+                        let target = ra_ap_hir::DisplayTarget::from_crate(
+                            host.raw_database(),
+                            definition
+                                .module(host.raw_database())
+                                .krate(host.raw_database())
+                                .base(),
+                        );
+                        signature = Some(
+                            definition
+                                .fn_ptr_type(host.raw_database())
+                                .display(host.raw_database(), target)
+                                .to_string(),
+                        );
+                    } else {
+                        response
+                            .diagnostics
+                            .push(format!("Unresolved function definition: {id}"));
+                    }
+                    let mut member = Member {
+                        symbol: id.clone(),
+                        calls: Vec::new(),
+                        awaits: Vec::new(),
+                    };
+                    if let Some(body) = function.body() {
+                        for child in body.syntax().descendants() {
+                            if inactive
+                                .iter()
+                                .any(|range| range.contains_range(child.text_range()))
+                            {
+                                continue;
                             }
-                            let nested = child
-                                .ancestors()
-                                .take_while(|n| n != function.syntax())
-                                .any(|n| {
-                                    ast::ClosureExpr::can_cast(n.kind())
-                                        || ast::Fn::can_cast(n.kind())
+                            if let Some(awaited) = ast::AwaitExpr::cast(child.clone()) {
+                                member.awaits.push(location(
+                                    &path,
+                                    &text,
+                                    awaited.syntax().text_range(),
+                                )?);
+                            }
+                            let called =
+                                if let Some(call) = ast::MethodCallExpr::cast(child.clone()) {
+                                    call.name_ref()
+                                        .map(|name| (name.syntax().text_range().start(), "method"))
+                                } else if let Some(call) = ast::CallExpr::cast(child.clone()) {
+                                    call.expr()
+                                        .and_then(|expr| ast::PathExpr::cast(expr.syntax().clone()))
+                                        .and_then(|expr| expr.path())
+                                        .and_then(|path| path.segment())
+                                        .and_then(|segment| segment.name_ref())
+                                        .map(|name| (name.syntax().text_range().start(), "direct"))
+                                        .or(Some((child.text_range().start(), "unresolved")))
+                                } else {
+                                    None
+                                };
+                            if let Some((offset, dispatch)) = called {
+                                let target = identity(&analysis, file_id, offset)?;
+                                if target.is_none() {
+                                    response
+                                        .diagnostics
+                                        .push(format!("Unresolved explicit call in {id}"));
+                                }
+                                let nested = child
+                                    .ancestors()
+                                    .take_while(|n| n != function.syntax())
+                                    .any(|n| {
+                                        ast::ClosureExpr::can_cast(n.kind())
+                                            || ast::Fn::can_cast(n.kind())
+                                    });
+                                member.calls.push(Call {
+                                    caller: id.clone(),
+                                    target,
+                                    dispatch: dispatch.to_owned(),
+                                    expression: child.to_string(),
+                                    location: location(&path, &text, child.text_range())?,
+                                    in_nested_function: nested,
                                 });
-                            member.calls.push(Call {
-                                caller: id.clone(),
-                                target,
-                                dispatch: dispatch.to_owned(),
-                                expression: child.to_string(),
-                                location: location(&path, &text, child.text_range())?,
-                                in_nested_function: nested,
-                            });
+                            }
                         }
                     }
+                    response.members.push(member);
                 }
-                response.members.push(member);
-            }
-            response.symbols.push(Symbol {
-                id,
-                name,
-                kind: kind.to_owned(),
-                signature,
-                location: location(&path, &text, node.text_range())?,
-                parent: {
-                    let ancestor = node.ancestors().skip(1).find_map(|node| {
-                        if let Some(item) = ast::Struct::cast(node.clone()) {
-                            item.name()
-                        } else if let Some(item) = ast::Trait::cast(node.clone()) {
-                            item.name()
-                        } else if let Some(item) = ast::Enum::cast(node) {
-                            item.name()
-                        } else {
-                            None
+                response.symbols.push(Symbol {
+                    id,
+                    name,
+                    kind: kind.to_owned(),
+                    signature,
+                    location: location(&path, &text, node.text_range())?,
+                    parent: {
+                        let ancestor = node.ancestors().skip(1).find_map(|node| {
+                            if let Some(item) = ast::Struct::cast(node.clone()) {
+                                item.name()
+                            } else if let Some(item) = ast::Trait::cast(node.clone()) {
+                                item.name()
+                            } else if let Some(item) = ast::Enum::cast(node) {
+                                item.name()
+                            } else {
+                                None
+                            }
+                        });
+                        match ancestor {
+                            Some(name) => {
+                                identity(&analysis, file_id, name.syntax().text_range().start())?
+                            }
+                            None => None,
                         }
-                    });
-                    match ancestor {
-                        Some(name) => {
-                            identity(&analysis, file_id, name.syntax().text_range().start())?
-                        }
-                        None => None,
-                    }
-                },
-            });
-        }
-        for name in tree.syntax().descendants().filter_map(ast::NameRef::cast) {
-            if inactive
-                .iter()
-                .any(|range| range.contains_range(name.syntax().text_range()))
-            {
-                continue;
-            }
-            if let Some(target) = identity(&analysis, file_id, name.syntax().text_range().start())?
-            {
-                let owner = name
-                    .syntax()
-                    .ancestors()
-                    .find_map(ast::Fn::cast)
-                    .and_then(|function| function.name());
-                let member = match owner {
-                    Some(owner) => {
-                        identity(&analysis, file_id, owner.syntax().text_range().start())?
-                    }
-                    None => None,
-                };
-                response.references.push(Reference {
-                    target,
-                    member,
-                    expression: name.text().to_string(),
-                    location: location(&path, &text, name.syntax().text_range())?,
+                    },
                 });
             }
+            for name in tree.syntax().descendants().filter_map(ast::NameRef::cast) {
+                if inactive
+                    .iter()
+                    .any(|range| range.contains_range(name.syntax().text_range()))
+                {
+                    continue;
+                }
+                if let Some(target) =
+                    identity(&analysis, file_id, name.syntax().text_range().start())?
+                {
+                    let owner = name
+                        .syntax()
+                        .ancestors()
+                        .find_map(ast::Fn::cast)
+                        .and_then(|function| function.name());
+                    let member = match owner {
+                        Some(owner) => {
+                            identity(&analysis, file_id, owner.syntax().text_range().start())?
+                        }
+                        None => None,
+                    };
+                    response.references.push(Reference {
+                        target,
+                        member,
+                        expression: name.text().to_string(),
+                        location: location(&path, &text, name.syntax().text_range())?,
+                    });
+                }
+            }
         }
-    }
-    response.symbols.sort_by(|a, b| a.id.cmp(&b.id));
-    if response
-        .symbols
-        .windows(2)
-        .any(|pair| pair[0].id == pair[1].id)
-    {
-        bail!("Duplicate native Rust declaration identities");
-    }
-    if !response.diagnostics.is_empty() {
-        response.status = "incomplete";
-    }
-    Ok(response)
+        response.symbols.sort_by(|a, b| a.id.cmp(&b.id));
+        if response
+            .symbols
+            .windows(2)
+            .any(|pair| pair[0].id == pair[1].id)
+        {
+            bail!("Duplicate native Rust declaration identities");
+        }
+        if !response.diagnostics.is_empty() {
+            response.status = "incomplete";
+        }
+        Ok(response)
+    })
 }
 
 fn pin_inputs(analysis: &Analysis, vfs: &Vfs, pins: &mut BTreeMap<String, String>) -> Result<()> {

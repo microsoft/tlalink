@@ -5,9 +5,11 @@ an explicit, dependency-free Cargo binary emits a finite single-thread trace,
 and the ordinary TLC matcher checks it against model-owned `@link` events.
 TlaLink remains a C#/.NET tool. Its separately built
 [semantic source bridge](../../tests/TlaLink.Tests/Fixtures/RustSource/README.md)
-supports selected source-navigation capabilities. Rust source/model-link parity,
-automatic instrumentation, concurrent capture, Loom/Shuttle and Rust source
-obligations are not implemented.
+supports selected source-navigation capabilities. Model-owned Rust declaration
+links and richer typed/causal captures are demonstrated by the
+[structured fixture](../../tests/TlaLink.Tests/Fixtures/RustStructured/README.md).
+Automatic instrumentation, Loom/Shuttle and general Rust source obligations are
+not implemented.
 
 ## Setup and run
 

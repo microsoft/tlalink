@@ -9,13 +9,14 @@ namespace TlaLink;
 public static class RustExecution
 {
     public const string Boundary = "Tool-observed offline Cargo build and launched executable, explicit compiler-confirmed sources, " +
-        "and pinned compiler/runtime libraries. Manual single-thread emissions are trusted, not authenticated or compiler-resolved. " +
+        "and pinned compiler/runtime libraries. Manual typed emissions and explicit causal handoffs are trusted, not authenticated or compiler-proven. " +
         "System linker/platform libraries are outside the retained closure; no Rust refinement, memory-safety or progress proof.";
 
     private sealed record CargoTarget(List<string> Kind, string Name, string SrcPath);
     private sealed record CargoPackage(string Id, string ManifestPath, List<JsonElement> Dependencies, List<CargoTarget> Targets);
     private sealed record CargoMetadata(List<CargoPackage> Packages, string WorkspaceRoot);
-    private sealed record CargoArtifact(string Reason, string? Executable = null, bool? Success = null);
+    private sealed record CargoArtifact(string Reason, string? Executable = null, bool? Success = null,
+        List<string>? Filenames = null);
 
     public static ExecutionReceipt Run(RustTraceAnalysis analysis, string manifestPath, string output, int timeout,
         List<string> arguments)
@@ -25,8 +26,7 @@ public static class RustExecution
             throw Invalid("Rust execution output must be new.");
         Directory.CreateDirectory(output);
         Dictionary<string, string> inputs = new(FilePaths.Comparer);
-        foreach (string path in analysis.Sources.Append(analysis.CargoManifest)
-            .Append(Path.Combine(Path.GetDirectoryName(analysis.CargoManifest)!, "Cargo.lock")))
+        foreach (string path in RustWorkspace.Inputs(analysis.CargoManifest, analysis.Sources, analysis.ContextInputs))
             Files.Pin(inputs, path, Files.Hash(path));
         Dictionary<string, string> tools = new(FilePaths.Comparer);
         PinTool(analysis.Cargo, tools);
@@ -40,15 +40,7 @@ public static class RustExecution
 
         string workspace = Path.Combine(output, "workspace");
         string root = Path.GetDirectoryName(analysis.CargoManifest)!;
-        Directory.CreateDirectory(workspace);
-        foreach (var pin in inputs)
-        {
-            string relative = Path.GetRelativePath(root, pin.Key);
-            string copy = ProjectAcceptance.SafePath(workspace, relative);
-            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-            File.Copy(pin.Key, copy);
-            if (Files.Hash(copy) != pin.Value) throw Invalid("Rust input changed while copying: " + pin.Key);
-        }
+        RustWorkspace.Copy(analysis.CargoManifest, inputs.Keys, workspace, inputs);
         string copiedManifest = Path.Combine(workspace, "Cargo.toml");
         Dictionary<string, string> environment = new(StringComparer.Ordinal) {
             ["RUSTC"] = analysis.Rustc.Path, ["CARGO_HOME"] = Path.Combine(output, "cargo-home")
@@ -63,17 +55,24 @@ public static class RustExecution
             cargoDirectory, timeout, "cargo-metadata", environment, output);
         CargoMetadata metadata = JsonSerializer.Deserialize<CargoMetadata>(metadataText, Files.Json)
             ?? throw Invalid("Cargo did not report metadata.");
-        if (metadata.Packages.Count != 1 || !FilePaths.Comparer.Equals(metadata.WorkspaceRoot, workspace) ||
-            !FilePaths.Comparer.Equals(metadata.Packages[0].ManifestPath, copiedManifest) ||
-            metadata.Packages[0].Dependencies.Count != 0 ||
-            metadata.Packages[0].Targets is not [CargoTarget target] || target.Kind is not ["bin"] ||
-            target.Name != analysis.Binary || !analysis.Sources.Any(source =>
-                FilePaths.Comparer.Equals(target.SrcPath, FilePaths.Full(Path.GetRelativePath(root, source), workspace))))
-            throw Invalid("Rust trace execution supports one dependency-free binary, without build scripts, libraries or extra targets.");
+        List<CargoTarget> selected = metadata.Packages.SelectMany(p => p.Targets)
+            .Where(t => t.Kind.SequenceEqual(["bin"]) && t.Name == analysis.Binary).ToList();
+        HashSet<string> copied = inputs.Keys.Select(p => FilePaths.Full(Path.GetRelativePath(root, p), workspace))
+            .ToHashSet(FilePaths.Comparer);
+        if (!FilePaths.Comparer.Equals(metadata.WorkspaceRoot, workspace) || selected.Count != 1 ||
+            metadata.Packages.Any(p => !copied.Contains(p.ManifestPath) ||
+                p.Targets.Any(t => !copied.Contains(t.SrcPath) || t.Kind.Any(k => k is not ("bin" or "lib"))) ||
+                p.Dependencies.Any(d => !d.TryGetProperty("path", out JsonElement path) ||
+                    path.ValueKind != JsonValueKind.String ||
+                    !copied.Contains(Path.Combine(path.GetString()!, "Cargo.toml")))) ||
+            !analysis.Sources.Any(source => FilePaths.Comparer.Equals(selected[0].SrcPath,
+                FilePaths.Full(Path.GetRelativePath(root, source), workspace))))
+            throw Invalid("Rust execution needs one selected binary and explicitly pinned local workspace/path dependencies; generated code and registry dependencies are unsupported.");
         string targetDirectory = Path.Combine(output, "target");
         List<string> build = BuildArguments(copiedManifest, targetDirectory, analysis.Binary);
         string messages = Invoke(analysis.Cargo.Path, build, cargoDirectory, timeout, "cargo-build", environment, output);
         List<string> binaries = [];
+        Dictionary<string, string> references = new(FilePaths.Comparer);
         int completedBuilds = 0;
         foreach (string line in messages.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -81,6 +80,12 @@ public static class RustExecution
                 ?? throw Invalid("Malformed Cargo build message.");
             if (artifact.Reason == "compiler-artifact" && artifact.Executable != null)
                 binaries.Add(FilePaths.Full(artifact.Executable));
+            else if (artifact.Reason == "compiler-artifact" && artifact.Filenames is { Count: > 0 })
+                foreach (string file in artifact.Filenames)
+                {
+                    string reference = ProjectAcceptance.SafePath(targetDirectory, Path.GetRelativePath(targetDirectory, file));
+                    Files.Pin(references, reference, Files.Hash(reference));
+                }
             else if (artifact.Reason == "build-finished" && artifact.Success == true)
                 completedBuilds++;
             else if (artifact.Reason != "compiler-message")
@@ -93,18 +98,19 @@ public static class RustExecution
         string dependencyFile = Path.ChangeExtension(binary, ".d");
         List<string> consumed = Dependencies(Files.Read(dependencyFile), workspace);
         List<string> expectedSources = analysis.Sources.Select(p => FilePaths.Full(Path.GetRelativePath(root, p), workspace)).ToList();
-        if (!consumed.Order(FilePaths.Comparer).SequenceEqual(expectedSources.Order(FilePaths.Comparer), FilePaths.Comparer))
-            throw Invalid("Compiler dependency information does not match the explicit Rust source list.");
+        if (expectedSources.Any(p => !consumed.Contains(p, FilePaths.Comparer)) ||
+            consumed.Any(p => !copied.Contains(p)))
+            throw Invalid("Compiler dependency information includes undeclared inputs or omits an explicit Rust source.");
         foreach (string copy in consumed)
             if (Files.Hash(copy) != inputs[FilePaths.Full(Path.GetRelativePath(workspace, copy), root)])
                 throw Invalid("Compiled Rust source changed: " + copy);
-        ObservedExecution.Check(inputs); ObservedExecution.Check(tools);
+        ObservedExecution.Check(inputs); ObservedExecution.Check(tools); ObservedExecution.Check(references);
         CheckMissingConfiguration(missingConfiguration);
         InstrumentManifest manifest = Instrumentation.ReadManifest(manifestPath);
         string binaryHash = Files.Hash(binary), nativeTrace = Path.Combine(output, "native-trace.json");
         List<string> run = [nativeTrace, manifest.BindingId, .. arguments];
         Invoke(binary, run, workspace, timeout, "rust-run", environment, output);
-        ObservedExecution.Check(inputs); ObservedExecution.Check(tools);
+        ObservedExecution.Check(inputs); ObservedExecution.Check(tools); ObservedExecution.Check(references);
         CheckMissingConfiguration(missingConfiguration);
         if (Files.Hash(binary) != binaryHash) throw Invalid("Rust executable changed during execution.");
         TraceEnvelope captured = TraceDocuments.Read(nativeTrace);
@@ -118,9 +124,9 @@ public static class RustExecution
             Runtime = version.Trim(), Boundary = Boundary
         });
         RustCompilerContext context = new(analysis.Cargo.Path, analysis.Rustc.Path, version.Trim(), host, sysroot,
-            libraries, libraryInputs, workspace, analysis.CargoManifest, analysis.Binary);
+            libraries, libraryInputs, workspace, analysis.CargoManifest, analysis.Binary, analysis.ContextInputs);
         ExecutionReceipt receipt = new(Schema.Version, Files.Hash(manifestPath), trace, Files.Hash(trace),
-            analysis.Sources.ToDictionary(p => p, p => inputs[p], FilePaths.Comparer), new(FilePaths.Comparer),
+            analysis.Sources.ToDictionary(p => p, p => inputs[p], FilePaths.Comparer), references,
             binary, binaryHash, "", new(StringComparer.Ordinal), build, run, Boundary) {
             Language = ImplementationLanguage.Rust, Rust = context,
             BuildInputs = inputs.Where(p => !analysis.Sources.Contains(p.Key, FilePaths.Comparer))
@@ -137,12 +143,13 @@ public static class RustExecution
     {
         if (receipt.SchemaVersion != Schema.Version || receipt.Kind != "execution-receipt" ||
             receipt.Language != ImplementationLanguage.Rust || receipt.Rust is not { } context ||
-            receipt.Sdk != "" || receipt.CompilerContext.Count != 0 || receipt.References.Count != 0 ||
+            receipt.Sdk != "" || receipt.CompilerContext.Count != 0 ||
             receipt.CompileInputs.Count == 0 ||
             manifest.GeneratedFiles.Count != 0 || receipt.Boundary != Boundary ||
             !receipt.BuildInputs.ContainsKey(context.Cargo) || !receipt.BuildInputs.ContainsKey(context.Rustc) ||
             !receipt.BuildInputs.ContainsKey(context.CargoManifest) ||
             !receipt.BuildInputs.ContainsKey(Path.Combine(Path.GetDirectoryName(context.CargoManifest)!, "Cargo.lock")) ||
+            (context.ContextInputs ?? []).Any(p => !receipt.BuildInputs.ContainsKey(p) && !receipt.CompileInputs.ContainsKey(p)) ||
             context.LibraryInputs.Count == 0 || context.LibraryInputs.Any(p => !receipt.BuildInputs.ContainsKey(p)) ||
             VersionField(context.Version, "host") != context.Host ||
             !trace.Complete || trace.BindingId != manifest.BindingId || trace.Runtime != context.Version ||
@@ -155,7 +162,7 @@ public static class RustExecution
                 Path.Combine(Path.GetDirectoryName(context.Workspace)!, "target"), context.BinaryName)) ||
             !receipt.MissingBuildInputs.SequenceEqual(MissingConfiguration(Path.GetDirectoryName(context.Workspace)!, context.Workspace)))
             throw Invalid("Rust execution receipt, compiler context or capture identity is inconsistent.");
-        foreach (var pin in receipt.CompileInputs.Concat(receipt.BuildInputs).Append(new(receipt.Binary, receipt.BinarySHA256)))
+        foreach (var pin in receipt.CompileInputs.Concat(receipt.References).Concat(receipt.BuildInputs).Append(new(receipt.Binary, receipt.BinarySHA256)))
             if (!File.Exists(input(pin.Key)) || Files.Hash(input(pin.Key)) != pin.Value)
                 throw Invalid("Rust execution input changed: " + pin.Key);
         RequireSupportedTrace(trace, manifest);
@@ -165,22 +172,54 @@ public static class RustExecution
     {
         if (trace.Events.Length is < 1 or > 1000 || trace.EventCount != trace.Events.Length)
             throw Invalid("Rust pilot requires 1..1000 complete events.");
+        Dictionary<string, long> last = new(StringComparer.Ordinal);
+        Dictionary<string, long> observedGuards = new(StringComparer.Ordinal);
         for (int i = 0; i < trace.Events.Length; i++)
         {
             TraceEvent e = trace.Events[i];
             EventBinding? b = manifest.Events.SingleOrDefault(b => b.Model == e.Model && b.Step == e.Step);
-            long[] predecessors = i == 0 ? [] : [i];
-            if (b == null || e.Sequence != i + 1 || e.Point != "commit" || e.Classification != "transition" ||
-                e.Thread != 1 || e.Connection.Kind != JsonValueKind.Number || e.Connection.Integer != 1 ||
-                e.Actor.Kind != JsonValueKind.Number || e.Actor.Integer != 1 ||
-                e.Operation.Kind != JsonValueKind.Number || e.Operation.Integer != 1 ||
-                e.Guard != null || e.Entity != null || e.Arguments != null || e.States != null ||
-                e.Observations.Count != 0 || e.Causes.Length != 0 || !e.Predecessors.SequenceEqual(predecessors) ||
-                b.Arity != 0 || b.Point != e.Point || b.Classification != e.Classification || b.Observations.Count != 0 ||
-                b.Entity || b.ArgumentTypes != null || b.States != null)
-                throw Invalid("Rust pilot supports only serial, unobserved zero-argument commit transitions with exact program-order predecessors.");
+            if (b == null || e.Sequence != i + 1 || e.Classification != "transition" ||
+                e.Thread < 1 || !e.Connection.IsIdentity || !e.Actor.IsIdentity || !e.Operation.IsIdentity ||
+                e.Guard is <= 0 || e.Entity != null || e.States != null ||
+                b.Point != e.Point || b.Classification != e.Classification ||
+                b.Entity || b.States != null)
+                throw Invalid("Rust event metadata disagrees with its binding.");
+            List<string> types = b.ArgumentTypes ?? [];
+            if (types.Count != (e.Arguments?.Length ?? 0) || types.Count != b.Arity ||
+                types.Select((type, index) => !HasType(e.Arguments![index], type)).Any(invalid => invalid))
+                throw Invalid("Rust captured argument values disagree with their explicit types.");
+            if (e.Observations.Count != b.Observations.Count || b.Observations.Count > 0 && e.Guard == null)
+                throw Invalid("Rust observations require matching typed fields and one actual source guard.");
+            foreach (Observation observation in b.Observations)
+            {
+                if (!e.Observations.TryGetValue(observation.Id, out TraceScalar? value) || !HasType(value, observation.Type) ||
+                    observation.Arity != 0)
+                    throw Invalid("Rust observed scalar disagrees with its binding.");
+                if (observedGuards.TryGetValue(observation.Id, out long guard) && guard != e.Guard)
+                    throw Invalid("One observed Rust field changed guard identity.");
+                observedGuards[observation.Id] = e.Guard!.Value;
+            }
+            if (e.Causes.Distinct().Count() != e.Causes.Length || e.Causes.Any(p => p < 1 || p >= e.Sequence))
+                throw Invalid("Rust causal handoff edges are invalid.");
+            HashSet<long> expected = [.. e.Causes];
+            string operation = "operation:" + JsonSerializer.Serialize(new object[] { e.Connection, e.Actor, e.Operation });
+            string thread = "thread:" + e.Thread;
+            foreach (string key in new[] { operation, thread }.Concat(e.Guard == null ? [] : ["guard:" + e.Guard.Value]))
+            {
+                if (last.TryGetValue(key, out long predecessor)) expected.Add(predecessor);
+                last[key] = e.Sequence;
+            }
+            if (e.Predecessors.Distinct().Count() != e.Predecessors.Length || !expected.SetEquals(e.Predecessors))
+                throw Invalid("Rust predecessors disagree with operation/thread order and explicit handoffs.");
         }
     }
+
+    private static bool HasType(TraceScalar value, string type) => type switch {
+        "int" => value.Kind == JsonValueKind.Number && value.Integer is >= int.MinValue and <= int.MaxValue,
+        "bool" => value.Kind is JsonValueKind.True or JsonValueKind.False,
+        "string" => value.Kind == JsonValueKind.String,
+        _ => false
+    };
 
     internal static List<string> Dependencies(string text, string workspace)
     {
@@ -281,8 +320,13 @@ public static class RustExecution
         string text = stdout.GetAwaiter().GetResult(), errors = stderr.GetAwaiter().GetResult();
         string log = Path.Combine(evidenceDirectory, label + ".log");
         File.WriteAllText(log, text + "\n" + errors);
-        if (timedOut || process.ExitCode != 0 && !(allowIncomplete && process.ExitCode == 2))
-            throw Invalid(Path.GetFileName(executable) + (timedOut ? " timed out" : " failed (" + process.ExitCode + ")") + "; see " + log);
+        if (timedOut || process.ExitCode != 0 && !(allowIncomplete && process.ExitCode == 2 && !string.IsNullOrWhiteSpace(text)))
+        {
+            string detail = string.Join(" | ", errors.Split('\n').Where(line => !string.IsNullOrWhiteSpace(line)).TakeLast(8));
+            if (detail.Length > 1200) detail = detail[^1200..];
+            throw Invalid(Path.GetFileName(executable) + (timedOut ? " timed out" : " failed (" + process.ExitCode + ")") +
+                (detail.Length == 0 ? "" : ": " + detail) + "; see " + log);
+        }
         return text;
     }
 

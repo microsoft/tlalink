@@ -142,11 +142,13 @@ internal static class VeilBackend
         return detail;
     }
 
-    internal static NativeLinkIndex Index(string model, string work, int timeout, Dictionary<string, string> pins) =>
-        Attach(model, Files.ReadPinned(model, pins), Execute(model, work, timeout, pins, null));
+    internal static NativeLinkIndex Index(string model, string work, int timeout, Dictionary<string, string> pins,
+        ImplementationLanguage implementationLanguage = ImplementationLanguage.CSharp) =>
+        Attach(model, Files.ReadPinned(model, pins), Execute(model, work, timeout, pins, null), implementationLanguage);
 
-    internal static NativeLinkIndex TraceIndex(string model, VeilNative native, Dictionary<string, string> pins) =>
-        Attach(model, Files.ReadPinned(model, pins), native);
+    internal static NativeLinkIndex TraceIndex(string model, VeilNative native, Dictionary<string, string> pins,
+        ImplementationLanguage implementationLanguage = ImplementationLanguage.CSharp) =>
+        Attach(model, Files.ReadPinned(model, pins), native, implementationLanguage);
 
     internal static (VeilNative Native, VeilGraph Graph) ExportGraph(string model, string work, int timeout,
         Dictionary<string, string> pins, Dictionary<string, string>? parameters, int stateLimit,
@@ -204,7 +206,8 @@ internal static class VeilBackend
         return Driver(text, asset("VeilBridge.lean") + "\n" + graph, null, audit);
     }
 
-    private static NativeLinkIndex Attach(string model, string text, VeilNative native)
+    private static NativeLinkIndex Attach(string model, string text, VeilNative native,
+        ImplementationLanguage implementationLanguage = ImplementationLanguage.CSharp)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n", StringComparison.Ordinal));
         UTF8Encoding utf8 = new(false, true);
@@ -225,8 +228,9 @@ internal static class VeilBackend
         }
         var comments = Links.Comments(text, "veil");
         _ = VeilPrimitiveInstances.Parse(model, text, spans);
-        var links = FormalCorrespondence.Attach(model, text, spans, comments, instances: true);
-        if (links.Any(l => l.Binding.Source == null))
+        var links = FormalCorrespondence.Attach(model, text, spans, comments, instances: true,
+            implementationLanguage: implementationLanguage);
+        if (implementationLanguage == ImplementationLanguage.CSharp && links.Any(l => l.Binding.Source == null))
             throw Invalid("Veil requires model-owned C# selectors.");
         return new(spans, links, []);
     }

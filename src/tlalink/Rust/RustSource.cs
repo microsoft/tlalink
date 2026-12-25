@@ -3,7 +3,8 @@ using System.Text.Json;
 namespace TlaLink;
 
 public sealed record RustSourceAnalysis(int SchemaVersion, string Kind, string CargoManifest, List<string> Sources,
-    ToolPin Bridge, ToolPin Cargo, ToolPin Rustc, List<string> Features, bool NoDefaultFeatures, string? Target = null);
+    ToolPin Bridge, ToolPin Cargo, ToolPin Rustc, List<string> Features, bool NoDefaultFeatures, string? Target = null,
+    List<string>? ContextInputs = null);
 public sealed record RustSourceRequest(int SchemaVersion, string Kind, string Manifest, List<string> Sources,
     List<string> Features, bool NoDefaultFeatures, string? Target);
 public sealed record RustSourceLocation(string Path, int Line, int Column, int EndLine, int EndColumn);
@@ -43,6 +44,7 @@ public static class RustSource
         string Resolve(string p) => FilePaths.Full(p, root);
         config = config with {
             CargoManifest = Resolve(config.CargoManifest), Sources = config.Sources.Select(Resolve).ToList(),
+            ContextInputs = config.ContextInputs?.Select(Resolve).ToList(),
             Bridge = config.Bridge with { Path = Resolve(config.Bridge.Path) },
             Cargo = config.Cargo with { Path = Resolve(config.Cargo.Path) },
             Rustc = config.Rustc with { Path = Resolve(config.Rustc.Path) }
@@ -56,8 +58,7 @@ public static class RustSource
             _ = ProjectAcceptance.SafePath(Path.GetDirectoryName(config.CargoManifest)!,
                 Path.GetRelativePath(Path.GetDirectoryName(config.CargoManifest)!, source));
         }
-        foreach (string file in config.Sources.Append(config.CargoManifest)
-            .Append(Path.Combine(Path.GetDirectoryName(config.CargoManifest)!, "Cargo.lock")))
+        foreach (string file in RustWorkspace.Inputs(config.CargoManifest, config.Sources, config.ContextInputs))
             Files.Pin(pins, file, Files.Hash(file));
         foreach (ToolPin tool in new[] { config.Bridge, config.Cargo, config.Rustc }) RustExecution.PinTool(tool, pins);
         return config;
@@ -85,14 +86,8 @@ public static class RustSource
         RustSourceCompilerContext compiler = new(RustExecution.CompilerVersion(config.Rustc.Path, output, timeout),
             config.Features, config.NoDefaultFeatures, config.Target);
         string workspace = Path.Combine(output, "workspace"), root = Path.GetDirectoryName(config.CargoManifest)!;
-        System.IO.Directory.CreateDirectory(workspace);
-        foreach (string file in config.Sources.Append(config.CargoManifest).Append(Path.Combine(root, "Cargo.lock")))
-        {
-            string copy = ProjectAcceptance.SafePath(workspace, Path.GetRelativePath(root, file));
-            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-            File.Copy(file, copy);
-            if (Files.Hash(copy) != pins[file]) throw Invalid("Rust source input changed while copying: " + file);
-        }
+        RustWorkspace.Copy(config.CargoManifest, RustWorkspace.Inputs(config.CargoManifest, config.Sources, config.ContextInputs),
+            workspace, pins);
         RustSourceRequest request = new(Schema.Version, "rust-source-request", Path.Combine(workspace, "Cargo.toml"),
             config.Sources.Select(p => FilePaths.Full(Path.GetRelativePath(root, p), workspace)).ToList(),
             config.Features, config.NoDefaultFeatures, config.Target);
@@ -216,6 +211,7 @@ public static class RustSource
             config = config with {
                 Sources = config.Sources.Select(p => FilePaths.Full(p, root)).ToList(),
                 CargoManifest = FilePaths.Full(config.CargoManifest, root),
+                ContextInputs = config.ContextInputs?.Select(p => FilePaths.Full(p, root)).ToList(),
                 Bridge = config.Bridge with { Path = FilePaths.Full(config.Bridge.Path, root) },
                 Cargo = config.Cargo with { Path = FilePaths.Full(config.Cargo.Path, root) },
                 Rustc = config.Rustc with { Path = FilePaths.Full(config.Rustc.Path, root) }
@@ -223,6 +219,9 @@ public static class RustSource
             foreach (ToolPin tool in new[] { config.Bridge, config.Cargo, config.Rustc })
                 if (result.Fingerprints.GetValueOrDefault(tool.Path) != tool.Sha256.ToLowerInvariant())
                     throw Invalid("Rust source evidence differs from its declared tool pin.");
+            foreach (string input in RustWorkspace.Inputs(config.CargoManifest, config.Sources, config.ContextInputs, requirePresent: false))
+                if (!result.Fingerprints.ContainsKey(input))
+                    throw Invalid("Rust source evidence omits an explicit workspace input.");
             RustSourceRequest request = ProjectInputs.Read<RustSourceRequest>(Path.Combine(directory, "rust-source.request.json"));
             RustSourceNative raw = ProjectInputs.Read<RustSourceNative>(Path.Combine(directory, "native.json"));
             RustSourceNative native = Map(raw, config, request);

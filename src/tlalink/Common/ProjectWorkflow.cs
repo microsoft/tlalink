@@ -205,8 +205,9 @@ public static partial class ProjectWorkflow
                 _ = CSharpRegression.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
             if (stage.Kind == "rust-trace")
             {
-                needJar = true;
-                _ = RustTrace.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
+                RustTraceAnalysis rust = RustTrace.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
+                needJar |= rust.Backend == "tlc";
+                if (rust.Backend == "veil") VeilBackend.PinTools(pins, stage.TimeoutSeconds);
             }
             if (stage.Kind == "rust-source") _ = RustSource.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
             if (stage.Kind == "dafny-verify")
@@ -436,7 +437,7 @@ public static partial class ProjectWorkflow
         if (stage.Kind == "rust-trace")
         {
             RustTraceResult rust = RustTrace.Check(ProjectInputs.Resolve(path, stage.Config!),
-                ProjectInputs.Resolve(path, project.Tools.Jar!.Path), Path.Combine(output, "engine"),
+                project.Tools.Jar == null ? "" : ProjectInputs.Resolve(path, project.Tools.Jar.Path), Path.Combine(output, "engine"),
                 stage.TimeoutSeconds, stage.Arguments ?? []);
             MergePins(rust, pins);
             return rust;

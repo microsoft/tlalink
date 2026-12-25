@@ -1,0 +1,17 @@
+[package]
+name = "rust-structured"
+version = "0.1.0"
+edition = "2021"
+build = false
+autobins = false
+autolib = false
+autotests = false
+autoexamples = false
+autobenches = false
+
+[[bin]]
+name = "rust-structured"
+path = "main.rs"
+
+[dependencies]
+local-support = { path = "support" }

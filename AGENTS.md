@@ -14,10 +14,14 @@ contracts, not Roslyn syntax or language semantics. Do not present the tool as
 language-agnostic or imply source-check parity between C# and Rust.
 
 Rust trace stages use model-owned `@link` binding/capture metadata and the existing
-trace envelope and execution receipt. Initially support zero-argument, unobserved
-commit transitions from a single serial thread, with a dependency-free Cargo
-binary and an explicit, compiler-confirmed source list. Unsupported captures,
-dependencies, build scripts and concurrent traces remain incomplete. Cargo runs
+trace envelope and execution receipt. Structured Rust supports explicitly typed
+scalar arguments, lock-consistent observations, invoke/commit/complete/fault/cleanup
+points and explicit causal handoffs, with pinned local workspace/path dependencies.
+TLC and Veil consume the same bindings/captures; Lean kernel model proofs remain
+separate claims. Source selectors use exact native declaration IDs; link updates
+preserve other annotations and use the ordinary exclusive-edit helper. Unsupported
+statement selectors, registry dependencies, generated code and procedural macros
+remain incomplete. Cargo runs
 offline in a fresh copied workspace with isolated configuration; it never installs
 tools. Record actual compiler inputs, selected Rust tools and their compiler/runtime
 library closure. System linker/platform libraries remain a declared trust boundary.
@@ -34,6 +38,10 @@ remain unsupported boundaries, not empty successful checks. Build/provision the
 bridge explicitly; inspection never restores dependencies. `native-toolchain.json`
 owns one tested Rust pin and the 1.98 minimum for the helper, examples and CI.
 The separately built helper is not currently bundled into the .NET tool package.
+Require unambiguous non-local identities and explicit call targets for this
+supported profile. Local/field shorthand is not an ambiguity when exactly one
+non-local definition resolves. Never pick one of several non-local candidates,
+erase concurrency, or silently rewrite code to make a model pass.
 
 Keep shared workflow/C# infrastructure in `Common`, P in `PLang`, SANY and
 TLA bindings in `Tla`, TLC execution/trace matching in `Tlc`, PlusCal-specific

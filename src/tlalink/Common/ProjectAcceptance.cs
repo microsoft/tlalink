@@ -196,10 +196,10 @@ public static class ProjectAcceptance
                     result is DafnyResult dafny && !FilePaths.Comparer.Equals(dafny.Dafny,
                         ProjectInputs.Resolve(path, project.Tools.Dafny!.Path)))
                     Error(ErrorCode.WorkflowStageInconsistent, "Native regression/Dafny evidence differs from the declared config/tool/deadline.");
-                if (result is RustTraceResult rust)
+                if (result is RustTraceResult { Validation: { } validation } rust)
                 {
                     ExecutionReceipt receipt = ProjectInputs.Read<ExecutionReceipt>(Path.Combine(engine, "execution", "execution.json"));
-                    string[] arguments = rust.Validation.Invocation.Arguments;
+                    string[] arguments = validation.Invocation.Arguments;
                     int classPath = Array.IndexOf(arguments, "-cp");
                     if (!receipt.RunArguments.Skip(2).SequenceEqual(selectedStage.Arguments ?? []) ||
                         classPath < 0 || classPath + 1 >= arguments.Length ||

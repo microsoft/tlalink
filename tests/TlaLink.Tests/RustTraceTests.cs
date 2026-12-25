@@ -18,7 +18,7 @@ public static class RustTraceTests
             if (OperatingSystem.IsWindows())
                 CoreTests.Equal(@"C:\src\main.rs", RustExecution.Dependencies(@"C:\bin\app.exe: C:\src\main.rs", root).Single());
         });
-        test("Rust manual captures reject source selectors and unsupported observation promises", () =>
+        test("Rust manual captures reject unsupported observation promises", () =>
         {
             FormalTarget target = new("lifecycle", "tla", [], RequiredBindings: ["lifecycle::acquire"]);
             CaptureAnnotation capture = new("lifecycle::acquire", CapturePoint.Commit,
@@ -26,9 +26,6 @@ public static class RustTraceTests
             FormalLinkDeclaration declaration = new(new("lifecycle::acquire", "manual emission"),
                 new("Acquire", "Lifecycle", "operator", new("Lifecycle.tla", 1, 1), ""), 0, [capture]);
             CoreTests.Equal(1, RustTrace.Events([declaration], target).Count);
-            Reject(() => RustTrace.Events([declaration with {
-                Binding = declaration.Binding with { Source = new("M:NotRust") }
-            }], target));
             Reject(() => RustTrace.Events([declaration with { Captures = [capture with { Observe = ["lifecycle::active"] }] }], target));
             string comment = "(* @link {\"bind\":[{\"id\":\"lifecycle::acquire\",\"reason\":\"manual\"}],\"capture\":[{\"binding\":\"lifecycle::acquire\",\"actor\":\"1\",\"operation\":\"1\",\"point\":\"commit\",\"classification\":\"transition\"}]} *)";
             string text = comment + "\nAcquire == TRUE";
@@ -48,7 +45,7 @@ public static class RustTraceTests
                 TraceScalar.From(1), TraceScalar.From(1), TraceScalar.From(1), [], null, 1, [], []);
             TraceEnvelope trace = new(4, "trace", "binding", true, 1, "rust", "", "", [], [entry], "");
             RustExecution.RequireSupportedTrace(trace, manifest);
-            Reject(() => RustExecution.RequireSupportedTrace(trace with { Events = [entry with { Thread = 2 }] }, manifest));
+            Reject(() => RustExecution.RequireSupportedTrace(trace with { Events = [entry with { Thread = 0 }] }, manifest));
             Reject(() => RustExecution.RequireSupportedTrace(trace with { Events = [entry with { Predecessors = [1] }] }, manifest));
         });
     }
@@ -90,7 +87,7 @@ public static class RustTraceTests
             RustTraceResult validResult = ProjectInputs.Read<RustTraceResult>(Path.Combine(valid, "result.json"));
             CoreTests.Equal("conforms", validResult.Status);
             CoreTests.Equal("rejected", ProjectInputs.Read<RustTraceResult>(Path.Combine(leak, "result.json")).Status);
-            CoreTests.Equal(3, validResult.Validation.EventCount);
+            CoreTests.Equal(3, validResult.EventCount);
             Require(TestCli.Run(["rust", "read", "--result", Path.Combine(valid, "result.json"), "--current", "true", "--format", "summary"]), 0);
             Require(TestCli.Run(["rust", "read", "--result", Path.Combine(leak, "result.json")]), 0);
             Require(TestCli.Run(["project", "accept", "--project", project, "--run", run]), 0);

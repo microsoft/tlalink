@@ -222,12 +222,14 @@ public static class ProjectInputs
                     }
                     else if (stage.Kind == "rust-trace")
                     {
-                        if (project.Tools.Jar == null || stage.Config == null || stage.Bindings != null ||
+                        if (stage.Config == null || stage.Bindings != null ||
                             stage.Models != null || stage.Sources != null || stage.Scope != null ||
                             stage.Target != null || stage.Primitives != null || stage.Fairness != null || stage.Resources != null)
                             throw new InputException(ErrorCode.InvalidWorkflowInput,
                                 "Rust trace stages require pinned TLC and one rust-trace-analysis config, with optional harness arguments.");
-                        _ = RustTrace.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
+                        RustTraceAnalysis rust = RustTrace.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
+                        if (rust.Backend == "tlc" && project.Tools.Jar == null)
+                            throw new InputException(ErrorCode.InvalidWorkflowInput, "Rust TLC traces require a pinned JAR.");
                     }
                     else if (stage.Kind == "lean-verify")
                     {

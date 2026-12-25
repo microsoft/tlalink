@@ -155,6 +155,9 @@ public static class Instrumentation
                     argumentTypes.Add(type == null ? throw new InputException(ErrorCode.InvalidInstrumentation, "Unresolved action argument type.") : TypeName(type));
                 }
             }
+            if (binding.Capture?.ArgumentTypes is { } explicitTypes &&
+                !explicitTypes.Select(t => t.ToString().ToLowerInvariant()).SequenceEqual(argumentTypes))
+                throw new InputException(ErrorCode.InvalidInstrumentation, "Explicit argument types disagree with compiler-resolved C# types.");
             ModelBinding? action = models.SingleOrDefault(m => m.Model == binding.Model && m.Tag.Kind == "step" && m.Tag.Identity == tag.Identity);
             if (classification == "transition" && action is null) throw new InputException(ErrorCode.InvalidInstrumentation, "Observable transition has no model action.");
             int identities = (action?.Arity ?? 0) - arguments.Count;
