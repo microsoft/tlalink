@@ -71,6 +71,23 @@ for the measured semantic capabilities and gaps, and the
 [Rust lifecycle example](../examples/RustLifecycle/README.md) for finite trace
 execution. The source helper is not currently bundled in the .NET package.
 
+## LeanCIL
+
+`Initialize-LeanCil.ps1 -LeanDirectory <installed Lean 4.35> -DotNet <SDK 11 host>`
+builds the exact LeanCIL revision from `native-toolchain.json` and prints the four
+tool pins used by `leancil-verify` configs. `-Plan` is read-only; `-Directory` selects
+a new destination. Lean and the supported SDK feature band must already be installed.
+The script does not upgrade them or overwrite a distribution.
+
+The default Linux destination is under Linux home, avoiding mounted Windows
+tool paths; a wholly Linux workflow may select a relative directory. The Windows
+default is the ignored checkout cache. See
+[compiled-method proofs](../REFERENCE.md#leancil-compiled-method-proofs) for the
+analysis boundary, native controls and independent archive checks.
+The opt-in [native workflow](../.github/workflows/leancil.yml) provisions the pinned
+SDK and SHA256-verified Lean archive, then runs the same setup and focused controls
+on Windows and Linux. It is manually dispatched, not a default CI prerequisite.
+
 ## Extended P (Windows x64 / PowerShell 7)
 
 `Initialize-ExtendedP.ps1` translates the maintained

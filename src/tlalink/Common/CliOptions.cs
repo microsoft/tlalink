@@ -12,7 +12,7 @@ public sealed class CliOptions
     public string DisplayCommand { get; }
     public CliOptions(string[] args)
     {
-        if (args.Length == 0) throw new InputException("Usage: TlaLink <project|campaign|evidence|source|links|tla|veil|dafny|apalache|p|rust|regression|integrated|synchronization|toolchain> <action> [--option value ...]");
+        if (args.Length == 0) throw new InputException("Usage: TlaLink <project|campaign|evidence|source|links|tla|veil|leancil|dafny|apalache|p|rust|regression|integrated|synchronization|toolchain> <action> [--option value ...]");
         int optionStart = 1;
         if (args[0] == "project")
         {
@@ -84,12 +84,13 @@ public sealed class CliOptions
             };
             optionStart = 2;
         }
-        else if (args[0] is "dafny" or "apalache" or "p" or "rust" or "regression" or "integrated" or "synchronization")
+        else if (args[0] is "dafny" or "apalache" or "p" or "rust" or "regression" or "integrated" or "synchronization" or "leancil")
         {
             string group = args[0];
             Action = RequireAction(args, group + " <action>");
             Command = (group, Action) switch {
                 ("dafny", "check") => "check-dafny", ("dafny", "read") => "read-dafny",
+                ("leancil", "check") => "check-leancil", ("leancil", "read") => "read-leancil",
                 ("apalache", "check") => "check-apalache", ("apalache", "read") => "read-apalache",
                 ("p", "inspect") => "inspect-p", ("p", "check") => "check-p", ("p", "read") => "read-p",
                 ("rust", "check") => "check-rust", ("rust", "read") => "read-rust",
@@ -114,7 +115,7 @@ public sealed class CliOptions
         }
         else Command = args[0];
         if (args[0] is not ("project" or "campaign" or "evidence" or "source" or "links" or "tla" or "veil" or
-            "dafny" or "apalache" or "p" or "rust" or "regression" or "integrated" or "synchronization" or "toolchain"))
+            "dafny" or "apalache" or "p" or "rust" or "regression" or "integrated" or "synchronization" or "leancil" or "toolchain"))
             throw new InputException("Commands use a task namespace; run TlaLink without arguments for the namespace list.");
         if (Command == "toolchain")
             Action = args.Length > 1 && args[1] == "restore" ? args[1] :
@@ -142,6 +143,8 @@ public sealed class CliOptions
                 "search", "section", "offset", "limit", "group-by", "callee-source", "callee-limit", "callee-max-lines"],
             ["check-synchronization"] = ["scope", "reference", "define", "language-version", "jar", "timeout", "format"],
             ["check-dafny"] = ["config", "dafny", "output", "timeout", "format"],
+            ["check-leancil"] = ["config", "output", "timeout", "format", "reference", "define", "language-version", "framework-references"],
+            ["read-leancil"] = ["result", "current", "format"],
             ["read-dafny"] = ["result", "current", "format"],
             ["check-veil"] = ["config", "reference", "define", "language-version", "framework-references", "output", "timeout", "format"],
             ["read-veil"] = ["result", "current", "format"],

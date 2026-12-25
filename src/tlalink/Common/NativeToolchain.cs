@@ -13,6 +13,8 @@ public sealed record NativeLombokPin(string version);
 public sealed record NativeRustArchive(string component, string archive_url, string archive_sha256);
 public sealed record NativeRustPin(string version, string minimum_version, string analyzer_version,
     Dictionary<string, List<NativeRustArchive>> platforms);
+public sealed record NativeLeanCilPin(string repository, string commit, string target_framework,
+    string dotnet_sdk, string lean_version, Dictionary<string, NativeArchivePin> lean_platforms);
 public sealed record NativeJavaPlatformPin(string archive_url, string archive_sha256, Dictionary<string, string> files);
 public sealed record NativeSharedJavaDocument(int schema_version, string kind, string version, string directory,
     Dictionary<string, NativeJavaPlatformPin> platforms)
@@ -32,7 +34,8 @@ public sealed record NativeSharedJavaDocument(int schema_version, string kind, s
 public sealed record NativeToolchainDocument(int schema_version, string kind, NativeDotNetPin dotnet,
     NativeArchivePin maven, NativeArchivePin sbt, NativeArchivePin z3, NativeSourcePin p,
     NativeSourcePin psym_generator, NativeSourcePin uclid, NativeJavaExceptionPin uclid_build_java,
-    NativeLombokPin lombok, Dictionary<string, string> generation_patches, NativeRustPin rust)
+    NativeLombokPin lombok, Dictionary<string, string> generation_patches, NativeRustPin rust,
+    NativeLeanCilPin leancil)
 {
     public static NativeToolchainDocument Read(string json)
     {
@@ -43,7 +46,7 @@ public sealed record NativeToolchainDocument(int schema_version, string kind, Na
         if (pin.schema_version != 4 || pin.kind != "native-toolchain" || pin.dotnet is null ||
             pin.maven is null || pin.sbt is null || pin.z3 is null || pin.p is null ||
             pin.psym_generator is null || pin.uclid is null || pin.uclid_build_java is null ||
-            pin.lombok is null || pin.generation_patches is null || pin.rust is null ||
+            pin.lombok is null || pin.generation_patches is null || pin.rust is null || pin.leancil is null ||
             string.IsNullOrWhiteSpace(pin.rust.version) ||
             string.IsNullOrWhiteSpace(pin.rust.minimum_version) || string.IsNullOrWhiteSpace(pin.rust.analyzer_version) ||
             pin.rust.platforms is null ||

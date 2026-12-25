@@ -94,7 +94,7 @@ public sealed class WorkflowRun
 public static class ProjectInputs
 {
     internal static readonly string[] StageKinds = [
-        "inspect", "verify", "oracle", "inputs", "tlc", "trace", "rust-trace", "rust-source", "synchronization", "csharp-regression", "dafny-verify", "lean-verify",
+        "inspect", "verify", "oracle", "inputs", "tlc", "trace", "rust-trace", "rust-source", "synchronization", "csharp-regression", "dafny-verify", "lean-verify", "leancil-verify",
         "apalache-typecheck", "apalache-check", "apalache-inductive", "veil-inductive",
         "veil-model-check", "veil-temporal-check", "veil-temporal-proof", "veil-trace",
         "p-inspect", "p-pchecker", "p-pex", "p-psym", "p-pverifier", "p-pobserve"
@@ -230,6 +230,14 @@ public static class ProjectInputs
                         RustTraceAnalysis rust = RustTrace.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
                         if (rust.Backend == "tlc" && project.Tools.Jar == null)
                             throw new InputException(ErrorCode.InvalidWorkflowInput, "Rust TLC traces require a pinned JAR.");
+                    }
+                    else if (stage.Kind == "leancil-verify")
+                    {
+                        if (stage.Config == null || stage.Bindings != null || stage.Models != null ||
+                            stage.Sources != null || stage.Arguments != null || stage.Scope != null ||
+                            stage.Target != null || stage.Primitives != null || stage.Fairness != null)
+                            throw new InputException(ErrorCode.InvalidWorkflowInput, "LeanCIL selects one explicit leancil-verify config.");
+                        _ = LeanCilBackend.Load(Resolve(path, stage.Config), new(FilePaths.Comparer));
                     }
                     else if (stage.Kind == "lean-verify")
                     {
@@ -390,7 +398,11 @@ public static class ProjectInputs
                     throw new InputException(ErrorCode.InvalidWorkflowInput, "Unknown required review: " + review);
             AnalysisStage selected = scenario.Stages.Single(s => s.Id == requirement.Stage);
             bool nativeClaim = PInputs.IsStage(selected.Kind) || ApalacheInputs.IsStage(selected.Kind) ||
-                VeilChecks.IsStage(selected.Kind) || selected.Kind is "veil-trace" or "csharp-regression" or "dafny-verify" or "lean-verify";
+                VeilChecks.IsStage(selected.Kind) || selected.Kind is "veil-trace" or "csharp-regression" or "dafny-verify" or "lean-verify" or "leancil-verify";
+            if (selected.Kind == "leancil-verify" &&
+                (requirement.Claim != (requirement.Expected == "passed" ? LeanCilBackend.Claim : "not-established") ||
+                    requirement.Expected == "rejected" && requirement.Diagnostic != ErrorCode.WorkflowStageFailed.Id()))
+                throw new InputException(ErrorCode.InvalidWorkflowInput, "LeanCIL requires the compiled-contract claim or WF012 proof rejection.");
             if (selected.Kind == "lean-verify")
             {
                 if (requirement.Expected == "passed" ? requirement.Claim != "lean-kernel-theorems" :

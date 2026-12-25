@@ -136,9 +136,10 @@ public static class ProjectReport
                     recorded.ExecutionStatus != "completed" || recorded.Outcome == "incomplete"
                         ? [recorded.ExecutionStatus + " / " + recorded.Outcome, .. recorded.Diagnostics] : [];
                 nodes.Add(new(stageIds[stage.Id], stage.Kind == "csharp-regression" ? "test" :
-                    stage.Kind is "dafny-verify" or "veil-inductive" or "veil-temporal-proof" ? "proof" :
+                    stage.Kind is "dafny-verify" or "veil-inductive" or "veil-temporal-proof" or "leancil-verify" ? "proof" :
                     stage.Kind is "trace" or "veil-trace" or "rust-trace" ? "trace" : "check",
-                    scenario.Id + ": " + stage.Id, "Recorded " + stage.Kind + " result; scope remains backend-specific.",
+                    scenario.Id + ": " + stage.Id, stage.Kind == "leancil-verify" ? LeanCilBackend.Boundary :
+                        "Recorded " + stage.Kind + " result; scope remains backend-specific.",
                     recorded?.Outcome ?? "incomplete", outcomes.Count == 1 ? outcomes[0] : null,
                     stage.DependsOn.Select(id => stageIds[id]).Concat(Primitives.Select(path, project, [stage])
                         .Select(p => primitiveIds[p.Primitive.Id])).ToList(), evidence, environment.Assumptions, environment.Gaps,

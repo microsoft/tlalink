@@ -27,6 +27,25 @@ public static class Program
             if (options.Command == "project-schema") return ProjectEditorSchema.Run(options);
             if (options.Command == "gc") return EvidenceGarbageCollection.Run(options);
             if (options.Command is "check-dafny" or "read-dafny") return DafnyAnalysisBackend.Run(options);
+            if (options.Command == "read-leancil")
+                return StageEvidence.Read<LeanCilResult>(options, "leancil-result", LeanCilArchiveReader.Validate);
+            if (options.Command == "check-leancil")
+            {
+                string config = FilePaths.Full(options.Required("config"));
+                string output = FilePaths.Full(options.Required("output"));
+                if (Directory.Exists(output) || File.Exists(output))
+                    throw new InputException(ErrorCode.InvalidWorkflowInput, "LeanCIL output must be a new directory.");
+                CompilerProfile compiler = new("net10.0", options.Get("language-version", CSharpLanguages.Default),
+                    "enable", false, true, options.Has("define") ? options.Many("define") : null,
+                    options.Many("reference").Select(FilePaths.Full).ToList()) {
+                        FrameworkReferences = options.Get("framework-references", "implicit")
+                    };
+                compiler.ValidateFrameworkReferences(ErrorCode.InvalidWorkflowInput);
+                LeanCilResult result = LeanCilBackend.Check(config, output, options.Timeout, compiler);
+                Files.WriteNew(Path.Combine(output, "result.json"), result);
+                Render(result, options);
+                return result.Status == "passed" ? 0 : result.Status == "rejected" ? 1 : 2;
+            }
             if (options.Command is "check-veil" or "read-veil") return VeilBackend.Run(options);
             if (options.Command is "instrument-veil" or "validate-veil-trace" or "read-veil-trace")
                 return VeilTraceBackend.Run(options);

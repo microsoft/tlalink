@@ -1,6 +1,6 @@
 # Future enhancements
 
-Status: **Proposed designs (not implemented)**.
+Status: **Proposed designs, with implementation status noted in each specification**.
 
 This directory breaks down TlaLink's highest-leverage future enhancements—originally synthesized in [sota-adoptions.md](../proposals/sota-adoptions.md)—into standalone, implementation-ready specifications grounded in current open-source tools and publications (2024–2026).
 

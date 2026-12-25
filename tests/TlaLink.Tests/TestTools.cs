@@ -10,6 +10,7 @@ public static class TestTools
         string[] tools = selection switch
         {
             "--core" or "--diagnostics" or "--symbols" or "--veil" or "--veil-kinds" or "--veil-trace" or "--veil-scale" => [],
+            "--leancil" => [Native("TLALINK_DOTNET11"), Native("TLALINK_LEANCIL"), Native("TLALINK_LEAN"), Native("TLALINK_LAKE")],
             "--apalache" => [Jar(root), Apalache(root)],
             "--p" => [PCompiler(root)],
             "--trace" or "--rust" or "--rust-next" or "--primitives" or "--links" or "--frontend" => [Jar(root)],
@@ -21,11 +22,11 @@ public static class TestTools
         foreach (string tool in tools)
         {
             yield return tool;
-            if (!Path.GetExtension(tool).Equals(".jar", StringComparison.OrdinalIgnoreCase))
+            if (selection != "--leancil" && !Path.GetExtension(tool).Equals(".jar", StringComparison.OrdinalIgnoreCase))
                 foreach (string file in Directory.EnumerateFiles(Path.GetDirectoryName(tool)!, "*", options))
                     yield return file;
         }
-        if (selection is not ("--core" or "--diagnostics" or "--symbols" or "--p" or "--veil" or "--veil-kinds" or "--veil-trace" or "--veil-scale"))
+        if (selection is not ("--core" or "--diagnostics" or "--symbols" or "--p" or "--veil" or "--veil-kinds" or "--veil-trace" or "--veil-scale" or "--leancil"))
             foreach (string file in JavaToolchain.Resolve().Fingerprints.Keys) yield return file;
         if (selection is null or "--p")
             foreach (string file in PTranslationTests.ImmutableAssets()) yield return file;
@@ -47,5 +48,13 @@ public static class TestTools
         if (!File.Exists(path))
             throw new FileNotFoundException($"Test prerequisite missing: {path}. Set {variable} to the selected local tool.", path);
         return path;
+    }
+
+    private static string Native(string variable)
+    {
+        string path = Environment.GetEnvironmentVariable(variable)
+            ?? throw new FileNotFoundException("Set " + variable + " to the selected native tool.");
+        path = FilePaths.Full(path);
+        return File.Exists(path) ? path : throw new FileNotFoundException("Native test prerequisite missing: " + path);
     }
 }

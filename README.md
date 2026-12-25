@@ -78,6 +78,12 @@ For safety and temporal checks without a TLA+ model, try the
 explicit C# execution matching and reusable, source-reviewed synchronization
 contracts. Those results remain conditional on their model/C# correspondence.
 
+An optional [LeanCIL adapter](REFERENCE.md#leancil-compiled-method-proofs) proves
+named contracts against selected compiled Release CIL methods and their reachable
+helpers. It retains independent archive and staleness checks. The tested native
+backend requires .NET 11 and Lean 4.35; TlaLink itself remains a .NET 10 tool.
+This is a sequential proof boundary, not support for Monitor locking or caller concurrency.
+
 ## How it works
 
 1. **Pick one question.** You describe a concrete concern, such as "Can

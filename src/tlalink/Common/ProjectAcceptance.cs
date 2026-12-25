@@ -168,7 +168,7 @@ public static class ProjectAcceptance
             }
             if (stage.Kind != "tlc" && stage.StoredResults != null)
                 Error(ErrorCode.WorkflowStageInconsistent, "Only tlc stages can carry stored results: " + stage.Id);
-            if (result is CSharpRegressionResult or DafnyResult or VeilResult or VeilTraceResult or RustTraceResult or RustSourceResult)
+            if (result is CSharpRegressionResult or DafnyResult or VeilResult or VeilTraceResult or RustTraceResult or RustSourceResult or LeanCilResult)
             {
                 string engine = Path.Combine(directory, stage.Id, "engine");
                 IArtifactEvidence artifact = (IArtifactEvidence)result;
@@ -180,6 +180,7 @@ public static class ProjectAcceptance
                         result is VeilTraceResult veilTrace ? VeilTraceBackend.Validate(veilTrace, engine, true) :
                         result is RustTraceResult rustTrace ? RustTrace.Validate(rustTrace, engine, true) :
                         result is RustSourceResult rustSource ? RustSource.Validate(rustSource, engine, true) :
+                        result is LeanCilResult leanCil ? LeanCilArchiveReader.Validate(leanCil, engine, true) :
                         DafnyAnalysisBackend.Validate((DafnyResult)result, engine));
                 (int timeout, string configHash, string config) = result switch {
                     CSharpRegressionResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
@@ -188,6 +189,7 @@ public static class ProjectAcceptance
                     VeilTraceResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
                     RustTraceResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
                     RustSourceResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
+                    LeanCilResult r => (r.TimeoutSeconds, r.ConfigSha256, r.Config),
                     _ => throw new InvalidOperationException("Unsupported native stage.")
                 };
                 if (timeout != selectedStage.TimeoutSeconds ||
@@ -290,10 +292,10 @@ public static class ProjectAcceptance
                 string? claim = result switch {
                     PPacket p => p.Claim, ApalachePacket a => a.Claim,
                     CSharpRegressionResult r => r.Claim, DafnyResult d => d.Claim, VeilResult v => v.Claim,
-                    VeilTraceResult v => v.Claim, LeanVerificationResult lean => lean.Claim, _ => null
+                    VeilTraceResult v => v.Claim, LeanVerificationResult lean => lean.Claim, LeanCilResult leanCil => leanCil.Claim, _ => null
                 };
                 if ((PInputs.IsStage(selected.Kind) || ApalacheInputs.IsStage(selected.Kind) || VeilChecks.IsStage(selected.Kind) ||
-                    selected.Kind is "veil-trace" or "csharp-regression" or "dafny-verify") &&
+                    selected.Kind is "veil-trace" or "csharp-regression" or "dafny-verify" or "leancil-verify") &&
                     claim != requirement.Claim)
                     Missing("evidence claim " + requirement.Claim);
                 List<string> diagnostics = result.Diagnostics.Select(d => d.Code).ToList();

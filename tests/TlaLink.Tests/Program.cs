@@ -19,13 +19,13 @@ public static class Program
         }
         string root = FilePaths.Full(args.FirstOrDefault() ?? Path.Combine(AppContext.BaseDirectory, @"..\..\..\..\.."));
         string[] testArguments = args.Skip(1).ToArray();
-        string[] selections = ["--core", "--trace", "--rust", "--rust-next", "--apalache", "--p", "--diagnostics", "--integrated", "--workflow", "--evidence", "--primitives", "--symbols", "--links", "--frontend", "--veil", "--veil-kinds", "--veil-trace", "--veil-scale"];
+        string[] selections = ["--leancil", "--core", "--trace", "--rust", "--rust-next", "--apalache", "--p", "--diagnostics", "--integrated", "--workflow", "--evidence", "--primitives", "--symbols", "--links", "--frontend", "--veil", "--veil-kinds", "--veil-trace", "--veil-scale"];
         if (testArguments.Length > 2 ||
             testArguments.Count(a => a.StartsWith("--", StringComparison.Ordinal)) > 1 ||
             testArguments.Count(a => !a.StartsWith("--", StringComparison.Ordinal)) > 1 ||
             testArguments.Any(a => a.StartsWith("--", StringComparison.Ordinal) && !selections.Contains(a)))
         {
-            Console.Error.WriteLine("Usage: TlaLink.Tests [root [report.json] [--core|--trace|--rust|--rust-next|--apalache|--p|--diagnostics|--integrated|--workflow|--evidence|--primitives|--symbols|--links|--frontend|--veil|--veil-kinds|--veil-trace|--veil-scale]]");
+            Console.Error.WriteLine("Usage: TlaLink.Tests [root [report.json] [--core|--leancil|--trace|--rust|--rust-next|--apalache|--p|--diagnostics|--integrated|--workflow|--evidence|--primitives|--symbols|--links|--frontend|--veil|--veil-kinds|--veil-trace|--veil-scale]]");
             return 2;
         }
         string? selection = testArguments.SingleOrDefault(a => a.StartsWith("--", StringComparison.Ordinal));
@@ -62,6 +62,12 @@ public static class Program
             using ToolHashSession session = new(TestTools.ImmutableAssets(root, selection), Path.Combine(work, "tool-hashes.json"));
             hashes = session;
             ToolHashTests.Register(Test, work);
+            if (selection == "--leancil")
+            {
+                Suite("leancil-core", directory => LeanCilTests.RegisterCore(Test, root, directory));
+                Suite("leancil-native", directory => LeanCilTests.RegisterNative(Test, root, directory));
+                return Finish();
+            }
             if (selection == "--rust-next")
             {
                 RustStructuredTests.Register(Test, root, work, veil: false);
@@ -113,6 +119,7 @@ public static class Program
             }
             if (selection is null or "--core")
             {
+                Suite("leancil-core", directory => LeanCilTests.RegisterCore(Test, root, directory));
                 RustTraceTests.RegisterCore(Test);
                 Suite("veil-trace-contracts", directory => {
                     VeilTraceTests.RegisterCore(Test);

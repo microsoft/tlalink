@@ -63,6 +63,43 @@ loaded .NET binaries tie execution evidence to that implementation. Rust adds a
 narrow manual-capture execution bridge and selected semantic source queries, not source-check parity. TLA+, Veil,
 Dafny and P remain distinct formal backends.
 
+### LeanCIL compiled-method boundary
+
+LeanCIL is explicitly selected through `leancil-verify` stages or `leancil check`.
+The adapter resolves proof-owned schema-4 bindings in the supplied Roslyn context
+and matches their method signatures to compiled metadata tokens. It does not infer
+bindings from names or establish that the binary was built from the selected source.
+The producer's source-to-binary provenance remains a declared trust boundary.
+
+Native admission checks precede method-and-reachable-closure extraction. The tested
+LeanCIL source revision in `native-toolchain.json` requires net11.0 Release assemblies
+and Lean 4.35.0; TlaLink and its other execution profiles remain unchanged.
+Selected executable bytes, the LeanCIL managed distribution and framework sources,
+source/compiler inputs, assemblies, references, contract sidecars and proofs are pinned.
+The surrounding installed runtime and platform remain trusted, not fully attested.
+
+The proof contains a pinned Lean audit helper. It checks that the named declaration is
+a theorem whose conclusion is an `Ensures` or `MethodContract.Holds` contract for
+`Extracted.program`, entry zero, and collects its transitive axioms. Imported entries
+may instead use `HoldsGiven` with the exact generated import premise and a linked
+entry-zero contract. The native certificate must record actual imported slots.
+The helper also records
+the native declaration range, allowing the reader to check the immediately preceding
+proof-owned binding. Only `propext`, `Classical.choice` and `Quot.sound` are allowed.
+Native extraction-certificate auditing and kernel replay remain LeanCIL's responsibility.
+
+Imported contracts require independently supplied implementation and interface digests,
+as well as the selected sidecar bytes. They remain conditional premises, not proofs of
+their providers. Unsupported CIL, unavailable tools, resource limits, deadlines and
+unrecognized output remain incomplete. Completed proof defects are rejected.
+
+The archive reader does not rerun either tool. It reconstructs selected bindings and
+outcomes from archived source, native reports, extraction manifests and proof audits;
+ordinary currentness checks cover changed input bytes. Reports preserve the distinction
+between these compiled sequential contracts and Veil/TLC concurrency claims.
+Monitor ownership, memory visibility and lock composition are not implemented.
+Existing upstream Monitor wrapper proofs do not establish those guarantees.
+
 ### Rust execution boundary
 
 Rust-specific code lives in `Rust`. Common event bindings, trace envelopes,

@@ -75,6 +75,7 @@ public static partial class ProjectWorkflow
                             VeilChecks.IsStage(stage.Kind) ? VeilChecks.Boundary(stage.Kind) :
                             stage.Kind == "veil-trace" ? "Complete finite native Veil graph and one causally matched C# execution; explicit hidden actions, no general refinement" :
                             stage.Kind == "dafny-verify" ? "native Dafny contracts and assumption audit; no C# correspondence or oracle execution" :
+                            stage.Kind == "leancil-verify" ? LeanCilBackend.Boundary :
                             ApalacheInputs.IsStage(stage.Kind) ? "native Apalache " + stage.Kind + "; explicit typed safety scope; no TLC exhaustion, liveness or trace-matching claim" :
                             PInputs.IsStage(stage.Kind) ? "native P " + stage.Kind[2..] + "; explicit claim and approved configuration; no automatic C# refinement" :
                             stage.Kind == "trace" ? "guarded-scalar-entity-observations; explicit handoffs; finite trace only" :
@@ -200,6 +201,14 @@ public static partial class ProjectWorkflow
             {
                 _ = LeanVerification.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
                 VeilBackend.PinTools(pins, stage.TimeoutSeconds);
+            }
+            if (stage.Kind == "leancil-verify")
+            {
+                string config = ProjectInputs.Resolve(path, stage.Config!);
+                LeanCilAnalysis analysis = LeanCilBackend.Load(config, pins);
+                _ = LeanCilBackend.Bindings(config, analysis, project.Compiler with {
+                    References = project.Compiler.References.Select(r => ProjectInputs.Resolve(path, r)).ToList()
+                }, pins);
             }
             if (stage.Kind == "csharp-regression")
                 _ = CSharpRegression.Load(ProjectInputs.Resolve(path, stage.Config!), pins);
@@ -434,6 +443,15 @@ public static partial class ProjectWorkflow
         void Jar() => arguments.AddRange(["--jar", ProjectInputs.Resolve(path, project.Tools.Jar!.Path)]);
         if (stage.Kind == "lean-verify")
             return LeanVerification.Run(ProjectInputs.Resolve(path, stage.Config!), Path.Combine(output, "engine"), stage.TimeoutSeconds);
+        if (stage.Kind == "leancil-verify")
+        {
+            LeanCilResult leanCil = LeanCilBackend.Check(ProjectInputs.Resolve(path, stage.Config!),
+                Path.Combine(output, "engine"), stage.TimeoutSeconds, project.Compiler with {
+                    References = project.Compiler.References.Select(r => ProjectInputs.Resolve(path, r)).ToList()
+                });
+            MergePins(leanCil, pins);
+            return leanCil;
+        }
         if (stage.Kind == "rust-trace")
         {
             RustTraceResult rust = RustTrace.Check(ProjectInputs.Resolve(path, stage.Config!),
@@ -674,6 +692,7 @@ public static partial class ProjectWorkflow
         string? expectedKind = kind switch {
             "csharp-regression" => "csharp-regression-result", "dafny-verify" => "dafny-result",
             "lean-verify" => "lean-verification-result",
+            "leancil-verify" => "leancil-result",
             "tlc" => "tlc-result", "trace" => "trace-validation", "rust-trace" => "rust-trace-result",
             "rust-source" => "rust-source-result",
             "synchronization" => "synchronization-result", _ => null };
@@ -724,12 +743,14 @@ public static partial class ProjectWorkflow
     }
 
     internal static (int ExitCode, string Text) Invoke(string executable, List<string> arguments, string output,
-        int timeout, string label, bool allowFailure = false)
+        int timeout, string label, bool allowFailure = false, IReadOnlyDictionary<string, string>? environment = null)
     {
         Directory.CreateDirectory(output);
         Files.WriteNew(Path.Combine(output, label + ".invocation.json"), new NativeProcessInvocation(
             Schema.Version, "process-invocation", executable, arguments, output, timeout));
         ProcessStartInfo start = new(executable) { WorkingDirectory = output, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var entry in environment ?? new Dictionary<string, string>())
+            start.Environment[entry.Key] = entry.Value;
         if (JavaToolchain.IsJavaLauncher(executable)) JavaToolchain.RemoveAmbientOptions(start);
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
         using Process process = Process.Start(start) ?? throw new InputException(ErrorCode.WorkflowStageFailed, "Could not start " + executable);

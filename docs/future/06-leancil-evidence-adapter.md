@@ -1,6 +1,15 @@
 # 06: LeanCIL evidence adapter
 
-Status: **Proposed (not implemented)**.  
+Status: **Implemented for explicitly selected sequential contracts**.
+The [current command/config reference](../../REFERENCE.md#leancil-compiled-method-proofs)
+is authoritative. The pinned current LeanCIL revision requires **net11.0 Release**
+inputs and Lean 4.35.0, rather than the original .NET 10 profile below.
+Native contracts additionally require independent implementation and interface pins.
+Monitor ownership and lock-aware composition remain outside this adapter.
+
+The sections below retain the original design proposal and its acceptance goals.
+The implementation uses LeanCIL's native certificate audit plus a pinned theorem
+bridge; receipts follow TlaLink's shared input/artifact evidence contracts.
 Backends: **LeanCIL (compiled .NET 10 CIL bytecode verified in Lean 4)** — complementary leaf-level evidence alongside TlaLink's concurrency/protocol backends (`Tla`/`Tlc`/`Apalache`/`Veil`/`Dafny`/`PLang`).  
 Target modules: `LeanCil` (new directory under `src/tlalink/LeanCil/`), `Common`, `schemas/project.schema.json`.
 
