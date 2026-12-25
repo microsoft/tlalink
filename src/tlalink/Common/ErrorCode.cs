@@ -106,6 +106,8 @@ public enum ErrorCode
     InvalidExecution,
     [DiagnosticInfo("CS100", IssueSeverity.Error)]
     RegressionAssertionFailed,
+    [DiagnosticInfo("LN100", IssueSeverity.Error)]
+    LeanUnexpectedAxiom,
     [DiagnosticInfo("TL900", IssueSeverity.Error)]
     ToolFailure,
 

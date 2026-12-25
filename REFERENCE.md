@@ -1304,10 +1304,11 @@ invariants:
 ```
 
 The `lean-verification` config declares simple explicit `.lean` source files,
-the main module and required fully qualified theorem names. TlaLink uses the
-pinned Lean/Veil installation directly, treats warnings (including `sorry`) as
-errors, checks every named theorem, retains `#print axioms` output and archives
-the `.olean`/audit closure. The positive acceptance claim is
+the main module, required fully qualified theorem names and an explicit
+`allowed_axioms` list. TlaLink uses the pinned Lean/Veil installation directly,
+treats warnings (including `sorry`) as errors, checks every named theorem,
+parses `#print axioms`, rejects undeclared axioms with `LN100` and archives the
+`.olean`/audit closure. The positive acceptance claim is
 `lean-kernel-theorems`. This establishes kernel checking of those declarations,
 not C# correspondence, fairness or model adequacy.
 

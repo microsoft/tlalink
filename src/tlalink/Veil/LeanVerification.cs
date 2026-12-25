@@ -1,9 +1,10 @@
 namespace TlaLink;
 
 public sealed record LeanVerificationAnalysis(int SchemaVersion, string Kind, List<string> Sources,
-    string Module, List<string> Theorems);
+    string Module, List<string> Theorems, List<string>? AllowedAxioms = null);
 public sealed record LeanVerificationResult(int SchemaVersion, string Kind, string Status, string Claim,
     string Config, string ConfigSha256, string Module, List<string> Theorems,
+    List<string> Axioms, List<string> UnexpectedAxioms,
     Dictionary<string, string> Fingerprints, Dictionary<string, string> Artifacts,
     List<Issue> Diagnostics, string Boundary) : IAnalysisResult, IArtifactEvidence;
 
@@ -22,7 +23,10 @@ internal static class LeanVerification
             analysis.Theorems.Count == 0 || analysis.Theorems.Count > 100 ||
             analysis.Theorems.Any(theorem => !System.Text.RegularExpressions.Regex.IsMatch(
                 theorem, "^[A-Za-z_][A-Za-z0-9_.]*$")) ||
-            analysis.Theorems.Distinct(StringComparer.Ordinal).Count() != analysis.Theorems.Count)
+            analysis.Theorems.Distinct(StringComparer.Ordinal).Count() != analysis.Theorems.Count ||
+            (analysis.AllowedAxioms ?? []).Any(axiom => !System.Text.RegularExpressions.Regex.IsMatch(
+                axiom, "^[A-Za-z_][A-Za-z0-9_.]*$")) ||
+            (analysis.AllowedAxioms ?? []).Distinct(StringComparer.Ordinal).Count() != (analysis.AllowedAxioms ?? []).Count)
             throw new InputException(ErrorCode.InvalidWorkflowInput,
                 "Lean verification requires simple explicit .lean sources, one module and 1..100 unique theorem names.");
         string directory = Path.GetDirectoryName(config)!;
@@ -57,14 +61,32 @@ internal static class LeanVerification
             ? ["-d", "Ubuntu", "--exec", "bash", "veil.sh", "verify", analysis.Module]
             : ["veil.sh", "verify", analysis.Module];
         var process = ProjectWorkflow.Invoke(host, arguments, output, timeout, "lean", allowFailure: true);
-        List<Issue> diagnostics = process.ExitCode == 0 ? [] :
-            [new(ErrorCode.WorkflowStageFailed, "Lean kernel verification failed; see retained lean.log.")];
+        List<string> axioms = [];
+        if (process.ExitCode == 0)
+        {
+            string audit = Files.Read(Path.Combine(output, "theorem-audit.log"));
+            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(
+                audit, @"depends on axioms:\s*\[(.*?)\]", System.Text.RegularExpressions.RegexOptions.Singleline))
+                axioms.AddRange(match.Groups[1].Value.Split(',')
+                    .Select(axiom => string.Concat(axiom.Where(c => !char.IsWhiteSpace(c))))
+                    .Where(axiom => axiom.Length > 0));
+            axioms = axioms.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        }
+        List<string> unexpected = axioms.Except(analysis.AllowedAxioms ?? [], StringComparer.Ordinal).ToList();
+        List<Issue> diagnostics = process.ExitCode != 0 ?
+            [new(ErrorCode.WorkflowStageFailed, "Lean kernel verification failed; see retained lean.log.")]
+            : unexpected.Count > 0
+                ? [new(ErrorCode.LeanUnexpectedAxiom,
+                    "Lean theorems depend on undeclared axioms: " + string.Join(", ", unexpected))]
+                : [];
         Dictionary<string, string> artifacts = Directory.EnumerateFiles(output)
             .Where(file => Path.GetFileName(file) != "result.json")
             .ToDictionary(file => Path.GetFileName(file), Files.Hash, StringComparer.Ordinal);
-        return new(Schema.Version, "lean-verification-result", process.ExitCode == 0 ? "passed" : "incomplete",
+        string status = process.ExitCode != 0 ? "incomplete" : unexpected.Count > 0 ? "rejected" : "passed";
+        return new(Schema.Version, "lean-verification-result", status,
             "lean-kernel-theorems", config, Files.Hash(config), analysis.Module, analysis.Theorems,
+            axioms, unexpected,
             pins, artifacts, diagnostics,
-            "Pinned Lean kernel compilation with --no-sorries and named theorem/axiom audit; no C# correspondence or model adequacy claim.");
+            "Pinned Lean kernel compilation with warnings-as-errors, named theorem checks and enforced axiom allowlist; no C# correspondence or model adequacy claim.");
     }
 }
