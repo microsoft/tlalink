@@ -2,6 +2,7 @@
   "schema_version": 4,
   "kind": "acceptance-policy",
   "project": "workflow-pilots",
+  "normalized_line_hashing": true,
   "requirements": [
     {
       "id": "credit-cases",
@@ -31,14 +32,14 @@
       "scenario": "lanes",
       "stage": "model",
       "expected": "passed",
-      "config_sha256": "63cd3973b75b3ad40ea7115a4953698dce237ff00760224b57f120e3e2193de3"
+      "config_sha256": "14bf4bdc89563cd47b26652e563e9a28ad9cba4096cf441b59efc6acdcd1007f"
     },
     {
       "id": "lane-trace",
       "scenario": "lanes",
       "stage": "execution",
       "expected": "passed",
-      "config_sha256": "63cd3973b75b3ad40ea7115a4953698dce237ff00760224b57f120e3e2193de3"
+      "config_sha256": "14bf4bdc89563cd47b26652e563e9a28ad9cba4096cf441b59efc6acdcd1007f"
     },
     {
       "id": "cleanup-cases",

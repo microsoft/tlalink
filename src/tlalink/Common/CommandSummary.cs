@@ -97,6 +97,7 @@ public static class CommandSummary
                 campaign.Entries.Count, campaign.HumanDecisions.Count, campaign.Diagnostics.Count,
                 campaign.Diagnostics.Take(10).ToList(), Math.Max(0, campaign.Diagnostics.Count - 10), campaign.Boundary),
             ProjectSchemaResult schema => new SchemaSummary(schema.Status, schema.Path),
+            TextPinResult pin => new TextPinSummary(pin.Path, pin.NormalizedLineHashing, pin.Sha256, pin.Boundary),
             RecordedReview review => new RecordedReviewSummary(review.Path, new(review.Decision.Obligation,
                 review.Decision.Disposition, review.Decision.Reviewer, review.Decision.Rationale,
                 review.Decision.Origin, review.Decision.Selection), review.Boundary),

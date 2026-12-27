@@ -50,7 +50,8 @@ public sealed record CheckCoverage(string Id, string Kind, string Scenario, stri
 public sealed record ReviewDecision(int SchemaVersion, string Kind, string Obligation, string ObligationSha256,
     string Disposition, string Reviewer, string Rationale, DateTimeOffset RecordedAt,
     Dictionary<string, string> Fingerprints, List<string> Evidence, ReviewOrigin Origin = ReviewOrigin.Agent,
-    PrimitiveSupport? PrimitiveSupport = null, string? Selection = null);
+    PrimitiveSupport? PrimitiveSupport = null, string? Selection = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NormalizedLineHashing = false);
 public sealed record AnalysisProject(int SchemaVersion, string Kind, string Id, ProjectTools Tools,
     CompilerProfile Compiler, string Requirements, List<AnalysisScenario> Scenarios,
     List<ReviewObligation> Obligations, string ReviewDirectory, List<CheckObligation>? CheckObligations = null,
@@ -64,7 +65,8 @@ public sealed record AnalysisRequirement(string Id, string Scenario, string Stag
     List<string>? Reviews = null, string? ConfigSha256 = null, string? Claim = null, string? DiagnosticText = null,
     List<string>? Tests = null, int? DiagnosticCount = null, int? FingerprintFunctions = null);
 public sealed record AcceptancePolicy(int SchemaVersion, string Kind, string Project,
-    List<AnalysisRequirement> Requirements);
+    [property: JsonPropertyOrder(1)] List<AnalysisRequirement> Requirements,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NormalizedLineHashing = false);
 public sealed record WorkflowStageResult(string Id, string Kind, string ExecutionStatus, string Outcome,
     string Evidence, string Sha256, List<string> Diagnostics, double DurationSeconds, TlcStatistics? Statistics = null,
     TlcResources? RequestedResources = null, TlcResources? Resources = null, List<StoredStageResult>? StoredResults = null);

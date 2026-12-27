@@ -49,6 +49,15 @@ public sealed record CommandInvocation(string[] Arguments, string WorkingDirecto
 public sealed record ModelInputsResult(int SchemaVersion, string Kind, string Command, string Status,
     Dictionary<string, string> Fingerprints, List<Issue> Diagnostics, CommandInvocation Invocation) : IAnalysisResult, IInputEvidence;
 public sealed record ProjectSchemaResult(int SchemaVersion, string Kind, string Status, string Path);
+public sealed record TextPinResult(int SchemaVersion, string Kind, string Path, bool NormalizedLineHashing, string Sha256, string Boundary)
+{
+    public static string Scope(bool normalizedLineHashing) => (normalizedLineHashing
+        ? "SHA-256 with CR LF, lone CR and LF line breaks each hashed as one LF. "
+        : "SHA-256 of the raw bytes. ") + "Use it for text-file hashes (requirement config_sha256, source-preparation " +
+        "file/context and LeanCIL contract-import pins, review and evidence-report fingerprints) of a document whose " +
+        "normalized_line_hashing has this value; tool and assembly pins remain raw-byte SHA-256. Computing a pin " +
+        "does not approve the file.";
+}
 public sealed record PreparedSourcesInspection(int SchemaVersion, string Kind, string Status,
     int FileCount, int MutatedFileCount, string Boundary);
 public sealed record ReportResult(int SchemaVersion, string Kind, string Status, string CurrentApplicability,

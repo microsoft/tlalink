@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace TlaLink;
 
@@ -11,8 +12,10 @@ public sealed record ProtectedConsumer(string Path, string Reason, Dictionary<st
     List<CatalogInput> Inputs, List<string> References);
 public sealed record ProtectedConsumerCatalog(int SchemaVersion, string Kind, string Store,
     Dictionary<string, string> ProducerFingerprints, List<ProtectedConsumer> Consumers);
-public sealed record GcInputUse(string Consumer, string? ExpectedSha256);
-public sealed record GcInputChange(string Path, string Status, string? ActualSha256, List<GcInputUse> Consumers);
+public sealed record GcInputUse(string Consumer, string? ExpectedSha256,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NormalizedLineHashing = false);
+public sealed record GcInputChange(string Path, string Status, string? ActualSha256, List<GcInputUse> Consumers,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActualNormalizedSha256 = null);
 public sealed record GcRecheck(string Path, string Kind, List<string> ChangedInputs, List<string> AffectedBy,
     string Scope, List<string> Actions);
 public sealed record GcEntry(string Path, string Status, long? LogicalBytes, List<string> Reasons,
@@ -171,11 +174,11 @@ public static partial class EvidenceGarbageCollection
                 consumer.Dependencies.Add(owner.Path);
             if (rootReason != null) owner.Reasons.Add(rootReason);
         }
-        void Input(string path, string hash, Consumer consumer)
+        void Input(string path, string hash, Consumer consumer, bool normalizedLineHashing = false)
         {
             if (!Hash(hash)) throw new InputException(ErrorCode.InvalidRetention, "Invalid fingerprint hash: " + path);
             if (!inputs.TryGetValue(path, out List<GcInputUse>? uses)) inputs.Add(path, uses = []);
-            uses.Add(new(consumer.Path, hash));
+            uses.Add(new(consumer.Path, hash, normalizedLineHashing));
             Reference(path, consumer);
         }
         void Review(ReviewDecision review, string projectDirectory, Consumer consumer)
@@ -186,7 +189,10 @@ public static partial class EvidenceGarbageCollection
                 review.Evidence.Any(p => !review.Fingerprints.ContainsKey(p)))
                 throw new InputException(ErrorCode.InvalidRetention, "Malformed review evidence/fingerprints.");
             foreach (var pin in review.Fingerprints)
-                Input(FilePaths.Full(pin.Key, projectDirectory), pin.Value, consumer);
+            {
+                string input = FilePaths.Full(pin.Key, projectDirectory);
+                Input(input, pin.Value, consumer, Files.ReviewNormalizesLines(input, review.NormalizedLineHashing));
+            }
         }
         if (Inside(store, retention) && Owner(retention) != null)
             Reference(retention, null, "retention manifest");
@@ -395,14 +401,16 @@ public static partial class EvidenceGarbageCollection
         var changes = new List<GcInputChange>();
         foreach (var input in inputs.OrderBy(p => p.Key, FilePaths.Comparer))
         {
-            string? actual = null;
+            string? actual = null, actualNormalized = null;
             string status = "missing";
             bool readable = state.Try(input.Key, () => {
                 if (Directory.Exists(input.Key)) throw new InputException(ErrorCode.InvalidRetention, "Recorded file is a directory.");
                 if (File.Exists(input.Key))
                 {
-                    (string hash, string resolved) = ReadInput(input.Key);
+                    (string hash, string? normalized, string resolved) = ReadInput(input.Key,
+                        input.Value.Any(u => u.NormalizedLineHashing));
                     actual = hash;
+                    actualNormalized = normalized;
                     state.CurrentHashes[input.Key] = actual;
                     state.ResolvedInputs[input.Key] = resolved;
                     status = "changed";
@@ -410,10 +418,11 @@ public static partial class EvidenceGarbageCollection
                 else { NoLinks(input.Key); state.MissingPaths.Add(input.Key); }
             });
             if (!readable) status = "unreadable";
-            List<GcInputUse> affected = input.Value.Where(p => !readable ||
-                !string.Equals(p.ExpectedSha256, actual, StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
+            List<GcInputUse> affected = input.Value.Where(p => !readable || !string.Equals(p.ExpectedSha256,
+                p.NormalizedLineHashing ? actualNormalized : actual,
+                StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
             if (affected.Count == 0) continue;
-            changes.Add(new(input.Key, status, actual, affected));
+            changes.Add(new(input.Key, status, actual, affected, actualNormalized));
             foreach (GcInputUse use in affected) consumers[use.Consumer].ChangedInputs.Add(input.Key);
         }
         foreach (Unit unit in unitPaths.Values.Where(u => u.Latest > now.UtcDateTime.AddHours(-graceHours)))
@@ -594,7 +603,7 @@ public static partial class EvidenceGarbageCollection
                 if (Files.Hash(pin.Key) != pin.Value) Block(pin.Key, "File bytes changed during scan.");
             });
             foreach (var pin in CurrentHashes) Try(pin.Key, () => {
-                (string hash, string resolved) = ReadInput(pin.Key);
+                (string hash, _, string resolved) = ReadInput(pin.Key);
                 if (hash != pin.Value || ResolvedInputs.TryGetValue(pin.Key, out string? original) && !FilePaths.Comparer.Equals(original, resolved))
                     Block(pin.Key, "Input bytes or resolved identity changed during scan.");
             });

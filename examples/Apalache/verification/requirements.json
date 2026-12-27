@@ -2,6 +2,7 @@
   "schema_version": 4,
   "kind": "acceptance-policy",
   "project": "apalache-credit",
+  "normalized_line_hashing": true,
   "requirements": [
     {
       "id": "typed",
@@ -9,7 +10,7 @@
       "stage": "types",
       "expected": "passed",
       "claim": "well-typed-model",
-      "config_sha256": "3277EACBA129A5211CC6E9F7D0F0798DAF5BA65BD05E50F97E8DAA3C3AE09CE5"
+      "config_sha256": "EA2251F242DFCDA2065C2E9439820FE836FCA95A19449E06A74AA4DD4BF7DDDE"
     },
     {
       "id": "bounded",
@@ -17,7 +18,7 @@
       "stage": "bounded",
       "expected": "passed",
       "claim": "bounded-safety",
-      "config_sha256": "47140E53551F7D263D256097F7BEC318CD7C26B589534426995056C0BE4218D6"
+      "config_sha256": "795F0FEFE5B2FCD398B1A4F0B4D2B6403ED7A1ECA7BD95D919F7D04D2D7739DC"
     },
     {
       "id": "inductive",
@@ -25,7 +26,7 @@
       "stage": "inductive",
       "expected": "passed",
       "claim": "inductive-invariants",
-      "config_sha256": "39FF0738631A5F50DD7E0701E46DBD52E5D4C41D0580A2E58BB331254DBDDBAC"
+      "config_sha256": "B9C9FA09FF1698CAC10351B95424C113AFB18B90A003D8A2F3C160A888BF4126"
     },
     {
       "id": "counterexample",
@@ -34,7 +35,7 @@
       "expected": "rejected",
       "claim": "not-established",
       "diagnostic": "AP100",
-      "config_sha256": "1BF079227C226035528947A6BAD8DC9BF52160D810DAADE3A1FC9A6277F73DFC"
+      "config_sha256": "D2B0495D66E342B4F93910814D83B6D3C647F753E63C4675A9CD64B0D45298A5"
     },
     {
       "id": "noninductive",
@@ -43,7 +44,7 @@
       "expected": "rejected",
       "claim": "not-established",
       "diagnostic": "AP101",
-      "config_sha256": "7EF060B7CCF2A676C50D394CF4D02758CE7ACD89CA4851D59EC3DF6596DC7C29"
+      "config_sha256": "531E22E801203652F89C33B63D7B02850B2C13E214CF1DBF52069DD39F6D3B5A"
     }
   ]
 }

@@ -189,18 +189,18 @@ public static class PrimitiveManifestTests
             string directory = Latch(work, "primitive-support");
             (string path, AnalysisProject project) = Project(directory);
             Dictionary<string, string> pins = new(FilePaths.Comparer);
-            CurrentPrimitiveSupport before = Primitives.Support(path, project, "latch-inspection", pins, false)!;
+            CurrentPrimitiveSupport before = Primitives.Support(path, project, "latch-inspection", pins, false, false)!;
             CoreTests.True(pins.ContainsKey("SignalLatch.cs") && pins.ContainsKey("primitive.json") && pins.ContainsKey("scope.json"));
             CoreTests.True(pins.Keys.Any(k => Path.GetFileName(k) == "TlaLinkLatch.tla"));
             CoreTests.Equal("latch", before.Scenarios.Single());
             CurrentPrimitiveSupport defines = Primitives.Support(path, project with {
-                Compiler = project.Compiler with { Defines = ["SYNTHETIC"] } }, "latch-inspection", new(FilePaths.Comparer), false)!;
+                Compiler = project.Compiler with { Defines = ["SYNTHETIC"] } }, "latch-inspection", new(FilePaths.Comparer), false, false)!;
             CoreTests.True(before.SourceContextSha256 != defines.SourceContextSha256);
             File.AppendAllText(Path.Combine(directory, "SignalLatch.cs"), "\n");
-            CurrentPrimitiveSupport changed = Primitives.Support(path, project, "latch-inspection", new(FilePaths.Comparer), false)!;
+            CurrentPrimitiveSupport changed = Primitives.Support(path, project, "latch-inspection", new(FilePaths.Comparer), false, false)!;
             CoreTests.True(before.SourceContextSha256 != changed.SourceContextSha256);
             CoreTests.Equal(before.SelectionSha256, changed.SelectionSha256);
-            CoreTests.True(Primitives.Support(path, project, "other", new(FilePaths.Comparer), false) == null);
+            CoreTests.True(Primitives.Support(path, project, "other", new(FilePaths.Comparer), false, false) == null);
         });
     }
 
@@ -372,10 +372,10 @@ public static class PrimitiveManifestTests
                 if (fixture.EndsWith(".cfg", StringComparison.Ordinal))
                 {
                     string config = System.IO.Path.Combine(f.Directory, "verification", "UploaderLiveness.cfg");
-                    string approved = Files.Hash(config);
+                    string approved = Files.HashTextFile(config, true);
                     File.Copy(System.IO.Path.Combine(fixtures, fixture), config, overwrite: true);
                     string requirements = System.IO.Path.Combine(f.Directory, "verification", "requirements.json");
-                    File.WriteAllText(requirements, File.ReadAllText(requirements).Replace(approved, Files.Hash(config), StringComparison.OrdinalIgnoreCase));
+                    File.WriteAllText(requirements, File.ReadAllText(requirements).Replace(approved, Files.HashTextFile(config, true), StringComparison.OrdinalIgnoreCase));
                 }
                 else File.Copy(System.IO.Path.Combine(fixtures, fixture), System.IO.Path.Combine(f.Directory, "components", "uploader.json"), overwrite: true);
                 var doctor = f.Cli("project check", "--scenario", "uploader");

@@ -2,6 +2,7 @@
   "schema_version": 4,
   "kind": "acceptance-policy",
   "project": "veil-counter-trace",
+  "normalized_line_hashing": true,
   "requirements": [
     {
       "id": "causal-inclusion",
@@ -10,7 +11,7 @@
       "expected": "passed",
       "claim": "veil-finite-causal-trace",
       "bindings": ["counter::raise"],
-      "config_sha256": "D0A28A3693933B325B4C08B8A218735622A668CBA108249412AE214BC43C1570"
+      "config_sha256": "37E66E5FC2F608E82F15F598C5F46017BC571768F932D0B93B270D969DE0D028"
     }
   ]
 }

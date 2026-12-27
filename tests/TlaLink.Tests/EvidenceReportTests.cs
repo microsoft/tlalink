@@ -167,6 +167,54 @@ public static class EvidenceReportTests
             CoreTests.True(changedInventory.Json.Contains("RP002", StringComparison.Ordinal));
             CoreTests.True(changedInventory.Markdown.Contains("STALE snapshot", StringComparison.Ordinal));
         });
+        // Scenario: a report with normalized_line_hashing true authored on a CRLF checkout stays current when its sources are
+        // checked out with LF; a source inventory records raw bytes, so it must be regenerated for the current
+        // checkout before its regions are expanded. The same report without normalized_line_hashing reports the
+        // line-ending-only change as a stale input.
+        test("report fingerprints follow normalized_line_hashing and inventories must describe the current source bytes", () =>
+        {
+            string directory = Directory.CreateDirectory(Path.Combine(work, "text-pin-report-" + Guid.NewGuid().ToString("N"))).FullName;
+            string source = Path.Combine(directory, "Sample.cs"), inventoryPath = Path.Combine(directory, "inventory.json");
+            File.WriteAllText(source, "class Sample\r\n{\r\n    void Change() {}\r\n}\r\n");
+            Files.WriteNew(inventoryPath, SourceInventory.Build([source]));
+            ReportSourceDisposition rule = new("Sample.cs", "synthetic", "inventory-only", [], "Authored scope, not tested code.");
+            EvidenceReportManifest value = new(Schema.Version, "evidence-report", "Line-ending independent presentation",
+                "Synthetic authored dispositions, not validated code.",
+                new() { ["Sample.cs"] = Files.HashTextFile(source, true), ["inventory.json"] = Files.HashTextFile(inventoryPath, true) },
+                [new("inventory", "audit", "Source facts", "Resolved selected source facts only.", "ready", "ready", [], ["inventory.json"], [], [])],
+                [], [], [], [new("inventory.json", [rule])], true);
+            EvidenceReportManifest raw = value with {
+                Fingerprints = new() { ["Sample.cs"] = Files.Hash(source), ["inventory.json"] = Files.Hash(inventoryPath) },
+                NormalizedLineHashing = false };
+            (int Code, string Json) Render(EvidenceReportManifest manifest)
+            {
+                string path = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json");
+                Files.WriteNew(path, manifest);
+                var result = TestCli.Run(["evidence", "report", "--manifest", path, "--output", path + ".md", "--format", "summary"]);
+                return (result.Code, result.Json);
+            }
+            var crlf = Render(value);
+            if (crlf.Code != 0) throw new InvalidOperationException(crlf.Json);
+            var rawCrlf = Render(raw);
+            if (rawCrlf.Code != 0) throw new InvalidOperationException(rawCrlf.Json);
+            File.WriteAllText(source, "class Sample\n{\n    void Change() {}\n}\n");
+            CoreTests.Equal(value.Fingerprints["Sample.cs"], Files.HashTextFile(source, true));
+            var rawLf = Render(raw);
+            CoreTests.Equal(2, rawLf.Code);
+            CoreTests.True(rawLf.Json.Contains("Changed or missing report input", StringComparison.Ordinal));
+            var outdated = Render(value);
+            CoreTests.Equal(2, outdated.Code);
+            CoreTests.True(outdated.Json.Contains("does not describe the current bytes", StringComparison.Ordinal));
+            File.Delete(inventoryPath);
+            SourceInventoryResult current = SourceInventory.Build([source]);
+            Files.WriteNew(inventoryPath, current);
+            var lf = Render(value with { Fingerprints = new(value.Fingerprints) { ["inventory.json"] = Files.HashTextFile(inventoryPath, true) } });
+            if (lf.Code != 0) throw new InvalidOperationException(lf.Json);
+            using JsonDocument summary = JsonDocument.Parse(lf.Json);
+            CoreTests.Equal("current", summary.RootElement.GetProperty("current_applicability").GetString());
+            CoreTests.True(current.MemberCount > 0);
+            CoreTests.Equal(current.MemberCount, summary.RootElement.GetProperty("code_regions").GetInt32());
+        });
         test("report renders stale or missing inputs explicitly and removes all green matches", () =>
         {
             var fixture = Fixture();

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -9,7 +10,8 @@ namespace TlaLink;
 
 public sealed record SourcePreparationManifest(int SchemaVersion, string Kind, int AnnotationVersion,
     CompilerProfile Compiler, List<PreparationFile> Files, ToolPin? Jar = null, List<ToolPin>? ContextSources = null,
-    List<string>? ContextImports = null);
+    List<string>? ContextImports = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NormalizedLineHashing = false);
 public sealed record PreparationFile(string Source, string Sha256, string Destination,
     List<PreparationAnnotation>? Annotations = null, List<PreparationMutation>? Mutations = null);
 public sealed record PreparationTarget(string Symbol, string? Syntax = null, string? Tokens = null,
@@ -96,7 +98,7 @@ public static class SourcePreparation
             string source = FilePaths.Full(file.Source, declaring);
             StageEvidence.RequireHash(file.Sha256);
             Files.Pin(pins, source, Files.Hash(source));
-            Require(string.Equals(pins[source], file.Sha256, StringComparison.OrdinalIgnoreCase),
+            Require(string.Equals(Files.HashTextFile(source, manifest.NormalizedLineHashing), file.Sha256, StringComparison.OrdinalIgnoreCase),
                 "Pinned source changed: " + source);
             Require(!FilePaths.IsAbsolute(file.Destination) && !string.IsNullOrWhiteSpace(file.Destination),
                 "Destination must be output-relative.");
@@ -230,7 +232,7 @@ public static class SourcePreparation
                 Require(IsCSharp(path), "Compiler context sources must be explicit C# files.");
                 StageEvidence.RequireHash(context.Sha256);
                 Files.ReadPinned(path, pins);
-                Require(string.Equals(pins[path], context.Sha256, StringComparison.OrdinalIgnoreCase),
+                Require(string.Equals(Files.HashTextFile(path, definition.NormalizedLineHashing), context.Sha256, StringComparison.OrdinalIgnoreCase),
                     "Pinned compiler context source changed: " + path);
                 contexts.Add(path);
                 Require(contexts.Count <= 1000, "Compiler context exceeds 1000 declared sources.");

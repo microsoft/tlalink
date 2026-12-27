@@ -1,5 +1,6 @@
 {
   "schema_version": 4, "kind": "acceptance-policy", "project": "veil-examples",
+  "normalized_line_hashing": true,
   "requirements": [
     {"id":"lamp-finite","scenario":"lamp","stage":"finite","expected":"passed","claim":"veil-finite-safety-deadlock",
      "config_sha256":"95262A350332061C32AE691D8C99056E8F21BDA312F73BF65BD7BEF96172BDF3"},

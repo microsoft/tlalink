@@ -2,6 +2,7 @@
   "schema_version": 4,
   "kind": "acceptance-policy",
   "project": "veil-temporal-assumptions",
+  "normalized_line_hashing": true,
   "requirements": [{
     "id": "temporal",
     "scenario": "saturation",

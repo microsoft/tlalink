@@ -126,7 +126,7 @@ public static class StageEvidenceTests
                     AnalysisStage stage = project.Scenarios.Single(s => s.Id == requirement.Scenario)
                         .Stages.Single(s => s.Id == requirement.Stage);
                     CoreTests.True(string.Equals(requirement.ConfigSha256,
-                        Files.Hash(ProjectInputs.Resolve(path, stage.Config!)), StringComparison.OrdinalIgnoreCase));
+                        Files.HashTextFile(ProjectInputs.Resolve(path, stage.Config!), policy.NormalizedLineHashing), StringComparison.OrdinalIgnoreCase));
                 }
             }
         });
@@ -541,6 +541,7 @@ public static class StageEvidenceTests
             if (report.Code != 0) throw new InvalidOperationException(report.Json);
             CoreTests.True(Files.Read(pending).Contains("not-accepted", StringComparison.Ordinal));
             CoreTests.True(Files.Read(pending + ".json").Contains("evidence-report", StringComparison.Ordinal));
+            CoreTests.True(ProjectInputs.Read<EvidenceReportManifest>(pending + ".json").NormalizedLineHashing);
             string presentation = Directory.CreateDirectory(Path.Combine(work, "source-presentation")).FullName;
             string source = Path.Combine(presentation, "Coverage.cs"), inventory = Path.Combine(presentation, "inventory.json");
             File.WriteAllText(source, "class Coverage { void Run() {} }");
@@ -558,6 +559,9 @@ public static class StageEvidenceTests
             CoreTests.True(Files.Read(combined).Contains("Explicit source presentation", StringComparison.Ordinal));
             CoreTests.True(Files.Read(combined).Contains("inventory-only", StringComparison.Ordinal));
             CoreTests.True(Files.Read(combined).Contains("not-accepted", StringComparison.Ordinal));
+            EvidenceReportManifest merged = ProjectInputs.Read<EvidenceReportManifest>(combined + ".json");
+            CoreTests.True(!merged.NormalizedLineHashing);
+            CoreTests.Equal(Files.Hash(path), merged.Fingerprints[path]);
             CoreTests.Equal(0, TestCli.Run(["project", "review", "--project", path, "--obligation", "source-correspondence",
                 "--reviewer", "synthetic-test", "--rationale", "Explicit test-only review assertion.", "--evidence", Path.Combine("src", "Increment", "Program.cs")]).Code);
             var acceptance = TestCli.Run(["project", "accept", "--project", path, "--run", output]);
