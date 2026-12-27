@@ -71,6 +71,14 @@ and matches their method signatures to compiled metadata tokens. It does not inf
 bindings from names or establish that the binary was built from the selected source.
 The producer's source-to-binary provenance remains a declared trust boundary.
 
+External effects are an explicit consumer boundary, not builtin runtime semantics.
+The config pins the descriptor and a selected detached framework revision; admission,
+extraction and independent archive validation require the same descriptor digest.
+External normal-result conclusions are audited against the extracted entry separately
+from ordinary interpreter contracts. A blocked or exceptional run cannot satisfy their
+normal-result predicate. Consumer interpretations and concurrent refinement remain
+separate review obligations.
+
 Native admission checks precede method-and-reachable-closure extraction. The tested
 LeanCIL source revision in `native-toolchain.json` requires net11.0 Release assemblies
 and Lean 4.35.0; TlaLink and its other execution profiles remain unchanged.

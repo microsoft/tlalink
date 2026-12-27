@@ -85,6 +85,8 @@ internal static class LeanCilArchiveReader
             }
             LeanCilAdmission admission = LeanCilBackend.ReadNative<LeanCilAdmission>(admissionFile);
             if (admission.Schema != 2 || admission.AssemblySha256 != assemblyHash ||
+                admission.ExternalEffectsSha256 != (config.ExternalEffects == null ? null :
+                    result.Fingerprints.GetValueOrDefault(Resolve(config.ExternalEffects))) ||
                 admission.Entries is not [LeanCilAdmissionEntry entry] || entry.Signature != method.CilSignature ||
                 !entry.TypeArguments.SequenceEqual(method.TypeArguments) ||
                 Schema.Hash(LeanCilBackend.Blockers(admission)) != Schema.Hash(recorded.Blockers))
@@ -106,6 +108,8 @@ internal static class LeanCilArchiveReader
             }
             LeanCilClosure closure = LeanCilBackend.ReadNative<LeanCilClosure>(identity);
             if (closure.Schema != 3 || closure.AssemblySha256 != assemblyHash ||
+                closure.ExternalEffects?.Sha256 != (config.ExternalEffects == null ? null :
+                    result.Fingerprints.GetValueOrDefault(Resolve(config.ExternalEffects))) ||
                 Files.Hash(identity) != recorded.ClosureSha256 ||
                 Files.Hash(Path.Combine(extraction, "Extracted.lean")) != recorded.ExtractedLeanSha256 ||
                 closure.GeneratedSha256 != recorded.ExtractedLeanSha256 ||
@@ -130,7 +134,7 @@ internal static class LeanCilArchiveReader
                 LeanCilNativeReceipt receipt = LeanCilBackend.ReadNative<LeanCilNativeReceipt>(Path.Combine(extraction, "verified.json"));
                 LeanCilAudit audit = LeanCilBackend.ReadNative<LeanCilAudit>(LeanCilBackend.AuditPath(work));
                 List<Issue> audited = LeanCilAxiomAudit.Validate(method, receipt, audit, Files.Read(Input(proof)),
-                    Files.Hash(identity), assemblyHash);
+                    Files.Hash(identity), assemblyHash, config.ExternalEffects != null);
                 if (recorded.Status != (audited.Count == 0 ? "passed" : "rejected") ||
                     receipt.LibraryKey != recorded.LibraryKey ||
                     !(receipt.LibraryModules ?? []).SequenceEqual(recorded.LibraryModules) ||

@@ -61,6 +61,23 @@ public static class LeanCilTests
             File.WriteAllText(malformed, json.ToJsonString());
             CoreTests.ThrowsAny<InputException>(() => LeanCilBackend.Load(malformed, new(FilePaths.Comparer)));
         });
+        test("LeanCIL external contract conclusions require an explicit effect selection", () =>
+        {
+            string proof = Files.Read(Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures",
+                "LeanCil", "Complete.lean"));
+            LeanCilMethod method = new("rundown::complete", "RundownLeaf::Complete(uint)", [],
+                "Complete.lean", "RundownProof.correctness", []);
+            LeanCilNativeReceipt receipt = new(9, "assembly", "identity", method.Theorem, [], "",
+                [], "library", [], "'Extracted.translation_valid' depends on axioms: []");
+            LeanCilAudit audit = new(method.Theorem, "CIL.Safety.External.Ensures", 0, true, 14, 0, []);
+            List<Issue> unselected = LeanCilAxiomAudit.Validate(method, receipt, audit, proof, "identity", "assembly");
+            CoreTests.True(unselected.Any(issue => issue.Message.Contains(
+                "selected extracted entry", StringComparison.Ordinal)));
+            List<Issue> selected = LeanCilAxiomAudit.Validate(method, receipt, audit, proof, "identity", "assembly",
+                externalEffects: true);
+            CoreTests.True(!selected.Any(issue => issue.Message.Contains(
+                "selected extracted entry", StringComparison.Ordinal)));
+        });
     }
 
     public static void RegisterNative(Action<string, Action> test, string root, string work)
@@ -76,7 +93,8 @@ public static class LeanCilTests
             Pin("TLALINK_LEAN"), Pin("TLALINK_LAKE"));
         string fixture = Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "LeanCil");
         foreach (string file in new[] { "Leaf.cs", "ChangedLeaf.cs", "Leaf.csproj", "Complete.lean", "WrongComplete.lean",
-            "Gate.lean", "Unrelated.lean", "Common.lean", "SharedComplete.lean" })
+            "Gate.lean", "Unrelated.lean", "Common.lean", "SharedComplete.lean",
+            "ExternalCounter.cs", "ExternalRead.lean" })
             File.Copy(Path.Combine(fixture, file), Path.Combine(work, file));
         File.Copy(Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "VeilPrimitiveKinds", "PrimitiveClients.cs"),
             Path.Combine(work, "PrimitiveClients.cs"));
@@ -95,11 +113,16 @@ public static class LeanCilTests
                     gate ? "VeilKindExample.RundownClient::TryEnter()" : "LeanCilExample.RundownLeaf::Complete(uint)",
                     [], proof, gate ? "RundownProof.gate" : "RundownProof.correctness",
                     proof == "SharedComplete.lean" ? ["Common.lean"] : [])],
-                FrameworkSource: proof == "SharedComplete.lean"
-                    ? Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(tools.Leancil.Path))!, "source") : null));
+                FrameworkSource: proof == "SharedComplete.lean" ? FrameworkSource() : null,
+                FrameworkRevision: proof == "SharedComplete.lean"
+                    ? Environment.GetEnvironmentVariable("TLALINK_LEANCIL_REVISION") : null,
+                FrameworkRepository: proof == "SharedComplete.lean"
+                    ? Environment.GetEnvironmentVariable("TLALINK_LEANCIL_REPOSITORY") : null));
             return config;
         }
         string good = Config("Complete.lean");
+        string FrameworkSource() => Environment.GetEnvironmentVariable("TLALINK_LEANCIL_SOURCE") ??
+            Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(tools.Leancil.Path))!, "source");
         string run = Path.Combine(work, "positive");
         test("LeanCIL proves a CSharp decrement matches a natural-number transition and retains its helper closure", () =>
         {
@@ -161,6 +184,38 @@ public static class LeanCilTests
             CoreTests.Equal(0, TestCli.Run(["leancil", "read", "--result", Path.Combine(output, "result.json"),
                 "--current", "true"]).Code);
         });
+        if (Environment.GetEnvironmentVariable("TLALINK_LEANCIL_REVISION") is { Length: > 0 } revision)
+        {
+            test("LeanCIL selected effects prove normal compiled execution and track descriptor drift", () =>
+            {
+                string proof = Path.Combine(work, "ExternalRead.lean");
+                string effects = Path.Combine(work, "external-effects.json");
+                File.WriteAllText(effects, """
+                    {"schema":1,"opaqueTypes":["System.Object"],"calls":[{
+                      "assembly":"System.Threading, Version=11.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a",
+                      "signature":"System.Int32 System.Threading.Volatile::Read(System.Int32&)"}]}
+                    """);
+                string scope = Path.Combine(work, "external-scope.json");
+                Files.WriteNew(scope, new CorrespondenceConfiguration(4, "correspondence-scope", 4,
+                    [new("external", "lean", [proof])]));
+                string config = Path.Combine(work, "external.json");
+                Files.WriteNew(config, new LeanCilAnalysis(4, "leancil-verify", "external", assembly,
+                    "Release", "net11.0", tools, ["ExternalCounter.cs"], [], [], scope,
+                    [new("external::read", "LeanCilExample.ExternalCounter::Read(int)", [],
+                        proof, "ExternalProof.correctness", [])],
+                    FrameworkSource: FrameworkSource(), FrameworkRevision: revision, ExternalEffects: effects,
+                    FrameworkRepository: Environment.GetEnvironmentVariable("TLALINK_LEANCIL_REPOSITORY")));
+                string output = Path.Combine(work, "external");
+                var execution = TestCli.Run(["leancil", "check", "--config", config,
+                    "--output", output, "--timeout", "1800"]);
+                if (execution.Code != 0) throw new InvalidOperationException(execution.Json);
+                string result = Path.Combine(output, "result.json");
+                CoreTests.Equal(0, TestCli.Run(["leancil", "read", "--result", result, "--current", "true"]).Code);
+                File.AppendAllText(effects, "\n");
+                CoreTests.Equal(0, TestCli.Run(["leancil", "read", "--result", result]).Code);
+                CoreTests.Equal(2, TestCli.Run(["leancil", "read", "--result", result, "--current", "true"]).Code);
+            });
+        }
         test("LeanCIL project execution acceptance and reporting retain the compiled-contract boundary", () =>
         {
             string policy = Path.Combine(work, "requirements.json");

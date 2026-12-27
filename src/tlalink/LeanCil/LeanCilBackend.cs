@@ -63,6 +63,20 @@ internal static class LeanCilBackend
                 method.Imports.Distinct(FilePaths.Comparer).Count() != method.Imports.Count)
                 throw new InputException(ErrorCode.InvalidWorkflowInput, "Invalid LeanCIL method selection.");
         string Resolve(string value) => ProjectInputs.Resolve(config, value);
+        if (analysis.FrameworkRevision is { } revision &&
+            (!Regex.IsMatch(revision, "\\A[0-9a-f]{40}\\z") || analysis.FrameworkSource == null ||
+                !Uri.TryCreate(analysis.FrameworkRepository, UriKind.Absolute, out Uri? repository) ||
+                repository.Scheme != Uri.UriSchemeHttps || repository.UserInfo.Length != 0 ||
+                repository.Query.Length != 0 || repository.Fragment.Length != 0))
+            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                "A custom LeanCIL framework requires an exact commit, HTTPS repository and explicit source checkout.");
+        if (analysis.FrameworkRepository != null && analysis.FrameworkRevision == null)
+            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                "A custom LeanCIL repository requires an exact framework revision.");
+        if (analysis.ExternalEffects != null &&
+            (analysis.FrameworkSource == null || analysis.FrameworkRevision == null))
+            throw new InputException(ErrorCode.InvalidWorkflowInput,
+                "External effects require an explicitly selected framework source and revision.");
         if (analysis.Sources.Select(Resolve).Distinct(FilePaths.Comparer).Count() != analysis.Sources.Count ||
             analysis.References.Select(Resolve).Distinct(FilePaths.Comparer).Count() != analysis.References.Count ||
             analysis.Methods.Any(m => m.Imports.Select(Resolve).Distinct(FilePaths.Comparer).Count() != m.Imports.Count))
@@ -70,6 +84,7 @@ internal static class LeanCilBackend
         List<string> inputs = [analysis.Assembly, analysis.CorrespondenceScope,
             .. analysis.Sources, .. analysis.References,
             .. analysis.Methods.SelectMany(m => new[] { m.Proof }.Concat(m.Imports))];
+        if (analysis.ExternalEffects != null) inputs.Add(analysis.ExternalEffects);
         foreach (string input in inputs)
         {
             string full = Resolve(input);
@@ -84,7 +99,8 @@ internal static class LeanCilBackend
         {
             string source = Resolve(analysis.FrameworkSource);
             string head = Path.Combine(source, ".git", "HEAD");
-            if (!File.Exists(head) || Files.Read(head).Trim() != SourcePin().commit)
+            if (!File.Exists(head) ||
+                Files.Read(head).Trim() != (analysis.FrameworkRevision ?? SourcePin().commit))
                 throw new InputException(ErrorCode.InvalidWorkflowInput, "Framework source must be a detached checkout of the pinned revision.");
             Files.Pin(pins, head, Files.Hash(head));
             foreach (string file in Directory.EnumerateFiles(Path.Combine(source, "CIL"), "*.lean", SearchOption.AllDirectories)
@@ -246,6 +262,8 @@ internal static class LeanCilBackend
                 LeanCilAdmission admission = ReadNative<LeanCilAdmission>(Path.Combine(directory, "blockers.json"));
                 if (admission.Schema != 2 || admission.Entries is not [LeanCilAdmissionEntry entry] ||
                     admission.AssemblySha256 != pins[ProjectInputs.Resolve(config, analysis.Assembly)] ||
+                    admission.ExternalEffectsSha256 != (analysis.ExternalEffects == null ? null :
+                        pins[ProjectInputs.Resolve(config, analysis.ExternalEffects)]) ||
                     entry.Signature != method.CilSignature || !entry.TypeArguments.SequenceEqual(method.TypeArguments))
                     throw new InputException(ErrorCode.InvalidCommandOutput, "Invalid LeanCIL admission report.");
                 blockers = Blockers(admission);
@@ -264,6 +282,8 @@ internal static class LeanCilBackend
                     closureHash = Files.Hash(identity);
                     extractedHash = Files.Hash(Path.Combine(extracted, "Extracted.lean"));
                     if (closure.Schema != 3 || closure.Methods.Count == 0 || closure.Methods[0].Token != bindings[index].Token ||
+                        closure.ExternalEffects?.Sha256 != (analysis.ExternalEffects == null ? null :
+                            pins[ProjectInputs.Resolve(config, analysis.ExternalEffects)]) ||
                         closure.AssemblySha256 != admission.AssemblySha256 || closure.GeneratedSha256 != extractedHash ||
                         !closure.EntryTypeArguments.SequenceEqual(method.TypeArguments))
                         throw new InputException(ErrorCode.InvalidCommandOutput, "Extracted entry differs from its source/binary selection.");
@@ -299,24 +319,26 @@ internal static class LeanCilBackend
                         string framework = Path.Combine(Path.GetDirectoryName(
                             ProjectInputs.Resolve(config, analysis.Tools.Leancil.Path))!, "verification");
                         Setup.NativeLeanCilPin sourcePin = SourcePin();
+                        string revision = analysis.FrameworkRevision ?? sourcePin.commit;
+                        string repository = analysis.FrameworkRepository ?? sourcePin.repository;
                         string package = Path.Combine(directory, ".lake", "packages", "leancil");
                         string git = ProjectWorkflow.Executable("git");
                         ProjectWorkflow.Invoke(git, ["clone", "--no-local", "--depth", "1", "--single-branch", "--no-tags", "--no-checkout",
                             ProjectInputs.Resolve(config, analysis.FrameworkSource!), package],
                             directory, Remaining(), "framework-copy");
-                        ProjectWorkflow.Invoke(git, ["-C", package, "checkout", "--detach", sourcePin.commit],
+                        ProjectWorkflow.Invoke(git, ["-C", package, "checkout", "--detach", revision],
                             directory, Remaining(), "framework-checkout");
-                        ProjectWorkflow.Invoke(git, ["-C", package, "remote", "set-url", "origin", sourcePin.repository],
+                        ProjectWorkflow.Invoke(git, ["-C", package, "remote", "set-url", "origin", repository],
                             directory, Remaining(), "framework-origin");
                         File.WriteAllText(Path.Combine(directory, "lakefile.toml"),
                             "name = \"tlalink_leancil_proof\"\n[[require]]\nname = \"leancil\"\ngit = " +
-                            JsonSerializer.Serialize(sourcePin.repository) + "\nrev = " + JsonSerializer.Serialize(sourcePin.commit) +
+                            JsonSerializer.Serialize(repository) + "\nrev = " + JsonSerializer.Serialize(revision) +
                             "\n[[lean_lib]]\nname = \"TlaLinkLeanCilProof\"\nroots = " + JsonSerializer.Serialize(roots) + "\n");
                         File.WriteAllText(Path.Combine(directory, "lean-toolchain"), Files.Read(Path.Combine(framework, "lean-toolchain")));
                         File.WriteAllText(Path.Combine(directory, "lake-manifest.json"), JsonSerializer.Serialize(
                             new LeanCilLakeManifest("1.2.0", ".lake/packages",
                                 [new("git", "leancil", "", false, "lakefile.toml", "lake-manifest.json",
-                                    sourcePin.repository, sourcePin.commit, sourcePin.commit, ".")],
+                                    repository, revision, revision, ".")],
                                 "tlalink_leancil_proof", ".lake", false), NativeJson));
                         verifyArguments.AddRange(["--proof-root", directory]);
                     }
@@ -339,7 +361,8 @@ internal static class LeanCilBackend
                         LeanCilNativeReceipt receipt = ReadNative<LeanCilNativeReceipt>(Path.Combine(extracted, "verified.json"));
                         LeanCilAudit checkedTheorem = ReadNative<LeanCilAudit>(audit);
                         List<Issue> auditIssues = LeanCilAxiomAudit.Validate(method, receipt, checkedTheorem,
-                            Files.Read(proof), closureHash, admission.AssemblySha256);
+                            Files.Read(proof), closureHash, admission.AssemblySha256,
+                            analysis.ExternalEffects != null);
                         issues.AddRange(auditIssues);
                         status = auditIssues.Count == 0 ? "passed" : "rejected";
                         axioms = checkedTheorem.Axioms;
@@ -399,6 +422,8 @@ internal static class LeanCilBackend
         List<string> flags = [];
         foreach (string reference in analysis.References)
             flags.AddRange(["--reference", ProjectInputs.Resolve(config, reference)]);
+        if (analysis.ExternalEffects != null)
+            flags.AddRange(["--external-effects", ProjectInputs.Resolve(config, analysis.ExternalEffects)]);
         foreach (LeanCilImport import in analysis.ContractImports)
         {
             flags.AddRange(["--import", ProjectInputs.Resolve(config, import.Path)]);

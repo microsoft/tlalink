@@ -8,5 +8,6 @@
   <ItemGroup>
     <Compile Include="Leaf.cs" />
     <Compile Include="PrimitiveClients.cs" />
+    <Compile Include="ExternalCounter.cs" />
   </ItemGroup>
 </Project>

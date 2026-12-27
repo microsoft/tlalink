@@ -7,15 +7,17 @@ internal static class LeanCilAxiomAudit
     private static readonly string[] Allowed = ["propext", "Classical.choice", "Quot.sound"];
 
     internal static List<Issue> Validate(LeanCilMethod method, LeanCilNativeReceipt receipt, LeanCilAudit audit,
-        string proof, string identitySha256, string assemblySha256)
+        string proof, string identitySha256, string assemblySha256, bool externalEffects = false)
     {
         List<Issue> issues = [];
         void Error(string message) => issues.Add(new(ErrorCode.WorkflowStageFailed, method.Binding + ": " + message));
         if (receipt.Schema != 9 || receipt.AssemblySha256 != assemblySha256 ||
             receipt.IdentitySha256 != identitySha256 || receipt.Theorem != method.Theorem ||
             audit.Theorem != method.Theorem || !audit.Extracted || audit.Method != 0 ||
-            audit.Head is not ("CIL.Safety.MethodContract.Holds" or "CIL.Safety.Ensures" or "CIL.Safety.HoldsGiven") ||
+            audit.Head is not ("CIL.Safety.MethodContract.Holds" or "CIL.Safety.Ensures" or
+                "CIL.Safety.External.Ensures" or "CIL.Safety.HoldsGiven") ||
             audit.Head == "CIL.Safety.HoldsGiven" && receipt.Imports is not { Count: > 0 } ||
+            audit.Head == "CIL.Safety.External.Ensures" && !externalEffects ||
             string.IsNullOrWhiteSpace(receipt.LibraryKey))
             Error("Native certificate/theorem does not identify the selected extracted entry.");
         if (audit.Axioms.Except(Allowed, StringComparer.Ordinal).Any() ||
