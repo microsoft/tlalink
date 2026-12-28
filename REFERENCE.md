@@ -140,6 +140,12 @@ Explicit external interpretations may instead conclude `CIL.Safety.External.Ensu
 which requires a settled normal return under the supplied interpretation. Select an
 `external_effects` descriptor, `framework_source` and exact 40-character
 `framework_revision` and explicit HTTPS `framework_repository` in that config.
+The adapter reads native identity schemas 3, 4 and 5. Schema 4 must explicitly record
+empty interface contracts and assumptions. Schema 5 accepts effect-only bindings selected
+through the pinned descriptor, including typed interface targets, but rejects summary
+premises, additional CLI assumptions and unknown assumption fields. Unaudited interface
+summaries and unknown native schemas remain unsupported in extraction and independent
+archive validation.
 These inputs are fingerprinted; native admission
 and extraction must name the same descriptor digest. An external conclusion without
 that explicit selection is rejected. External ownership, atomicity, scheduling and

@@ -19,6 +19,22 @@ internal static class LeanCilBackend
     internal static T ReadNative<T>(string path) => JsonSerializer.Deserialize<T>(Files.Read(path), NativeJson)
         ?? throw new InputException(ErrorCode.InvalidCommandOutput, "Empty LeanCIL native output: " + path);
 
+    internal static bool SupportsClosure(LeanCilClosure closure) => closure.Schema switch {
+        3 => closure.InterfaceContracts is null && closure.InterfaceAssumptions is null &&
+            closure.AssumedCalls is null && closure.CallAssumptions is null,
+        4 => closure.InterfaceContracts is [] &&
+            closure.InterfaceAssumptions is { Contracts: [], Sources: [] } &&
+            closure.AssumedCalls is null && closure.CallAssumptions is null,
+        5 => closure.InterfaceContracts is null && closure.InterfaceAssumptions is null &&
+            closure.CallAssumptions is { Contracts: [], InterfaceEffects: [], Sources: [] } &&
+            closure.AssumedCalls is { } calls && (calls.Count == 0 || closure.ExternalEffects is not null) &&
+            calls.All(call => call is not null && call.Effect && call.ContractConstant is null &&
+                call.ContractKind == "effect" && call.ParameterCount >= 0 &&
+                !string.IsNullOrWhiteSpace(call.Identity) && !string.IsNullOrWhiteSpace(call.Member) &&
+                (call.Slot is { } slot ? call.HasThis && slot >= 0 : !call.HasThis)),
+        _ => false
+    };
+
     private static Setup.NativeLeanCilPin SourcePin()
     {
         using Stream stream = typeof(Program).Assembly.GetManifestResourceStream("TlaLink.native-toolchain.json")!;
@@ -281,7 +297,10 @@ internal static class LeanCilBackend
                     LeanCilClosure closure = ReadNative<LeanCilClosure>(identity);
                     closureHash = Files.Hash(identity);
                     extractedHash = Files.Hash(Path.Combine(extracted, "Extracted.lean"));
-                    if (closure.Schema != 3 || closure.Methods.Count == 0 || closure.Methods[0].Token != bindings[index].Token ||
+                    if (!SupportsClosure(closure))
+                        throw new InputException(ErrorCode.InvalidCommandOutput,
+                            "Unsupported LeanCIL closure schema or unaudited interface assumptions.");
+                    if (closure.Methods.Count == 0 || closure.Methods[0].Token != bindings[index].Token ||
                         closure.ExternalEffects?.Sha256 != (analysis.ExternalEffects == null ? null :
                             pins[ProjectInputs.Resolve(config, analysis.ExternalEffects)]) ||
                         closure.AssemblySha256 != admission.AssemblySha256 || closure.GeneratedSha256 != extractedHash ||

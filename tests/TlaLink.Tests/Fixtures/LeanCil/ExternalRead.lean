@@ -20,9 +20,9 @@ def reads : Handler Unit := Handler.ofValues fun _ arguments memory world =>
 theorem correctness :
     External.Ensures Extracted.program 0 Unit reads [.scalar (.i32 7)] Memory.empty ()
       (fun _ _ values => values = [.scalar (.i32 7)]) := by
-  let outcome := run Extracted.program reads 32
-    (enter Extracted.program 0 [.scalar (.i32 7)] Memory.empty ())
-  refine ⟨32, outcome.state.memory, (), [.scalar (.i32 7)], ?_, ?_⟩
+  let outcome := External.invoke Extracted.program reads 32 0
+    [.scalar (.i32 7)] Memory.empty ()
+  refine ⟨32, outcome.memory, (), [.scalar (.i32 7)], ?_, ?_⟩
   · rfl
   · rfl
 #print axioms correctness

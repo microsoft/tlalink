@@ -107,7 +107,7 @@ internal static class LeanCilArchiveReader
                 continue;
             }
             LeanCilClosure closure = LeanCilBackend.ReadNative<LeanCilClosure>(identity);
-            if (closure.Schema != 3 || closure.AssemblySha256 != assemblyHash ||
+            if (!LeanCilBackend.SupportsClosure(closure) || closure.AssemblySha256 != assemblyHash ||
                 closure.ExternalEffects?.Sha256 != (config.ExternalEffects == null ? null :
                     result.Fingerprints.GetValueOrDefault(Resolve(config.ExternalEffects))) ||
                 Files.Hash(identity) != recorded.ClosureSha256 ||

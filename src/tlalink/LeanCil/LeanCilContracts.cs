@@ -54,11 +54,29 @@ internal sealed record LeanCilClosureMethod(string Signature, int Token)
 }
 internal sealed record LeanCilClosure(int Schema, string AssemblySha256, string GeneratedSha256,
     string ExtractorSha256, string Entry, List<string> EntryTypeArguments, List<LeanCilClosureMethod> Methods,
-    LeanCilNativeEffects? ExternalEffects = null)
+    LeanCilNativeEffects? ExternalEffects = null,
+    List<LeanCilNativeInterfaceContract>? InterfaceContracts = null,
+    LeanCilNativeInterfaceAssumptions? InterfaceAssumptions = null,
+    List<LeanCilNativeAssumedCall>? AssumedCalls = null,
+    LeanCilNativeCallAssumptions? CallAssumptions = null)
 {
     [JsonExtensionData] public Dictionary<string, JsonElement>? Additional { get; init; }
 }
 internal sealed record LeanCilNativeEffects(string Path, string Sha256, string Boundary);
+internal sealed record LeanCilNativeInterfaceContract(int Slot, string Identity, string Member,
+    string ContractConstant, string ContractKind, int ParameterCount, bool ReturnsValue);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record LeanCilNativeInterfaceAssumptions(List<LeanCilNativeInterfaceMember> Contracts,
+    List<LeanCilNativeInterfaceSource> Sources);
+internal sealed record LeanCilNativeInterfaceMember(string Member, string ContractConstant);
+internal sealed record LeanCilNativeInterfaceSource(string Module, string Path, string Sha256);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record LeanCilNativeAssumedCall(int? Slot, string Identity, string Member,
+    string? ContractConstant, string ContractKind, int ParameterCount, bool ReturnsValue,
+    bool HasThis, bool Effect);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record LeanCilNativeCallAssumptions(List<LeanCilNativeInterfaceMember> Contracts,
+    List<string> InterfaceEffects, List<LeanCilNativeInterfaceSource> Sources);
 internal sealed record LeanCilNativeReceipt(int Schema, string AssemblySha256, string IdentitySha256,
     string Theorem, List<string> Axioms, string TheoremAudit, Dictionary<string, string> Inputs,
     string? LibraryKey, List<string>? LibraryModules, string? ExtractionAudit,

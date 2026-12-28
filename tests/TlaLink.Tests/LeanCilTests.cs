@@ -7,6 +7,54 @@ public static class LeanCilTests
 {
     public static void RegisterCore(Action<string, Action> test, string root, string work)
     {
+        test("LeanCIL native closure formats reject unaudited interface assumptions", () =>
+        {
+            LeanCilClosure pinned = new(3, "assembly", "generated", "extractor", "entry", [], []);
+            CoreTests.True(LeanCilBackend.SupportsClosure(pinned));
+            LeanCilClosure current = pinned with { Schema = 4, InterfaceContracts = [],
+                InterfaceAssumptions = new([], []) };
+            string file = Path.Combine(work, "closure.json");
+            File.WriteAllText(file, JsonSerializer.Serialize(current, LeanCilBackend.NativeJson));
+            CoreTests.True(LeanCilBackend.SupportsClosure(LeanCilBackend.ReadNative<LeanCilClosure>(file)));
+            CoreTests.True(!LeanCilBackend.SupportsClosure(pinned with { Schema = 4 }));
+            CoreTests.True(!LeanCilBackend.SupportsClosure(current with { Schema = 5 }));
+            CoreTests.True(!LeanCilBackend.SupportsClosure(current with {
+                InterfaceAssumptions = new([new("I::Call()", "Spec.contract")], [])
+            }));
+            CoreTests.True(!LeanCilBackend.SupportsClosure(current with {
+                InterfaceAssumptions = new([], [new("Spec", "Spec.lean", "hash")])
+            }));
+            CoreTests.True(!LeanCilBackend.SupportsClosure(current with {
+                InterfaceContracts = [new(0, "identity", "I::Call()", "Spec.contract", "method", 0, false)]
+            }));
+            JsonObject unknown = JsonNode.Parse(Files.Read(file))!.AsObject();
+            unknown["interfaceAssumptions"]!["futurePremise"] = true;
+            File.WriteAllText(file, unknown.ToJsonString());
+            CoreTests.ThrowsAny<JsonException>(() => LeanCilBackend.ReadNative<LeanCilClosure>(file));
+            LeanCilClosure modeled = pinned with { Schema = 5, AssumedCalls = [],
+                CallAssumptions = new([], [], []) };
+            CoreTests.True(LeanCilBackend.SupportsClosure(modeled));
+            LeanCilNativeAssumedCall effect = new(null, "assembly::Call()", "Call()", null,
+                "effect", 0, false, false, true);
+            CoreTests.True(!LeanCilBackend.SupportsClosure(modeled with { AssumedCalls = [effect] }));
+            modeled = modeled with { ExternalEffects = new("effects.json", "digest", "explicit model"),
+                AssumedCalls = [effect] };
+            CoreTests.True(LeanCilBackend.SupportsClosure(modeled));
+            CoreTests.True(LeanCilBackend.SupportsClosure(modeled with {
+                AssumedCalls = [effect with { Slot = 0, HasThis = true }]
+            }));
+            CoreTests.True(!LeanCilBackend.SupportsClosure(modeled with {
+                AssumedCalls = [effect with { ContractConstant = "Spec.contract", ContractKind = "method" }]
+            }));
+            CoreTests.True(!LeanCilBackend.SupportsClosure(modeled with {
+                CallAssumptions = new([], ["I::Call()"], [])
+            }));
+            File.WriteAllText(file, JsonSerializer.Serialize(modeled, LeanCilBackend.NativeJson));
+            unknown = JsonNode.Parse(Files.Read(file))!.AsObject();
+            unknown["callAssumptions"]!["futurePremise"] = true;
+            File.WriteAllText(file, unknown.ToJsonString());
+            CoreTests.ThrowsAny<JsonException>(() => LeanCilBackend.ReadNative<LeanCilClosure>(file));
+        });
         test("LeanCIL axiom and entry audit rejects forbidden axioms and unrelated theorem targets", () =>
         {
             string proof = Files.Read(Path.Combine(root, "tests", "TlaLink.Tests", "Fixtures", "LeanCil", "Complete.lean"));
