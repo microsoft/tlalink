@@ -2657,6 +2657,27 @@
             "null"
           ],
           "default": null
+        },
+        "framework_revision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "external_effects": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "framework_repository": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "required": [

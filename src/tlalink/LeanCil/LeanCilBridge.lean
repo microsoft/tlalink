@@ -12,7 +12,8 @@ run_cmd do
         let arguments := body.getAppArgs
         let (programAt, methodAt) ←
           if head == `CIL.Safety.MethodContract.Holds then pure (3, 4)
-          else if head == `CIL.Safety.Ensures then pure (0, 1)
+          else if head == `CIL.Safety.Ensures ||
+              head == `CIL.Safety.External.Ensures then pure (0, 1)
           else throwError "Unsupported CIL theorem conclusion {head}"
         unless methodAt < arguments.size do throwError "Missing extracted entry"
         unless ← Lean.Meta.isDefEq arguments[programAt]! program do

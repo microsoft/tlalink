@@ -136,6 +136,20 @@ Each selected theorem must conclude `CIL.Safety.Ensures` or
 Imported entries may use `HoldsGiven` with exactly `Extracted.ImportsHold`
 and a linked-program contract for entry zero; the native certificate must record
 actual imported slots.
+Explicit external interpretations may instead conclude `CIL.Safety.External.Ensures`,
+which requires a settled normal return under the supplied interpretation. Select an
+`external_effects` descriptor, `framework_source` and exact 40-character
+`framework_revision` and explicit HTTPS `framework_repository` in that config.
+The adapter reads native identity schemas 3, 4 and 5. Schema 4 must explicitly record
+empty interface contracts and assumptions. Schema 5 accepts effect-only bindings selected
+through the pinned descriptor, including typed interface targets, but rejects summary
+premises, additional CLI assumptions and unknown assumption fields. Unaudited interface
+summaries and unknown native schemas remain unsupported in extraction and independent
+archive validation.
+These inputs are fingerprinted; native admission
+and extraction must name the same descriptor digest. An external conclusion without
+that explicit selection is rejected. External ownership, atomicity, scheduling and
+runtime correspondence remain consumer assumptions, not CLR guarantees.
 Other theorem shapes are rejected, even if they mention an extracted symbol.
 The allowlist is exactly `propext`, `Classical.choice`, `Quot.sound`; `sorryAx`
 and custom axioms are rejected. Preconditions and the theorem's adequacy remain
@@ -146,6 +160,9 @@ them into a fresh local Lake package. Such configs additionally select
 `framework_source`, the detached source checkout produced by setup. The adapter
 copies that exact Git revision locally into the package without fetching remote
 dependencies, and verifies its CIL sources against the selected distribution.
+An explicit `framework_revision` selects a detached fork revision rather than the
+default setup pin; tool hashes and the framework/distribution source comparison still
+apply. It never silently selects a local branch or downloads a different framework.
 External `contract_imports` additionally require `assembly`, `implementation`,
 `implementation_sha256` and `interface_sha256`. Their sidecar `sha256` does not
 replace either independent native import pin. Imported contracts remain conditional
