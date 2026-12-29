@@ -10,6 +10,7 @@ policies for your own system.
 | [Components](Components/README.md) | The project layout in its smallest form: a root project, checks beside the code, and shared inputs and time limits. | TLA+ tools |
 | [Workflow](Workflow/README.md) | A complete project: model checking, checking a recorded C# execution against a model, Dafny comparisons and a human review gate. | TLA+ tools, Dafny |
 | [Evidence](Evidence/README.md) | C# regression tests and a Dafny proof checked together, with a pending correspondence review. | Dafny, .NET SDK |
+| [Resumable imports](ResumableImports/README.md) | Two compiled clients compete for one permit. Check cleanup on success and failure, then remove the release. | LeanCIL, Lean 4.35, .NET 11, PowerShell 7 |
 | [Apalache](Apalache/README.md) | Symbolic TLA+ checks: type checking, bounded safety, induction and expected rejections. | TLA+ tools, Apalache |
 | [Integrated](Integrated/README.md) | Comparing selected C# calls with verified Dafny methods, alongside a TLA+ model. | TLA+ tools, Dafny |
 | [P](P/README.md) | Linking C# to a P state machine and exploring it with PChecker. | P |
