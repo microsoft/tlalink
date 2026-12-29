@@ -2,6 +2,7 @@
   "schema_version": 4,
   "kind": "acceptance-policy",
   "project": "evidence-stages",
+  "normalized_line_hashing": true,
   "requirements": [
     {
       "id": "paired-endpoints",
@@ -17,7 +18,7 @@
       "expected": "passed",
       "claim": "selected-csharp-regressions",
       "tests": ["increment", "limit"],
-      "config_sha256": "5589E02CEA0D51149BA357663634CA71BE877605CBC16AA5D7B00DA500AF6DBC"
+      "config_sha256": "BF9645AFB79EA4F1AA999A53EDB4BDF72021DEC574A9AD4A959FCB6E7004CE79"
     },
     {
       "id": "dafny-contracts",
@@ -26,7 +27,7 @@
       "expected": "passed",
       "claim": "dafny-contracts",
       "reviews": ["source-correspondence"],
-      "config_sha256": "7C070AB00AA99DD604A8EBB157E6D5CDA369389C526DD3337FD5C09FD478668B"
+      "config_sha256": "445B192D5BFE2204981C0C8EA6B1EFFE333F208CA35E598C80D1DEEC08DEB77B"
     }
   ]
 }

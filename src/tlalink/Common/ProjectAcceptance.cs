@@ -278,9 +278,16 @@ public static class ProjectAcceptance
             AnalysisStage selected = scenario.Stages.Single(s => s.Id == requirement.Stage);
             if (selected.Config != null)
             {
+                // The run records raw hashes; a policy with normalized_line_hashing rehashes the archived config bytes.
                 string recordedConfig = FilePaths.Full(selected.Config, run.ProjectDirectory);
-                if (!recordedPaths.TryGetValue(recordedConfig, out string? hash) ||
-                    !hash.Equals(requirement.ConfigSha256, StringComparison.OrdinalIgnoreCase))
+                string? configHash = null;
+                if (recordedPaths.TryGetValue(recordedConfig, out string? hash))
+                {
+                    string archivedConfig = SafePath(directory, Path.Combine("inputs", hash));
+                    configHash = !policy.NormalizedLineHashing ? hash
+                        : File.Exists(archivedConfig) ? Files.HashTextFile(archivedConfig, normalizedLineHashing: true) : null;
+                }
+                if (configHash == null || !configHash.Equals(requirement.ConfigSha256, StringComparison.OrdinalIgnoreCase))
                     Missing("independently approved configuration bounds/properties");
             }
             if (stage == null || stage.ExecutionStatus != "completed" || stage.Outcome != requirement.Expected)
@@ -415,11 +422,12 @@ public static class ProjectAcceptance
                 throw new InputException(ErrorCode.InvalidWorkflowInput, "Review fingerprints contain aliased input paths.");
         if (fingerprints.Count != required.Count) return "stale";
         foreach (string input in required)
-            if (!fingerprints.TryGetValue(input, out string? hash) ||
-                !File.Exists(input) || Files.Hash(input) != hash)
+            if (!fingerprints.TryGetValue(input, out string? hash) || !File.Exists(input) ||
+                Files.HashTextFile(input, Files.ReviewNormalizesLines(input, review.NormalizedLineHashing)) != hash)
                 return "stale";
         Dictionary<string, string> supportPins = new(FilePaths.Comparer);
-        CurrentPrimitiveSupport? currentSupport = Primitives.Support(path, project, id, supportPins, validate: false);
+        CurrentPrimitiveSupport? currentSupport = Primitives.Support(path, project, id, supportPins, validate: false,
+            review.NormalizedLineHashing);
         PrimitiveSupport? recorded = review.PrimitiveSupport;
         if (currentSupport != null && (recorded == null ||
             currentSupport.SelectionSha256 != recorded.SelectionSha256 ||
@@ -493,10 +501,14 @@ public static class ProjectAcceptance
         string directory = Path.GetDirectoryName(path)!;
         evidence = evidence.Select(p => FilePaths.Relative(p, directory)).Distinct(FilePaths.Comparer).ToList();
         Dictionary<string, string> fingerprints = new(FilePaths.Comparer);
+        const bool normalized = true;
         foreach (string input in obligation.Inputs.Concat(evidence).Select(p => FilePaths.Relative(p, directory)).Distinct(FilePaths.Comparer))
-            fingerprints.Add(input, Files.Hash(ProjectInputs.Resolve(path, input)));
+        {
+            string resolved = ProjectInputs.Resolve(path, input);
+            fingerprints.Add(input, Files.HashTextFile(resolved, Files.ReviewNormalizesLines(resolved, normalized)));
+        }
         Dictionary<string, string> supportPins = new(FilePaths.Comparer);
-        CurrentPrimitiveSupport? current = Primitives.Support(path, project, id, supportPins, validate: true);
+        CurrentPrimitiveSupport? current = Primitives.Support(path, project, id, supportPins, validate: true, normalized);
         List<PrimitiveVerificationEvidence> verification = [];
         if (current != null && disposition == "accepted")
             foreach (string scenario in current.Scenarios)
@@ -519,13 +531,14 @@ public static class ProjectAcceptance
         {
             string key = fingerprints.Keys.SingleOrDefault(k =>
                 FilePaths.Comparer.Equals(ProjectInputs.Resolve(path, k), ProjectInputs.Resolve(path, pin.Key))) ?? pin.Key;
-            Files.Pin(fingerprints, key, pin.Value);
+            string resolved = ProjectInputs.Resolve(path, pin.Key);
+            Files.Pin(fingerprints, key, Files.HashTextFile(resolved, Files.ReviewNormalizesLines(resolved, normalized), pin.Value));
         }
         PrimitiveSupport? support = current == null ? null : new(current.SelectionSha256, current.SourceContextSha256,
             current.Inputs.Select(p => fingerprints.Keys.Single(k =>
                 FilePaths.Comparer.Equals(ProjectInputs.Resolve(path, k), ProjectInputs.Resolve(path, p)))).ToList(), verification);
         ReviewDecision review = new(Schema.Version, "review-decision", id, Schema.Hash(obligation), disposition, reviewer,
-            rationale, DateTimeOffset.UtcNow, fingerprints, evidence, origin, support, selection);
+            rationale, DateTimeOffset.UtcNow, fingerprints, evidence, origin, support, selection, normalized);
         directory = Path.Combine(ProjectInputs.Resolve(path, project.ReviewDirectory), id);
         Directory.CreateDirectory(directory);
         string output = Path.Combine(directory, DateTimeOffset.UtcNow.ToString("yyyyMMddTHHmmssfffffff") + "-" + Guid.NewGuid().ToString("N") + ".json");

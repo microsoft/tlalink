@@ -147,7 +147,8 @@ them into a fresh local Lake package. Such configs additionally select
 copies that exact Git revision locally into the package without fetching remote
 dependencies, and verifies its CIL sources against the selected distribution.
 External `contract_imports` additionally require `assembly`, `implementation`,
-`implementation_sha256` and `interface_sha256`. Their sidecar `sha256` does not
+`implementation_sha256` and `interface_sha256`. Their sidecar `sha256` follows
+the config's [`normalized_line_hashing`](#normalized-line-hashing) and does not
 replace either independent native import pin. Imported contracts remain conditional
 premises, not authenticated provider proofs.
 
@@ -216,8 +217,8 @@ The strict manifest uses schema 4 and kind `evidence-report`:
   "title": "Counter evidence",
   "scope": "Selected counter tests and source coverage, not general refinement.",
   "fingerprints": {
-    "Counter.cs": "<64-hex SHA256 of the approved source bytes>",
-    "checks\\result.json": "<64-hex SHA256 of the selected evidence bytes>"
+    "Counter.cs": "<64-hex SHA256 of the approved source text>",
+    "checks\\result.json": "<64-hex SHA256 of the selected evidence text>"
   },
   "nodes": [{
     "id": "counter-tests",
@@ -239,12 +240,17 @@ The strict manifest uses schema 4 and kind `evidence-report`:
     "reason": "Authored coverage assignment, not a per-method proof."
   }],
   "assumptions": [],
-  "gaps": ["Source/model correspondence remains a separate review."]
+  "gaps": ["Source/model correspondence remains a separate review."],
+  "normalized_line_hashing": true
 }
 ```
 
 Replace the illustrative hash placeholders with the independently approved
-hashes, not whatever hashes happen to clear a stale check. All declared
+hashes (`project hash --file`), not whatever hashes happen to clear a stale
+check. With optional [`normalized_line_hashing`](#normalized-line-hashing) set
+to `true`, `fingerprints` of text files are normalized line hashes; otherwise
+they are raw-byte SHA-256. Project `report` writes `true`, or the value of its
+`--source-report`. All declared
 evidence/source paths must be pinned. Paths are manifest-relative; CLI paths
 are caller-relative. IDs follow the shared stable-ID rules. Dependencies must
 resolve, be unique and form an acyclic graph. Supported node kinds are `code`,
@@ -291,8 +297,11 @@ Instead of maintaining a script that enumerates `code_regions`, an
 ```
 
 Pin the inventory and every selected source in `fingerprints`. The inventory
-must be ready and list its exact sources; those source hashes must agree with
-the report's approved pins. Every source needs exactly one default disposition.
+must be ready and list its exact sources. It records raw-byte source hashes.
+Without `normalized_line_hashing` those must equal the report's approved pins.
+When it is `true`, each must match the current source whose normalized hash matches the
+approved pin; an inventory of a stale source is not expanded. Every source
+needs exactly one default disposition.
 Optional symbol prefixes compare ordinally, must match a member and must not
 overlap. The renderer expands recorded member spans; a file with no explicit
 members receives a line-1 file disposition. Missing defaults, stale policy
@@ -650,8 +659,10 @@ not reinterpreted as local relative paths. Windows-style relative source paths
 work on Linux through this input normalization; launcher filenames and tool
 hashes remain platform-specific and must be selected explicitly in project
 manifests. Shell examples below use PowerShell.
-Approved configuration bytes are preserved across checkouts with explicit
-`.gitattributes` rules; CI does not rewrite acceptance pins for its host.
+Approved configuration pins survive checkout line-ending changes either through
+the pinning document's [`normalized_line_hashing`](#normalized-line-hashing) or through
+explicit `.gitattributes` rules for raw pins; CI does not rewrite acceptance
+pins for its host.
 
 ## Optional P prerequisites
 
@@ -1401,6 +1412,7 @@ Project operations use one task namespace:
 .\TlaLink.ps1 project report --project <project> --run <run-directory> --output <report.md>
 .\TlaLink.ps1 project expand --project <project>
 .\TlaLink.ps1 project schema --output <schema.json>
+.\TlaLink.ps1 project hash --file <path> [--normalized-line-hashing true|false]
 ```
 
 `project check` is the one authoring/preflight command. `project run` performs
@@ -1408,6 +1420,49 @@ the same preflight, so callers do not need to invoke both in a fixed sequence.
 `project accept` always includes the bounded worklist formerly exposed through
 a separate explanation alias. Legacy top-level project verbs and the duplicate
 `plan`/`explain` commands are rejected.
+
+### Normalized line hashing
+
+Documents that pin text files accept an optional top-level boolean
+`"normalized_line_hashing"`. When it is absent or `false`, every hash in the
+document is SHA-256 of the raw file bytes. When it is `true`, every text-file
+hash in that document is SHA-256 of the file bytes with each CR LF byte pair
+and each remaining lone CR replaced by LF, so CR LF, CR and LF line breaks hash
+identically. Other bytes are hashed unchanged, and no encoding is decoded. The
+same text checked out with LF or CRLF therefore has one hash. Only JSON `true`
+and `false` are accepted.
+
+The property applies to these hashes:
+
+| Document | Text-file hashes |
+|---|---|
+| `acceptance-policy` | requirement `config_sha256` |
+| `source-preparation` | `files[].sha256` and `context_sources[].sha256` |
+| LeanCIL analysis config | `contract_imports[].sha256` |
+| [`review-decision`](#persistent-review-decisions) | `fingerprints`, and the C# source pins inside a primitive inspection's `source_context_sha256` |
+| [`evidence-report`](#human-readable-evidence-reports) | `fingerprints` |
+
+Review-decision inputs with a `.dll`, `.exe`, `.jar`, `.winmd`, `.so` or
+`.dylib` extension, reference assemblies in `source_context_sha256`, and tool,
+assembly and implementation pins are always raw-byte SHA-256. So is every
+fingerprint TlaLink records in run, preparation or archive receipts.
+Acceptance verifies the archived copy of a pinned config by its raw fingerprint.
+When the policy sets `normalized_line_hashing` to `true`, acceptance then
+compares that copy's normalized hash with the
+requirement, so a line-ending change after a run still makes recorded evidence
+stale.
+
+`project review` and `project report` write `true`; a report uses the value of
+its `--source-report` when one is given. Authored documents keep raw hashing
+unless they set the property. The schema version stays 4. Older TlaLink
+versions reject the unknown property rather than misreading normalized hashes
+as raw ones.
+
+`project hash --file <path>` prints the hash of an existing file using
+`--normalized-line-hashing true` (default) or `false` for raw bytes. Use the
+value that matches the target document's `normalized_line_hashing`. Computing a hash
+does not approve the file; review its content before writing the hash into a
+requirement or manifest.
 
 An explicit `analysis-campaign` combines runs from multiple projects without
 implicit latest-run discovery:
@@ -1951,7 +2006,8 @@ stages, changed inputs and process deadlines return 2. Each stage records its
 own outcome. `accept` rechecks archived input bytes, current inputs,
 artifact hashes, stage consistency, exact required bindings/case IDs,
 diagnostic-specific negative controls and current review decisions.
-TLC/trace requirements independently pin `config_sha256`, covering the exact
+TLC/trace requirements independently pin `config_sha256`, hashed according to
+the policy's [`normalized_line_hashing`](#normalized-line-hashing), covering the exact
 approved properties, bounds, fairness selection and reductions. Removing a
 property or weakening a bound cannot silently become acceptable on a new run;
 it requires an explicit policy change.
@@ -2074,7 +2130,10 @@ does not rewrite those records or make them portable.
 Decisions are append-only under the configured review directory. The latest
 decision is authoritative; its
 claim/assumption/input identity and supporting evidence hashes must still
-match. Changed claims or inputs make reviews stale. Acceptance reports retain
+match. Input and evidence fingerprints follow the decision's
+[`normalized_line_hashing`](#normalized-line-hashing). `project review` records `true`,
+so only a content change, not a checkout line-ending difference, makes such a
+review stale. Changed claims or inputs make reviews stale. Acceptance reports retain
 the decisions used. Reviewer names are explicit assertions, not authenticated
 identities, and accepted review is not an automatic refinement proof. A CI job
 that analyzes an untrusted pull request must not treat review decisions from
@@ -2748,7 +2807,12 @@ archives just to produce candidates.
 
 `changed_inputs` reports changed/missing/unreadable recorded file inputs, their
 actual hash when readable, and the consumers whose own expected hash no longer
-matches. `recheck` lists direct and transitively affected runs/reviews, with
+matches. A review consumer whose decision sets
+[`normalized_line_hashing`](#normalized-line-hashing) to `true` carries that
+value and is compared with the input's normalized hash, reported as
+`actual_normalized_sha256`; other consumers are compared with the raw
+`actual_sha256`. `recheck` lists
+direct and transitively affected runs/reviews, with
 changed-input paths, immediate affected dependencies and recommended actions.
 Thus changing a model can flag its consuming run **and downstream runs even
 before that run's output bytes change**. Unrelated consumers remain unaffected.
@@ -3551,6 +3615,9 @@ frontend defaults. Optional `framework_references` (`"implicit"` by default, or
 `"explicit"` with at least one reference) selects whether the host framework
 assemblies are added, as in analysis projects. Optional `context_sources` is an array of `{ "path": "...",
 "sha256": "..." }` C# inputs needed only for resolution, not copied output.
+File and context-source `sha256` values follow the manifest's optional
+[`normalized_line_hashing`](#normalized-line-hashing); `prepared-sources.json` records
+raw-byte hashes of the inputs it read.
 The complete selected reference/source/define context is fingerprinted.
 
 Use `context_imports` to share those pinned compiler-only sources. Each explicit

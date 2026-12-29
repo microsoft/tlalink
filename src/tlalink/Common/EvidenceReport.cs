@@ -2,13 +2,15 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace TlaLink;
 
 public sealed record EvidenceReportManifest(int SchemaVersion, string Kind, string Title, string Scope,
     Dictionary<string, string> Fingerprints, List<EvidenceReportNode> Nodes,
     List<EvidenceReportRegion> CodeRegions, List<string> Assumptions, List<string> Gaps,
-    List<ReportSourceInventory>? SourceInventories = null);
+    List<ReportSourceInventory>? SourceInventories = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NormalizedLineHashing = false);
 public sealed record ReportSourceInventory(string? Inventory, List<ReportSourceDisposition> Dispositions);
 public sealed record ReportSourceDisposition(string File, string Profile, string Disposition,
     List<string> Contracts, string Reason, string? SymbolPrefix = null);
@@ -45,16 +47,18 @@ public static partial class EvidenceReport
             ?? throw new InputException(ErrorCode.InvalidReportInput, "Empty evidence report manifest.");
         string directory = Path.GetDirectoryName(manifestPath)!;
         Dictionary<string, string> pins = Validate(manifest, directory);
-        Dictionary<string, string?> observed = new(FilePaths.Comparer);
+        Dictionary<string, string?> observed = new(FilePaths.Comparer), current = new(FilePaths.Comparer);
         List<Issue> issues = [];
         foreach (var pin in pins)
         {
-            string? actual = CurrentHash(pin.Key);
-            observed.Add(pin.Key, actual);
+            string? raw = CurrentHash(pin.Key);
+            observed.Add(pin.Key, raw);
+            string? actual = manifest.NormalizedLineHashing ? CurrentTextHash(pin.Key) : raw;
+            current.Add(pin.Key, actual);
             if (!string.Equals(actual, pin.Value, StringComparison.OrdinalIgnoreCase))
                 issues.Add(new(ErrorCode.ReportInputStale, "Changed or missing report input: " + pin.Key));
         }
-        manifest = ExpandInventories(manifest, directory, pins, observed);
+        manifest = ExpandInventories(manifest, directory, pins, observed, current);
         Validate(manifest, directory);
         string markdown = Markdown(manifest, pins, issues, directory, manifestPath, output);
         foreach (var pin in observed)
@@ -73,6 +77,15 @@ public static partial class EvidenceReport
     private static string? CurrentHash(string path)
     {
         try { return Files.Hash(path); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    // With normalized_line_hashing, report fingerprints are line-break-normalized hashes. The raw snapshot taken
+    // alongside still detects any change during generation.
+    private static string? CurrentTextHash(string path)
+    {
+        try { return Files.HashTextFile(path, normalizedLineHashing: true); }
         catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
     }

@@ -134,6 +134,32 @@ public static class SourcePreparationTests
                 .Contains("/* @link " + Markup.Encode(Payload("DeliberateControl")) + " */\ntotal = 7;", StringComparison.Ordinal));
             CoreTests.Equal(program, Files.Read(source));
         });
+        // Scenario: a manifest with normalized_line_hashing true authored against LF text prepares the same file checked out
+        // with CRLF, and the resulting receipt still pins the raw CRLF bytes so a later line-ending change makes it
+        // stale. The same manifest without normalized_line_hashing rejects the CRLF checkout because its pins are raw.
+        test("preparation honors normalized_line_hashing for CRLF checkouts while receipts keep raw byte fingerprints", () =>
+        {
+            string path = Path.Combine(directory, "Checkout.cs");
+            string context = Path.Combine(directory, "CheckoutContext.cs");
+            File.WriteAllText(path, "public class Checkout : CheckoutContext\n{\n}\n");
+            File.WriteAllText(context, "public class CheckoutContext\n{\n}\n");
+            string pin = Files.HashTextFile(path, true), contextPin = Files.HashTextFile(context, true);
+            File.WriteAllText(path, "public class Checkout : CheckoutContext\r\n{\r\n}\r\n");
+            File.WriteAllText(context, "public class CheckoutContext\r\n{\r\n}\r\n");
+            SourcePreparationManifest manifest = new(Schema.Version, "source-preparation", Markup.Version, Compiler,
+                [new(path, pin, "Checkout.cs", [new(new("T:Checkout"), Payload("Checkout"))])],
+                ContextSources: [new(context, contextPin)], NormalizedLineHashing: true);
+            CoreTests.Equal(2, Run(manifest with { NormalizedLineHashing = false }).Code);
+            var result = Run(manifest);
+            if (result.Code != 0) throw new InvalidOperationException(result.Json);
+            string receipt = Path.Combine(result.Output, "prepared-sources.json");
+            PreparedSources ledger = ProjectInputs.Read<PreparedSources>(receipt);
+            CoreTests.Equal(Files.Hash(path), ledger.Files.Single().SourceSha256);
+            CoreTests.True(ledger.Files.Single().SourceSha256 != pin);
+            CoreTests.Equal(0, TestCli.Run(["source", "check-prepared", "--result", receipt]).Code);
+            File.WriteAllText(path, "public class Checkout : CheckoutContext\n{\n}\n");
+            CoreTests.Equal(2, TestCli.Run(["source", "check-prepared", "--result", receipt]).Code);
+        });
         test("unedited preparation assets are byte copies without a text-decoding requirement", () =>
         {
             string path = Path.Combine(directory, "asset.bin");

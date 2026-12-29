@@ -48,7 +48,7 @@ internal static class LeanCilArchiveReader
             assemblyName: result.Compiler.AssemblyName, publicKey: result.Compiler.PublicKey);
         source.RequireCompilable();
         foreach (LeanCilImport import in config.ContractImports)
-            if (result.Fingerprints.GetValueOrDefault(Resolve(import.Path)) != import.Sha256.ToLowerInvariant() ||
+            if (Files.HashTextFile(Input(Resolve(import.Path)), config.NormalizedLineHashing) != import.Sha256.ToLowerInvariant() ||
                 import.Implementation != null &&
                     result.Fingerprints.GetValueOrDefault(Resolve(import.Implementation)) != import.ImplementationSha256?.ToLowerInvariant())
                 Error("Archived LeanCIL import differs from its declared pin.");

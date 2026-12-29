@@ -11,7 +11,8 @@ public sealed record LeanCilMethod(string Binding, string CilSignature, List<str
 public sealed record LeanCilAnalysis(int SchemaVersion, string Kind, string Name, string Assembly,
     string Configuration, string TargetFramework, LeanCilTools Tools, List<string> Sources,
     List<string> References, List<LeanCilImport> ContractImports, string CorrespondenceScope,
-    List<LeanCilMethod> Methods, string? FrameworkSource = null);
+    List<LeanCilMethod> Methods, string? FrameworkSource = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NormalizedLineHashing = false);
 public sealed record LeanCilMethodResult(string BindingId, string RoslynSymbol, string CilSignature,
     List<string> TypeArguments, string Proof, string Theorem, string Status, string? IncompleteReason,
     List<LeanCilBlocker> Blockers, string? ClosureSha256, string? ExtractedLeanSha256,

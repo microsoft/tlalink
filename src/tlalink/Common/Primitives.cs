@@ -399,17 +399,23 @@ public static class Primitives
     }
 
     internal static CurrentPrimitiveSupport? Support(string projectPath, AnalysisProject project, string inspection,
-        Dictionary<string, string> files, bool validate)
+        Dictionary<string, string> files, bool validate, bool normalizedLineHashing)
     {
         List<SelectedPrimitive> selected = Select(projectPath, project, project.Scenarios.SelectMany(s => s.Stages))
             .Where(s => s.Primitive.Verification.Inspection == inspection).ToList();
         if (selected.Count == 0) return null;
         Dictionary<string, string> pins = new(FilePaths.Comparer);
+        HashSet<string> sources = new(FilePaths.Comparer);
         foreach (SelectedPrimitive item in selected)
-            foreach (var pin in Source(projectPath, project, item).Fingerprints) Files.Pin(pins, pin.Key, pin.Value);
+        {
+            CSharpScope source = Source(projectPath, project, item);
+            sources.UnionWith(source.Texts.Keys);
+            foreach (var pin in source.Fingerprints) Files.Pin(pins, pin.Key, pin.Value);
+        }
         string sourceHash = Schema.Hash(new PrimitiveSourceContext(project.Compiler,
             pins.OrderBy(p => p.Key, FilePaths.Comparer).Select(p => new PrimitivePin(
-                FilePaths.IsAbsolute(p.Key) ? ReviewPath(projectPath, p.Key) : p.Key, p.Value)).ToList()));
+                FilePaths.IsAbsolute(p.Key) ? ReviewPath(projectPath, p.Key) : p.Key,
+                sources.Contains(p.Key) ? Files.HashTextFile(p.Key, normalizedLineHashing, p.Value) : p.Value)).ToList()));
         if (validate)
         {
             string? jar = null;

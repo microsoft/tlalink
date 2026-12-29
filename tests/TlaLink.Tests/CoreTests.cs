@@ -71,6 +71,63 @@ public static class CoreTests
             File.AppendAllText(Path.Combine(moved, "input.cs"), " ");
             Equal("stale", ProjectAcceptance.ReviewStatus(Path.Combine(moved, "project.json"), project, "scope"));
         });
+        // Scenario: a review recorded on a CRLF checkout is written with normalized_line_hashing true and stays accepted
+        // when the same inputs and evidence are checked out with LF. A binary-extension input is still hashed raw, and
+        // a content change still makes the review stale.
+        test("recorded reviews use normalized line hashing for text inputs and raw hashing for binaries", () =>
+        {
+            string root = Directory.CreateDirectory(Path.Combine(work, "review-line-endings")).FullName;
+            string input = Path.Combine(root, "input.cs"), library = Path.Combine(root, "library.dll"), evidence = Path.Combine(root, "evidence.md");
+            File.WriteAllText(input, "class Input\r\n{\r\n}\r\n");
+            File.WriteAllText(library, "MZ\r\n");
+            File.WriteAllText(evidence, "Reviewed\r\nfindings\r\n");
+            AnalysisProject project = new(Schema.Version, "analysis-project", "review-line-endings", new(),
+                new("net10.0", "14", "enable", false, true, []), "requirements.json", [],
+                [new("scope", "Synthetic scope review.", [], ["input.cs", "library.dll"])], "reviews");
+            string projectPath = Path.Combine(root, "project.json");
+            File.WriteAllText(projectPath, System.Text.Json.JsonSerializer.Serialize(project, Files.Json));
+            ProjectAcceptance.RecordReview(projectPath, project, new(Schema.Version, "acceptance-policy", project.Id, []), new(["project", "review",
+                "--obligation", "scope", "--reviewer", "test-only", "--rationale", "Synthetic line-ending control.", "--evidence", "evidence.md"]));
+            string decision = Directory.GetFiles(Path.Combine(root, "reviews", "scope")).Single();
+            using (var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(decision)))
+                True(document.RootElement.GetProperty("normalized_line_hashing").GetBoolean());
+            ReviewDecision review = ProjectInputs.Read<ReviewDecision>(decision);
+            Equal(Files.HashTextFile(input, true), review.Fingerprints["input.cs"]);
+            True(review.Fingerprints["input.cs"] != Files.Hash(input));
+            Equal(Files.Hash(library), review.Fingerprints["library.dll"]);
+            File.WriteAllText(input, "class Input\n{\n}\n");
+            File.WriteAllText(evidence, "Reviewed\nfindings\n");
+            Equal("accepted", ProjectAcceptance.ReviewStatus(projectPath, project, "scope"));
+            File.WriteAllText(library, "MZ\n");
+            Equal("stale", ProjectAcceptance.ReviewStatus(projectPath, project, "scope"));
+            File.WriteAllText(library, "MZ\r\n");
+            Equal("accepted", ProjectAcceptance.ReviewStatus(projectPath, project, "scope"));
+            File.WriteAllText(evidence, "Reviewed\nother findings\n");
+            Equal("stale", ProjectAcceptance.ReviewStatus(projectPath, project, "scope"));
+        });
+        // Scenario: a review decision without normalized_line_hashing keeps raw fingerprints, so it does not write the
+        // property and a line-ending-only change makes it stale; hashes written by earlier versions stay valid.
+        test("review decisions without normalized_line_hashing compare raw bytes", () =>
+        {
+            string root = Path.Combine(work, "review-raw");
+            Directory.CreateDirectory(Path.Combine(root, "reviews", "scope"));
+            string input = Path.Combine(root, "input.cs");
+            string evidence = Path.Combine(root, "evidence.md");
+            File.WriteAllText(input, "class Input\r\n{\r\n}\r\n");
+            File.WriteAllText(evidence, "Reviewed\r\n");
+            ReviewObligation obligation = new("scope", "Synthetic review.", [], ["input.cs"]);
+            AnalysisProject project = new(Schema.Version, "analysis-project", "review-raw", new(),
+                new("net10.0", "14", "enable", false, true, []), "requirements.json", [], [obligation], "reviews");
+            ReviewDecision review = new(Schema.Version, "review-decision", "scope", Schema.Hash(obligation),
+                "accepted", "test-only", "Synthetic raw control.", DateTimeOffset.UtcNow,
+                new() { ["input.cs"] = Files.Hash(input), ["evidence.md"] = Files.Hash(evidence) }, ["evidence.md"]);
+            string json = System.Text.Json.JsonSerializer.Serialize(review, Files.Json);
+            True(!json.Contains("normalized_line_hashing", StringComparison.Ordinal));
+            File.WriteAllText(Path.Combine(root, "reviews", "scope", "decision.json"), json);
+            Equal("accepted", ProjectAcceptance.ReviewStatus(Path.Combine(root, "project.json"), project, "scope"));
+            File.WriteAllText(input, "class Input\n{\n}\n");
+            Equal("stale", ProjectAcceptance.ReviewStatus(Path.Combine(root, "project.json"), project, "scope"));
+        });
         test("review readers preserve absolute recorded identities and reject ambiguous fingerprint aliases", () =>
         {
             string root = Path.Combine(work, "review-identity");
@@ -126,6 +183,64 @@ public static class CoreTests
             Equal("command-error", document.RootElement.GetProperty("result_kind").GetString());
             Equal("incomplete", document.RootElement.GetProperty("status").GetString());
             True(document.RootElement.GetProperty("diagnostics").GetArrayLength() > 0);
+        });
+        // Scenario: the same authored text checked out with LF, CRLF or lone CR line breaks has one normalized hash,
+        // while raw hashes distinguish the bytes. `project hash` reports the normalized hash by default and the raw
+        // hash on request.
+        test("normalized text hashes treat crlf and lone cr as lf while raw hashes are preserved", () =>
+        {
+            string directory = Directory.CreateDirectory(Path.Combine(work, "text-pins")).FullName;
+            string lf = Path.Combine(directory, "lf.cfg"), crlf = Path.Combine(directory, "crlf.cfg");
+            File.WriteAllText(lf, "SPECIFICATION Spec\nINVARIANT Safety\n");
+            File.WriteAllText(crlf, "SPECIFICATION Spec\r\nINVARIANT Safety\r\n");
+            True(Files.Hash(lf) != Files.Hash(crlf));
+            Equal(Files.Hash(crlf), Files.HashTextFile(crlf, false));
+            Equal(Files.HashTextFile(lf, true), Files.HashTextFile(crlf, true));
+            Equal(Files.Hash(lf), Files.HashTextFile(crlf, true));
+            Equal(Files.HashTextBytes("a\nb\n"u8), Files.HashTextBytes("a\r\nb\r"u8));
+            Equal(Files.HashTextBytes("a\nb"u8), Files.HashTextBytes("a\rb"u8));
+            Equal(Files.HashTextBytes("a\n\nb"u8), Files.HashTextBytes("a\r\r\nb"u8));
+            True(Files.HashTextBytes("a\r\r\nb"u8) != Files.HashTextBytes("a\nb"u8));
+            foreach (var (mode, expected) in new (string? Mode, string Expected)[] { (null, Files.Hash(lf)), ("true", Files.Hash(lf)), ("false", Files.Hash(crlf)) })
+            {
+                var result = TestCli.Run(mode == null ? ["project", "hash", "--file", crlf] : ["project", "hash", "--file", crlf, "--normalized-line-hashing", mode]);
+                Equal(0, result.Code);
+                using var document = System.Text.Json.JsonDocument.Parse(result.Json);
+                Equal("text-pin", document.RootElement.GetProperty("kind").GetString());
+                Equal(FilePaths.Full(crlf), document.RootElement.GetProperty("path").GetString());
+                Equal(mode != "false", document.RootElement.GetProperty("normalized_line_hashing").GetBoolean());
+                Equal(expected, document.RootElement.GetProperty("sha256").GetString());
+            }
+            Equal(2, TestCli.Run(["project", "hash", "--file", crlf, "--normalized-line-hashing", "yes"]).Code);
+            Equal(2, TestCli.Run(["project", "hash", "--file", Path.Combine(directory, "missing.cfg")]).Code);
+            Equal(2, TestCli.Run(["project", "hash"]).Code);
+        });
+        // Scenario: streaming the text hash in small chunks splits CR LF pairs and lone CRs across chunk boundaries,
+        // and must still equal SHA-256 of the content with each CR LF pair and each remaining lone CR replaced by LF.
+        test("streamed normalized text hashes handle line breaks split across read chunks", () =>
+        {
+            foreach (string text in new[] { "", "\r", "\n", "\r\n", "\r\r\n", "\n\n", "a\r", "a\rb", "a\nb", "a\r\nb\r\n", "\r\r\r\n\n\r", "ab\r\ncd\re\r", "\r\n\n\r\r\n", "\n\r", "\r\r" })
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(text);
+                string expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(
+                    text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n')))).ToLowerInvariant();
+                Equal(expected, Files.HashTextBytes(bytes));
+                for (int chunkSize = 1; chunkSize <= 4; chunkSize++)
+                {
+                    using MemoryStream stream = new(bytes);
+                    Equal(expected, Files.HashTextStream(stream, chunkSize));
+                }
+            }
+        });
+        // Scenario: an acceptance policy written by TlaLink places normalized_line_hashing with the document header,
+        // before requirements, so the hashing mode precedes the pins it governs.
+        test("written acceptance policies place normalized_line_hashing before requirements", () =>
+        {
+            string json = System.Text.Json.JsonSerializer.Serialize(
+                new AcceptancePolicy(Schema.Version, "acceptance-policy", "p", [], true), ProjectInputs.Json);
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            Equal("schema_version,kind,project,normalized_line_hashing,requirements",
+                string.Join(",", document.RootElement.EnumerateObject().Select(property => property.Name)));
         });
         test("legacy top-level workflow verbs are rejected by the public CLI", () =>
         {

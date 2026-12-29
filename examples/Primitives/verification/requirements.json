@@ -2,13 +2,14 @@
   "schema_version": 4,
   "kind": "acceptance-policy",
   "project": "primitives",
+  "normalized_line_hashing": true,
   "requirements": [
     {
       "id": "permit-gate-harness-safe",
       "scenario": "permit-gate",
       "stage": "permit-gate-harness",
       "expected": "passed",
-      "config_sha256": "AD5BB0A9E6050BA84ED5DFAD69A3E016B1D5D0E4E5FD702484EA0D1F7F926727"
+      "config_sha256": "3C22F5A8A7712A817BDC82C920019808D9AA425A1B8B553D6A2E1A9BE7FFCC2A"
     },
     {
       "id": "permit-gate-lost-release-rejected",
@@ -17,28 +18,28 @@
       "expected": "rejected",
       "diagnostic": "TLC2110",
       "diagnostic_text": "Invariant Accounting is violated.",
-      "config_sha256": "73D01DEF2A85327C7230AE19C8E0F69B6EF5DE8A3FB6E2DF2585CC52B000630B"
+      "config_sha256": "E0FA07F446B626A01C135BD5BB87EB86E2704D29ABB44B732770B0CB15783C50"
     },
     {
       "id": "uploader-safe",
       "scenario": "uploader",
       "stage": "uploader",
       "expected": "passed",
-      "config_sha256": "8D4DA8B8E0E5F734F7F7117428B4E2EE60AB763E2089D41C38B66F0544A3FB03"
+      "config_sha256": "83150E59DE792C24810EEC6F37CC7AF8AE8A36D1B9BF4E4AEACBB8120591F271"
     },
     {
       "id": "uploader-liveness-holds",
       "scenario": "uploader",
       "stage": "uploader-liveness",
       "expected": "passed",
-      "config_sha256": "971517072A1135B6DE34BF116B7AC4D6FE427434313325BDC2D69A2B19FE35BE"
+      "config_sha256": "E075442F393F7AD1EF43D49CEDA89C743797FA108460AE1C2AC86768C4DA10CE"
     },
     {
       "id": "uploader-trace-conforms",
       "scenario": "uploader",
       "stage": "uploader-trace",
       "expected": "passed",
-      "config_sha256": "9D27805BC314E5CA3E59BA1DE5D7964CADDAB74CFFC77DB09386026AF86E8305"
+      "config_sha256": "F905E7A2789ECD088A21084E3412582BD87436D16197BF9B9E49504E0A627312"
     },
     {
       "id": "uploader-trace-double-credit-rejected",
@@ -46,7 +47,7 @@
       "stage": "uploader-trace-double-credit",
       "expected": "rejected",
       "diagnostic": "TL511",
-      "config_sha256": "9D27805BC314E5CA3E59BA1DE5D7964CADDAB74CFFC77DB09386026AF86E8305"
+      "config_sha256": "F905E7A2789ECD088A21084E3412582BD87436D16197BF9B9E49504E0A627312"
     },
     {
       "id": "uploader-region-checked",

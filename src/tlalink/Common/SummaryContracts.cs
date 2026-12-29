@@ -163,6 +163,7 @@ public sealed record CampaignSummary(string Status, string Campaign, string Titl
     int HumanDecisions, int DiagnosticCount, List<Issue> Diagnostics, int OmittedDiagnostics,
     string Boundary) : CommandSummaryResult("campaign-result");
 public sealed record SchemaSummary(string Status, string Path) : CommandSummaryResult("project-schema-result");
+public sealed record TextPinSummary(string Path, bool NormalizedLineHashing, string Sha256, string Boundary) : CommandSummaryResult("text-pin");
 public sealed record RecordedReviewSummary(string Path, ReviewDecisionSummary Decision, string Boundary)
     : CommandSummaryResult("recorded-review");
 public sealed record ReviewDecisionSummary(string Obligation, string Disposition, string Reviewer,

@@ -150,6 +150,32 @@ public static class EvidenceRetentionTests
             True(plan.Recheck.Any(r => r.Path == oldReview && r.Kind == "review"));
             True(File.Exists(project));
         });
+        // Scenario: one CRLF input is recorded raw by a run and by a review without normalized_line_hashing, and
+        // normalized by a review with normalized_line_hashing true; rewriting it with LF requires rechecking the run
+        // and the raw review but not the normalized review, and the change reports the raw and normalized current hashes.
+        test("GC compares review fingerprints by the review's normalized_line_hashing and run fingerprints by raw bytes", () => {
+            var f = new Fixture(work);
+            string input = f.Source("model.tla", "---- MODULE M ----\r\n====\r\n");
+            string run = f.Unit("run", input);
+            f.Project();
+            string directory = Directory.CreateDirectory(Path.Combine(f.Root, "reviews", "review")).FullName;
+            string review = Path.Combine(directory, "decision.json"), rawReview = Path.Combine(directory, "raw.json");
+            Files.WriteNew(review, f.Review("model.tla", normalized: true));
+            Files.WriteNew(rawReview, f.Review("model.tla"));
+            f.Old();
+            f.Pins([], ["project.json"]);
+            Equal(0, f.Plan().ChangedInputs.Count);
+            File.WriteAllText(input, "---- MODULE M ----\n====\n");
+            GcPlan plan = f.Plan();
+            Equal("ready", plan.Status);
+            GcInputChange change = plan.ChangedInputs.Single();
+            Equal(Files.Hash(input), change.ActualSha256);
+            Equal(Files.HashTextFile(input, true), change.ActualNormalizedSha256);
+            True(change.Consumers.Count == 2 && change.Consumers.All(c => !c.NormalizedLineHashing));
+            True(plan.Recheck.Any(r => r.Path == run));
+            True(plan.Recheck.Any(r => r.Path == rawReview));
+            True(!plan.Recheck.Any(r => r.Path == review));
+        });
         test("GC protects loose legacy JSON and refuses missing or duplicate explicit pins", () => {
             var f = new Fixture(work);
             f.Unit("run");
@@ -760,10 +786,11 @@ public static class EvidenceRetentionTests
             EvidenceRetention policy = ProjectInputs.Read<EvidenceRetention>(Policy);
             File.WriteAllText(Policy, JsonSerializer.Serialize(policy with { Catalog = "catalog.json" }, Files.Json));
         }
-        public ReviewDecision Review(string evidence, string disposition = "accepted") =>
+        public ReviewDecision Review(string evidence, string disposition = "accepted", bool normalized = false) =>
             new(Schema.Version, "review-decision", "review", new('c', 64), disposition, "synthetic fixture",
                 "Synthetic GC metadata, not a proof assertion.", Now,
-                new(StringComparer.Ordinal) { [evidence] = Files.Hash(FilePaths.Full(evidence, Root)) }, [evidence]);
+                new(StringComparer.Ordinal) { [evidence] = Files.HashTextFile(FilePaths.Full(evidence, Root), normalized) }, [evidence],
+                NormalizedLineHashing: normalized);
         public string Project()
         {
             string path = Path.Combine(Root, "project.json");

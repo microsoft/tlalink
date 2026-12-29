@@ -489,10 +489,18 @@ not unrelated runtime or backend suites.
   Keep requirements separate from execution and reviews in append-only sidecars.
   TLC/trace requirements pin approved configuration bytes, including properties
   and bounds; do not update those pins merely to clear an acceptance failure.
-  Pinned fixture inputs must declare any required checkout line endings in
-  `.gitattributes`, so host defaults cannot change their approved bytes.
-  Workflow, evidence-stage, Apalache and Dispatcher examples pin CRLF configuration bytes; preserve those
-  bytes on either host rather than changing requirements after checkout.
+  Acceptance policies, source-preparation manifests, LeanCIL configs, review
+  decisions and evidence-report manifests may set top-level
+  `"normalized_line_hashing": true`; their text-file hashes then treat CR LF
+  and lone CR as LF, so checkout line endings cannot change them. Without it
+  (or with `false`) they are raw-byte SHA-256. Recorded reviews and project
+  reports use `true`. Compute pins with `project hash --file <path>`
+  (normalized by default; `--normalized-line-hashing false` for raw) matching
+  the document.
+  Tool, assembly and run/archive evidence fingerprints remain raw-byte
+  SHA-256. The example and Veil fixture acceptance policies use `true`. Files
+  that are byte-sensitive for another reason (Lean modules, patches, shell
+  scripts) still declare their line endings in `.gitattributes`.
 
 ## Maintenance safeguards
 

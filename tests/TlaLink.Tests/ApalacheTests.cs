@@ -17,7 +17,7 @@ public static class ApalacheTests
                 AnalysisStage stage = project.Scenarios.Single(s => s.Id == requirement.Scenario)
                     .Stages.Single(s => s.Id == requirement.Stage);
                 string config = ProjectInputs.Resolve(path, stage.Config!);
-                if (!string.Equals(requirement.ConfigSha256, Files.Hash(config), StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(requirement.ConfigSha256, Files.HashTextFile(config, policy.NormalizedLineHashing), StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Maintained example configuration differs from approved bytes: " + config);
             }
         });

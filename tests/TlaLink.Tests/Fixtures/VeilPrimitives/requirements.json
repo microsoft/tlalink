@@ -2,6 +2,7 @@
   "schema_version": 4,
   "kind": "acceptance-policy",
   "project": "veil-primitive-gate",
+  "normalized_line_hashing": true,
   "requirements": [{
     "id": "gate-finite",
     "scenario": "gate-kind",

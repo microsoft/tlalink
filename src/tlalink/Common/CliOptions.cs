@@ -17,7 +17,7 @@ public sealed class CliOptions
         if (args[0] == "project")
         {
             Action = args.Length > 1 ? args[1] : throw new InputException(
-                "Usage: project <check|run|accept|review|report|expand|schema|check-stage> [--option value ...].");
+                "Usage: project <check|run|accept|review|report|expand|schema|hash|check-stage> [--option value ...].");
             Command = Action switch {
                 "check" => "doctor",
                 "run" => "run",
@@ -26,6 +26,7 @@ public sealed class CliOptions
                 "report" => "report",
                 "expand" => "expand",
                 "schema" => "project-schema",
+                "hash" => "project-hash",
                 "check-stage" => "check-stage",
                 _ => throw new InputException("Unknown project action: " + Action)
             };
@@ -169,6 +170,7 @@ public sealed class CliOptions
             ["gc"] = ["store", "pins", "grace-hours", "apply", "exclusive", "output", "format"],
             ["expand"] = ["project", "output", "format"],
             ["project-schema"] = ["output", "format"],
+            ["project-hash"] = ["file", "normalized-line-hashing", "format"],
             ["doctor"] = ["project", "scenario", "format"],
             ["run"] = ["project", "scenario", "output", "format", "fresh"],
             ["check-stage"] = ["project", "scenario", "stage", "fingerprint", "workers", "max-heap-mib", "timeout", "format"],

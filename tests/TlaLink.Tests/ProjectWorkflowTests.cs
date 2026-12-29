@@ -173,11 +173,30 @@ public static class ProjectWorkflowTests
             {
                 AnalysisStage stage = new("model", "tlc", [], 60, Models: ["Preflight.tla"], Config: "Preflight.cfg");
                 Save(path, original with { Scenarios = [new("parse", [stage])], Obligations = [], CheckObligations = null });
-                Save(policyPath, policy with { Requirements = [new("safety", "parse", "model", "passed", ConfigSha256: Files.Hash(config))] });
+                Save(policyPath, policy with { NormalizedLineHashing = true,
+                    Requirements = [new("safety", "parse", "model", "passed", ConfigSha256: Files.HashTextFile(config, true))] });
                 var valid = TestCli.Run(["project", "check", "--project", path, "--scenario", "parse"]);
                 if (valid.Code != 0) throw new InvalidOperationException(valid.Json);
                 using JsonDocument report = JsonDocument.Parse(valid.Json);
                 CoreTests.Equal(Files.Hash(helper), report.RootElement.GetProperty("fingerprints").GetProperty(FilePaths.Full(helper)).GetString());
+                // With normalized_line_hashing true a CRLF checkout of the same bounds passes and changed bounds do not.
+                File.WriteAllText(config, "SPECIFICATION Spec\r\nINVARIANT Safety\r\n");
+                var crlf = TestCli.Run(["project", "check", "--project", path, "--scenario", "parse"]);
+                if (crlf.Code != 0) throw new InvalidOperationException(crlf.Json);
+                File.WriteAllText(config, "SPECIFICATION Spec\r\n");
+                var changed = TestCli.Run(["project", "check", "--project", path, "--scenario", "parse", "--format", "summary"]);
+                CoreTests.Equal(2, changed.Code);
+                CoreTests.True(changed.Json.Contains("independently approved bounds", StringComparison.Ordinal));
+                // Without normalized_line_hashing the approved hash covers the raw bytes, so a CRLF checkout differs.
+                File.WriteAllText(config, "SPECIFICATION Spec\nINVARIANT Safety\n");
+                Save(policyPath, policy with { NormalizedLineHashing = false,
+                    Requirements = [new("safety", "parse", "model", "passed", ConfigSha256: Files.Hash(config))] });
+                CoreTests.Equal(0, TestCli.Run(["project", "check", "--project", path, "--scenario", "parse"]).Code);
+                File.WriteAllText(config, "SPECIFICATION Spec\r\nINVARIANT Safety\r\n");
+                var raw = TestCli.Run(["project", "check", "--project", path, "--scenario", "parse", "--format", "summary"]);
+                CoreTests.Equal(2, raw.Code);
+                CoreTests.True(raw.Json.Contains("independently approved bounds", StringComparison.Ordinal));
+                File.WriteAllText(config, "SPECIFICATION Spec\nINVARIANT Safety\n");
                 File.WriteAllText(model, "This is not a TLA+ module.");
                 var invalid = TestCli.Run(["project", "check", "--project", path, "--scenario", "parse", "--format", "summary"]);
                 CoreTests.Equal(2, invalid.Code);

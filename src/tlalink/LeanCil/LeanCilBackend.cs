@@ -95,7 +95,7 @@ internal static class LeanCilBackend
         {
             StageEvidence.RequireHash(import.Sha256);
             string path = Resolve(import.Path);
-            if (Files.Hash(path) != import.Sha256.ToLowerInvariant())
+            if (Files.HashTextFile(path, analysis.NormalizedLineHashing) != import.Sha256.ToLowerInvariant())
                 throw new InputException(ErrorCode.InvalidWorkflowInput, "LeanCIL contract import SHA256 mismatch: " + path);
             Files.Pin(pins, path, Files.Hash(path));
             if (import.Implementation == null || import.ImplementationSha256 == null ||

@@ -25,6 +25,19 @@ public static class Program
             if (options.Command == "campaign-report") return CampaignReport.Run(options);
             if (options.Command == "check-synchronization") return SynchronizationRegion.Run(options, args);
             if (options.Command == "project-schema") return ProjectEditorSchema.Run(options);
+            if (options.Command == "project-hash")
+            {
+                string file = FilePaths.Full(options.Required("file"));
+                if (!File.Exists(file)) throw new InputException(ErrorCode.InvalidWorkflowInput, "Expected an existing file: " + file);
+                string mode = options.Get("normalized-line-hashing", "true");
+                bool normalized = mode switch {
+                    "true" => true, "false" => false,
+                    _ => throw new InputException(ErrorCode.InvalidWorkflowInput, "--normalized-line-hashing must be true or false.")
+                };
+                ProjectWorkflow.Render(new TextPinResult(Schema.Version, "text-pin", file, normalized,
+                    Files.HashTextFile(file, normalized), TextPinResult.Scope(normalized)), options);
+                return 0;
+            }
             if (options.Command == "gc") return EvidenceGarbageCollection.Run(options);
             if (options.Command is "check-dafny" or "read-dafny") return DafnyAnalysisBackend.Run(options);
             if (options.Command == "read-leancil")

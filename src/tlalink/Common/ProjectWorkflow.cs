@@ -267,7 +267,7 @@ public static partial class ProjectWorkflow
                 string config = ProjectInputs.Resolve(path, stage.Config);
                 Pin(config);
                 foreach (AnalysisRequirement requirement in policy.Requirements.Where(r => r.Scenario == entry.Scenario && r.Stage == stage.Id))
-                    if (!Files.Hash(config).Equals(requirement.ConfigSha256, StringComparison.OrdinalIgnoreCase))
+                    if (!Files.HashTextFile(config, policy.NormalizedLineHashing).Equals(requirement.ConfigSha256, StringComparison.OrdinalIgnoreCase))
                         throw new InputException(ErrorCode.WorkflowInputChanged, "Configuration differs from the independently approved bounds/properties: " + config);
             }
         }
@@ -870,6 +870,10 @@ public static partial class ProjectWorkflow
                     break;
                 case SchemaSummary schema:
                     Field("status", schema.Status); Field("path", schema.Path);
+                    break;
+                case TextPinSummary pin:
+                    Field("path", pin.Path); Field("normalized_line_hashing", pin.NormalizedLineHashing ? "true" : "false");
+                    Field("sha256", pin.Sha256);
                     break;
                 default:
                     Console.WriteLine(summary.ToJsonString());

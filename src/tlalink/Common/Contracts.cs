@@ -121,6 +121,84 @@ public static class Files
     }
 
     public static string HashText(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
+
+    // Hashes a text file listed by a document under that document's normalized_line_hashing setting
+    // (requirements, source-preparation manifests, LeanCIL configs, review decisions and evidence reports).
+    // When the setting is false the raw bytes are hashed; when true, CR LF, lone CR and LF line breaks are each
+    // hashed as one LF so the hash does not depend on checkout line endings. Run, preparation and archive
+    // evidence, and tool pins, stay raw.
+    public static string HashTextFile(string path, bool normalizedLineHashing)
+    {
+        if (!normalizedLineHashing) return Hash(path);
+        using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 0, FileOptions.SequentialScan);
+        return HashTextStream(stream, 64 * 1024);
+    }
+
+    // Text hash of a file whose raw hash was taken earlier in the same operation. Without normalized line
+    // hashing that raw hash is the result. Otherwise the raw hash is checked after the text hash is computed,
+    // so the text hash cannot describe bytes other than those already validated.
+    public static string HashTextFile(string path, bool normalizedLineHashing, string rawSha256)
+    {
+        if (!normalizedLineHashing) return rawSha256;
+        string text = HashTextFile(path, normalizedLineHashing: true);
+        if (!Hash(path).Equals(rawSha256, StringComparison.OrdinalIgnoreCase))
+            throw new InputException($"Input changed between parser invocations: {path}");
+        return text;
+    }
+
+    // Review-decision fingerprints also pin binary support inputs (the TLA+ JAR, TlaLink.dll and reference
+    // assemblies). Entries with these extensions are hashed raw regardless of the review's normalized_line_hashing.
+    private static readonly HashSet<string> BinaryExtensions =
+        new([".dll", ".exe", ".jar", ".winmd", ".so", ".dylib"], StringComparer.OrdinalIgnoreCase);
+
+    public static bool ReviewNormalizesLines(string path, bool normalizedLineHashing) =>
+        normalizedLineHashing && !BinaryExtensions.Contains(Path.GetExtension(path));
+
+    // Hashes CR LF, lone CR and LF line breaks each as one LF.
+    internal static string HashTextStream(Stream stream, int chunkSize)
+    {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(chunkSize);
+        try
+        {
+            bool afterCr = false;
+            for (int read; (read = stream.Read(buffer, 0, chunkSize)) > 0;)
+                afterCr = AppendLf(hash, buffer.AsSpan(0, read), afterCr);
+            return FinishText(hash);
+        }
+        finally { System.Buffers.ArrayPool<byte>.Shared.Return(buffer); }
+    }
+
+    internal static string HashTextBytes(ReadOnlySpan<byte> bytes)
+    {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        AppendLf(hash, bytes, afterCr: false);
+        return FinishText(hash);
+    }
+
+    // Each CR is hashed as LF and an LF directly following a CR is skipped. Returns whether the chunk ends with CR,
+    // so that an LF starting the next chunk is skipped as the second half of a CR LF pair spanning both chunks.
+    private static bool AppendLf(IncrementalHash hash, ReadOnlySpan<byte> chunk, bool afterCr)
+    {
+        if (chunk.IsEmpty) return afterCr;
+        if (afterCr && chunk[0] == (byte)'\n') chunk = chunk[1..];
+        if (chunk.IsEmpty) return false;
+        bool endsWithCr = chunk[^1] == (byte)'\r';
+        for (int index = chunk.IndexOf((byte)'\r'); index >= 0; index = chunk.IndexOf((byte)'\r'))
+        {
+            hash.AppendData(chunk[..index]);
+            hash.AppendData("\n"u8);
+            chunk = chunk[(index + 1)..];
+            if (!chunk.IsEmpty && chunk[0] == (byte)'\n') chunk = chunk[1..];
+        }
+        hash.AppendData(chunk);
+        return endsWithCr;
+    }
+
+    private static string FinishText(IncrementalHash hash) =>
+        Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+
     public static string Read(string path)
     {
         byte[] bytes = File.ReadAllBytes(path);

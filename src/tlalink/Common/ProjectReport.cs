@@ -22,21 +22,29 @@ public static class ProjectReport
         {
             if (!snapshot.ContainsKey(file)) snapshot.Add(file, File.Exists(file) ? Files.Hash(file) : null);
         }
+        // A generated manifest copies a source report's fingerprints, so it keeps that report's
+        // normalized_line_hashing; otherwise it uses normalized line hashing.
+        bool normalized = true;
         void Pin(string file)
         {
             Observe(file);
-            if (snapshot[file] is string hash) Files.Pin(pins, file, hash);
+            if (snapshot[file] is string hash) Files.Pin(pins, file, Files.HashTextFile(file, normalized, hash));
         }
-        Pin(path);
-        Pin(ProjectInputs.Resolve(path, project.Requirements));
         EvidenceReportManifest? sourceReport = null;
         if (options.Has("source-inventory") && !options.Has("source-report"))
             throw new InputException(ErrorCode.InvalidReportInput, "--source-inventory requires an explicit --source-report policy.");
-        if (options.Optional("source-report") is string sourcePath)
+        string? sourcePath = options.Optional("source-report") is string sourceOption ? FilePaths.Full(sourceOption) : null;
+        if (sourcePath != null)
         {
-            sourcePath = FilePaths.Full(sourcePath);
-            Pin(sourcePath);
+            Observe(sourcePath);
             sourceReport = EvidenceReport.Rebase(ProjectInputs.Read<EvidenceReportManifest>(sourcePath), Path.GetDirectoryName(sourcePath)!);
+            normalized = sourceReport.NormalizedLineHashing;
+        }
+        Pin(path);
+        Pin(ProjectInputs.Resolve(path, project.Requirements));
+        if (sourcePath != null && sourceReport != null)
+        {
+            Pin(sourcePath);
             if (options.Optional("source-inventory") is string inventoryPath)
             {
                 if (sourceReport.SourceInventories is not { Count: 1 } ||
@@ -46,7 +54,7 @@ public static class ProjectReport
                 inventoryPath = FilePaths.Full(inventoryPath);
                 sourceReport.SourceInventories[0] = sourceReport.SourceInventories[0] with { Inventory = inventoryPath };
                 Observe(inventoryPath);
-                Files.Pin(sourceReport.Fingerprints, inventoryPath, Files.Hash(inventoryPath));
+                Files.Pin(sourceReport.Fingerprints, inventoryPath, Files.HashTextFile(inventoryPath, normalized));
             }
             foreach (var pin in sourceReport.Fingerprints)
             {
@@ -195,13 +203,13 @@ public static class ProjectReport
         foreach (var evaluation in pending)
         {
             Files.WriteNew(evaluation.File, evaluation.Report);
-            Files.Pin(pins, evaluation.File, Files.Hash(evaluation.File));
+            Files.Pin(pins, evaluation.File, Files.HashTextFile(evaluation.File, normalized));
         }
         EvidenceReportManifest manifest = new(Schema.Version, "evidence-report", sourceReport?.Title ?? project.Id,
             sourceReport?.Scope ?? "Explicit project-run snapshots. Milestone nodes preserve each independently checked archive/applicability/acceptance result. Report freshness concerns this presentation snapshot, not acceptance of every run.",
             pins, [.. nodes, .. sourceReport?.Nodes ?? []], sourceReport?.CodeRegions ?? [],
             ["Producing hosts, build projects and reviewer identities are trusted, not authenticated.", .. sourceReport?.Assumptions ?? []],
-            [.. gaps, .. sourceReport?.Gaps ?? []], sourceReport?.SourceInventories);
+            [.. gaps, .. sourceReport?.Gaps ?? []], sourceReport?.SourceInventories, normalized);
         Files.WriteNew(manifestPath, manifest);
         return EvidenceReport.Run(new(["evidence", "report", "--manifest", manifestPath,
             "--output", output, "--format", options.Get("format", "json")]));

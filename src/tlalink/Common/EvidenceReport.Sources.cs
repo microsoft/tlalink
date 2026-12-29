@@ -3,13 +3,13 @@ namespace TlaLink;
 public static partial class EvidenceReport
 {
     private static EvidenceReportManifest ExpandInventories(EvidenceReportManifest manifest, string directory,
-        Dictionary<string, string> pins, Dictionary<string, string?> observed)
+        Dictionary<string, string> pins, Dictionary<string, string?> observed, Dictionary<string, string?> current)
     {
         List<EvidenceReportRegion> regions = [.. manifest.CodeRegions];
         foreach (ReportSourceInventory selected in manifest.SourceInventories ?? [])
         {
             string path = FilePaths.Full(selected.Inventory!, directory);
-            if (!string.Equals(observed[path], pins[path], StringComparison.OrdinalIgnoreCase)) continue;
+            if (!string.Equals(current[path], pins[path], StringComparison.OrdinalIgnoreCase)) continue;
             SourceInventoryResult inventory = ProjectInputs.Read<SourceInventoryResult>(path);
             Require(inventory.SchemaVersion == Schema.Version && inventory.Kind == "source-inventory" &&
                 inventory.Status == "ready" && inventory.AnnotationVersion == Markup.Version &&
@@ -18,14 +18,29 @@ public static partial class EvidenceReport
                 "Source presentation requires a ready, consistent current-format inventory.");
             Dictionary<string, string> sourcePins = StageEvidence.PathPins(inventory.Fingerprints);
             HashSet<string> sources = new(FilePaths.Comparer);
+            bool staleSource = false;
             foreach (string source in inventory.Sources)
             {
                 Require(FilePaths.IsNativeAbsolute(source) && sources.Add(FilePaths.Full(source)),
                     "Inventory sources must be distinct native absolute paths.");
-                Require(sourcePins.TryGetValue(source, out string? hash) && pins.TryGetValue(source, out string? expected) &&
-                    string.Equals(hash, expected, StringComparison.OrdinalIgnoreCase),
-                    "Report and inventory must pin the same selected source bytes: " + source);
+                // Without normalized_line_hashing the report and the inventory both record raw bytes and must agree.
+                if (!manifest.NormalizedLineHashing)
+                {
+                    Require(sourcePins.TryGetValue(source, out string? raw) && pins.TryGetValue(source, out string? pinned) &&
+                        string.Equals(raw, pinned, StringComparison.OrdinalIgnoreCase),
+                        "Report and inventory must pin the same selected source bytes: " + source);
+                    continue;
+                }
+                // Otherwise the inventory records raw bytes and the report a line-break-normalized hash, so both are
+                // compared with the current file. A stale source is already reported, and its inventory is not expanded.
+                string? hash = null, expected = null;
+                Require(sourcePins.TryGetValue(source, out hash) && pins.TryGetValue(source, out expected),
+                    "Report and inventory must pin the same selected source: " + source);
+                if (!string.Equals(current[source], expected, StringComparison.OrdinalIgnoreCase)) staleSource = true;
+                else Require(string.Equals(observed[source], hash, StringComparison.OrdinalIgnoreCase),
+                    "Source inventory does not describe the current bytes of the report's pinned source: " + source);
             }
+            if (staleSource) continue;
             List<ReportSourceDisposition> rules = selected.Dispositions
                 .Select(r => r with { File = FilePaths.Full(r.File, directory) }).ToList();
             Require(rules.All(r => sources.Contains(r.File)), "Disposition selects a file outside the inventory.");
