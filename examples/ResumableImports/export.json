@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "assembly": "bin/Release/net11.0/Port.dll",
+  "proofRoot": "Port",
+  "interface": [{ "module": "PortContract", "source": "Port/PortContract.lean" }],
+  "exports": [{
+    "method": "Counting.Port::Call(uint,uint)",
+    "artifact": "published",
+    "contract": "PortContract.call",
+    "theorem": "PortProof.correct"
+  }]
+}
